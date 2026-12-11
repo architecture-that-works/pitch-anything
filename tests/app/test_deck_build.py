@@ -339,9 +339,6 @@ def test_the_page_script_switches_family_mode_and_url_parameter() -> None:
 
 
 def test_slide_markup_is_identical_whichever_style_the_deck_starts_in() -> None:
-    def slides(page: str) -> str:
-        return page[page.index('<main id="deck">') : page.index("</main>")]
-
     pages = [styled(s) for s in ("atw-night", "neutral-light", "neutral-dark")]
 
     assert slides(pages[0]) == slides(pages[1]) == slides(pages[2])
@@ -403,8 +400,7 @@ def test_the_gradient_fixture_deck_has_the_same_slide_markup_as_a_plain_one() ->
     fixture = GRADIENT_STYLES.read_text(encoding="utf-8")
     code, files = build_with_styles(GLOW, fixture)
     plain = yaml.safe_load(fixture)
-    # Its dark accent is 2.5:1 on the default scrim, so that is the one token it must keep.
-    for token in OPTIONAL_TOKENS.keys() - {"--scrim-accent"}:
+    for token in OPTIONAL_TOKENS:
         del plain["styles"]["glow-light"][token]
     plain_code, plain_files = build_with_styles(GLOW, yaml.safe_dump(plain))
 

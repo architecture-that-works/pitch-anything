@@ -1,6 +1,7 @@
 # A style registry for tests: one invented family (ADR-009, no brand of any employer) whose light
 # style sets every optional token. Its page is a two-stop gradient, from a light stop to a darker
-# one, and its cards are white at 85% opacity, so the page shows through them.
+# one, and its cards are white at 85% opacity, so the page shows through them. Its required tokens
+# alone also pass every default pair, so the style builds with no optional token set.
 default: glow-light
 
 families:
@@ -15,7 +16,7 @@ styles:
     --surface: "#FFFFFF"
     --text: "#16122A"
     --muted: "#3B3456"
-    --accent: "#5B3CC4"
+    --accent: "#7050D0"
     --accent-text: "#4B2FA8"
     --track: "#DDD8EC"
     --font-display: "ui-sans-serif, system-ui, sans-serif"
