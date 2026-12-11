@@ -1,0 +1,162 @@
+"""The one definition of a deck's structure (ADR-006): the shared field types, the deck meta
+and common slide models, and the type table layout contracts are read through. Pure."""
+
+from dataclasses import dataclass
+from typing import Annotated, Any, Literal, get_args, get_origin
+
+from pydantic import (
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    Strict,
+    StrictBool,
+    StrictInt,
+    WithJsonSchema,
+)
+
+
+class DeckError(Exception):
+    """A deck that cannot be read; the message names the deck file and the cause."""
+
+
+class DefinitionError(Exception):
+    """A structure definition that cannot load, such as a layout contract that is malformed
+    or redeclares a common slide field."""
+
+
+def _scalar_text(value: Any) -> Any:
+    """A YAML number is text too (``title: 2026``); a bool is left to fail as a string."""
+    if isinstance(value, int | float) and not isinstance(value, bool):
+        return str(value)
+    return value
+
+
+_TEXT_SCHEMA: dict[str, Any] = {"type": ["string", "number"]}
+
+# A string field: accepts str, int and float, never bool, and holds the value as str.
+Text = Annotated[str, BeforeValidator(_scalar_text), WithJsonSchema(_TEXT_SCHEMA)]
+# A required string field: empty text counts as missing.
+RequiredText = Annotated[
+    str,
+    BeforeValidator(_scalar_text),
+    Field(min_length=1),
+    WithJsonSchema({**_TEXT_SCHEMA, "minLength": 1}),
+]
+Number = Annotated[float, Strict()]
+
+Purpose = Literal[
+    "hook",
+    "keynote",
+    "story",
+    "briefing",
+    "decision",
+    "comparison",
+    "analysis",
+    "project-summary",
+    "reference",
+]
+Status = Literal["draft", "review", "final"]
+Profile = Literal["exec-brief", "stage-keynote"]
+
+# The type names a layout contract may use, each mapped to the shared type it means.
+# Per-item checks on lists are out of scope, so a `list` holds any items.
+TYPES: dict[str, Any] = {
+    "str": Text,
+    "int": StrictInt,
+    "number": Number,
+    "bool": StrictBool,
+    "list": list[Any],
+    "map": dict[str, Any],
+}
+
+_STRICT = ConfigDict(extra="forbid")
+
+
+class Source(BaseModel):
+    """Where a slide's facts come from."""
+
+    model_config = _STRICT
+
+    text: Text | None = Field(None, description="what the source is")
+    url: Text | None = Field(None, description="where to find it")
+    date: Text | None = Field(None, description="when it was published or read")
+
+
+class DeckMeta(BaseModel):
+    """The deck's own fields, under `meta`."""
+
+    model_config = _STRICT
+
+    title: RequiredText = Field(description="the deck's title, also the page title")
+    lang: Text | None = Field(None, description="the language of the deck's text")
+    author: Text | None = Field(None, description="who wrote the deck")
+    date: Text | None = Field(None, description="when the deck is given")
+    event: Text | None = Field(None, description="where the deck is given")
+    purpose: Purpose | None = Field(None, description="why this deck exists")
+    profile: Profile | None = Field(None, description="delivery mode")
+
+
+class SlideBase(BaseModel):
+    """The fields every slide shares; each layout adds its own fields to these."""
+
+    model_config = _STRICT
+
+    pattern: str = Field(description="the layout (patterns/<name>.html)")
+    id: Text | None = Field(None, description="stable id for links")
+    purpose: Purpose | None = Field(
+        None, description="why this slide exists (overrides meta.purpose)"
+    )
+    takeaway: Text | None = Field(
+        None, description="the one sentence the audience must keep"
+    )
+    source: Text | Source | None = Field(
+        None, description="where its facts come from: a string or {text, url, date}"
+    )
+    status: Status | None = Field(None, description="how ready the slide is")
+    owner: Text | None = Field(None, description="who answers for the content")
+    updated: Text | None = Field(
+        None, description="date the content was last checked (YYYY-MM-DD)"
+    )
+    tags: list[Text] | None = Field(None, description="free tags for search and reuse")
+    notes: Text | None = Field(None, description="speaker notes, never on screen")
+    profile: Profile | None = Field(
+        None, description="delivery mode for this slide (overrides meta.profile)"
+    )
+
+
+@dataclass(frozen=True)
+class Deck:
+    """A deck that passed the check: its meta and one typed model per slide."""
+
+    meta: DeckMeta
+    slides: tuple[SlideBase, ...]
+
+
+_NAMES: dict[Any, str] = {
+    str: "string",
+    int: "integer",
+    float: "number",
+    bool: "boolean",
+    list: "list",
+    dict: "map",
+}
+
+
+def describe(annotation: Any) -> str:
+    """The type a field expects, in words: ``string``, ``one of a, b``, ``string or map``."""
+    origin = get_origin(annotation)
+    if origin is Annotated:
+        return describe(get_args(annotation)[0])
+    if origin is Literal:
+        return "one of " + ", ".join(str(v) for v in get_args(annotation))
+    if isinstance(annotation, type) and issubclass(annotation, BaseModel):
+        return "map"
+    if origin is list and get_args(annotation) != (Any,):
+        return "list of " + describe(get_args(annotation)[0])
+    if origin in _NAMES:
+        return _NAMES[origin]
+    args = [a for a in get_args(annotation) if a is not type(None)]
+    if args:
+        return " or ".join(describe(a) for a in args)
+    return _NAMES.get(annotation, str(annotation))
