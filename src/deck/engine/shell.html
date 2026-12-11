@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{ deck.meta.title }}</title>
+<style>
+{{ css }}
+</style>
+</head>
+<body>
+<div class="progress" aria-hidden="true"><i id="hud-bar"></i></div>
+<main id="deck">
+{% for s in deck.slides %}{% set n = loop.index %}<section class="slide" id="slide-{{ n }}" data-pattern="{{ s.pattern }}" data-title="{{ s.title }}" aria-label="Slide {{ n }} of {{ deck.slides|length }}">
+{% include s.pattern %}
+</section>
+{% endfor %}</main>
+<span id="hud-count" class="hud-count" aria-live="polite">1 / {{ deck.slides|length }}</span>
+<script>
+{{ js }}
+</script>
+</body>
+</html>
