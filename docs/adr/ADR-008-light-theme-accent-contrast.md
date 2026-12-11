@@ -6,7 +6,7 @@ description: Accent on light themes meets 3:1
 # ADR-008: Accent on light themes meets 3:1
 
 ## Status
-Proposed
+Accepted (owner, 11 December 2026)
 
 ## Context and Problem Statement
 
@@ -21,7 +21,7 @@ Recorded as D-8 in the prototype plan (`docs/prototype/docs/IMPLEMENTATION-PLAN.
 
 ## Decision Outcome
 
-Recommended option: teal-700 on light themes, recorded in the design system. **Owner to decide.**
+Chosen option: teal-700 as the accent on light themes, recorded in the design system.
 
 ### Confirmation
 
