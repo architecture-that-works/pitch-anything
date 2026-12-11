@@ -6,7 +6,7 @@ description: Erode only after an AI policy check
 # ADR-010: Erode only after an AI policy check
 
 ## Status
-Proposed
+Accepted (owner, 11 December 2026)
 
 ## Context and Problem Statement
 
@@ -21,7 +21,7 @@ Recorded as D-10 in the prototype plan (`docs/prototype/docs/IMPLEMENTATION-PLAN
 
 ## Decision Outcome
 
-Recommended option: check the policy first and start on a personal repository. **Owner to decide.**
+Chosen option: check the AI policy first and start on a personal repository. Decided now, applied when the LikeC4 work begins.
 
 ### Confirmation
 

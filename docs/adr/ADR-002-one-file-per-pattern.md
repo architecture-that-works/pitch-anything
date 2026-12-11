@@ -6,7 +6,7 @@ description: One file per layout until the catalogue outgrows it
 # ADR-002: One file per layout until the catalogue outgrows it
 
 ## Status
-Proposed
+Accepted (owner, 11 December 2026)
 
 ## Context and Problem Statement
 
@@ -21,7 +21,7 @@ Recorded as D-2 in the prototype plan (`docs/prototype/docs/IMPLEMENTATION-PLAN.
 
 ## Decision Outcome
 
-Recommended option: one file per layout until there are about 35 layouts or layouts need several examples each, because the generated schema already gives editors validation. **Owner to decide.**
+Chosen option: one file per layout for now, with one generated schema for the deck. Revisit at about 35 layouts.
 
 ### Confirmation
 
