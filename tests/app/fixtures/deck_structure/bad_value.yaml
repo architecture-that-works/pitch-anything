@@ -1,0 +1,24 @@
+meta:
+  title: Quarterly pitch
+  lang: en
+  author: The team
+  date: 2026
+  purpose: briefing
+  profile: exec-brief
+slides:
+  - pattern: cover
+    title: Opening act
+    kicker: Q3
+    subtitle: Where we stand
+    byline: The team
+    id: opening
+    takeaway: We are on track
+    source: {text: Annual report, url: "https://example.org", date: 2026-01-01}
+    status: done
+    owner: Finance
+    updated: 2026-12-01
+    tags: [finance, q3]
+    notes: Pause after the title
+  - pattern: cover
+    title: Closing act
+    source: Board minutes
