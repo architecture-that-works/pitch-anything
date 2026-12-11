@@ -38,7 +38,8 @@ def _lessons(
 ) -> list[Finding]:
     if journey is None:
         return [at.finding("pattern", "no-journey", extra=f"the '{LAYOUT}' layout")]
-    lessons = slide.get("lessons") or {}
+    # YAML reads a bare year key as a number; a station name is text, so the keys are too.
+    lessons = {str(key): value for key, value in (slide.get("lessons") or {}).items()}
     findings = [
         at.finding("lessons", "unknown-station", known, f"{key!r} in 'lessons'")
         for key in lessons

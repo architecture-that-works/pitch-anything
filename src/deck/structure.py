@@ -90,7 +90,7 @@ TYPES: dict[str, Any] = {
     "number": Number,
     "bool": StrictBool,
     "list": list[Any],
-    "map": dict[str, Any],
+    "map": dict[Text, Any],
     "url": Url,
 }
 

@@ -336,6 +336,38 @@ def test_a_line_journey_draws_one_row_with_the_middle_station_lit(
     assert "tracker" not in second
 
 
+@pytest.mark.parametrize("key", [int, str], ids=["bare-year-keys", "quoted-year-keys"])
+def test_a_timeline_of_years_gets_its_lessons_in_reverse(
+    tmp_path: Path, key: type
+) -> None:
+    years = [2020, 2023, 2026]
+    deck = {
+        "meta": {
+            "title": "T",
+            "journey": {"picture": "line", "stations": [{"name": y} for y in years]},
+        },
+        "slides": [
+            {"pattern": "cover", "title": "Now", "station": 2026},
+            {
+                "pattern": "journey",
+                "mirror": True,
+                "lessons": {key(y): f"Lesson of {y}" for y in years},
+            },
+        ],
+    }
+
+    code, page = build(tmp_path, deck)
+
+    assert code == 0
+    now, close = sections(page)
+    assert tracker(now)[-1] == ("2026", "current")
+    assert re.findall(r'<p class="journey-lesson">([^<]*)</p>', close) == [
+        "Lesson of 2026",
+        "Lesson of 2023",
+        "Lesson of 2020",
+    ]
+
+
 def test_the_journey_deck_passes_the_generated_schema() -> None:
     schema = build_deck_schema(models(load_patterns(FileSystem())))
 
