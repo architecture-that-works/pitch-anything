@@ -1,0 +1,157 @@
+#Requires -Version 7.0
+<#
+    Decision table — the engine's usage limit. First: how long the issue pauses when the
+    engine reports a spent allowance (Outcome usage_limit): until the resume time the
+    engine names, one hour when it names none, never more than MaxPauseHours. Which words
+    are a spent allowance, and the resume time they name, are the engine adapter's
+    (EngineCall.Tests.ps1). Each row enters through Invoke-Orchestration with the engine's
+    check before the run, or a stage's own call, ending on that outcome, and asserts what
+    the owner sees: agent:paused with the resume time in the carrier and the ⏳ comment,
+    or a run that stops because the engine is not ready.
+
+    Then: what Resume-PausedIssues (every run's first step, and the hourly check) does with
+    a paused issue — resume it once its time has come and the engine answers again, or
+    leave it paused.
+#>
+
+BeforeAll {
+    . (Join-Path $PSScriptRoot '../journeys/Journey.ps1')
+
+    # The resume time the carrier of issue -Number holds, as UTC.
+    function Get-PausedUntil {
+        param([int]$Number)
+        if ((Get-FakeIssue $Number).Body -notmatch '"paused_until":\s*"([^"]+)"') { return $null }
+        return ([datetimeoffset]::Parse($Matches[1], [cultureinfo]::InvariantCulture)).UtcDateTime
+    }
+
+    # A planned issue's body whose carrier says it is paused until -Until (none: no time stored).
+    function New-PausedBody {
+        param([int]$Number, $Until = $null, [switch]$OpenQuestion)
+        $body = New-PlannedIssueBody -Number $Number
+        if ($Until) { $body = $body -replace '"open_questions"', "`"paused_until`": `"$($Until.ToString('o'))`", `"open_questions`"" }
+        if ($OpenQuestion) {
+            $body = $body -replace '"open_questions":\s*\[\s*\]', '"open_questions": [{"id": 1, "text": "First name or full name?", "raised_by": "refine"}]'
+        }
+        return $body
+    }
+}
+
+Describe 'Decision: the engine reports a spent allowance' {
+    BeforeEach { $script:repo = Start-Journey -Name "Decision: $($____Pester.CurrentTest.Name)" }
+    AfterEach { Stop-Journey $script:repo }
+
+    It 'the engine''s resume time <Kind> pauses the issue until <Resume>' -ForEach @(
+        @{ Kind = 'in 2 hours';   Hours = 2;     Resume = 'that time' }
+        @{ Kind = 'not named';    Hours = $null; Resume = 'an hour from now' }
+        @{ Kind = 'in 20 hours';  Hours = 20;    Resume = 'the longest pause' }
+    ) {
+        $now      = (Get-Date).ToUniversalTime()
+        $resumeAt = if ($null -ne $Hours) { $now.AddHours($Hours) } else { $null }
+        $expected = switch ($Resume) {
+            'that time'         { $resumeAt }
+            'an hour from now'  { $now.AddHours(1) }
+            'the longest pause' { $now.AddHours((Get-OrchestratorSetting -Name MaxPauseHours)) }
+        }
+        Add-FakeIssue -Number 60 -Title 'Name the decisions' -Body (New-PlannedIssueBody -Number 60) -Labels @('agent:backlog')
+        Add-EngineResult -Task EngineCheck -Outcome usage_limit -ResumeAt $resumeAt
+
+        $null = Invoke-Orchestration -IssueNumber 60 -From implement
+
+        Get-FakeStateLabel 60 | Should -Be 'agent:paused' -Because (Get-JourneyStory 60)
+        $until = Get-PausedUntil 60
+        [math]::Abs(($until - $expected).TotalMinutes) | Should -BeLessOrEqual 1 -Because "the carrier says $($until.ToString('o'))"
+        $headings = @(Get-FakeCommentHeadings 60)
+        $headings[-1] | Should -BeLike '🤖⏳ Paused — the Claude usage limit is reached. Work resumes after *'
+        @($headings | Where-Object { $_ -like '🤖🔁*' }) | Should -BeNullOrEmpty -Because 'a pause counts no attempt'
+        @(Get-FakeEngineCalls | Where-Object Task -ne 'EngineCheck') | Should -BeNullOrEmpty
+        Assert-JourneyClean
+    }
+
+    It 'an engine check that fails otherwise stops the run on an engine that is not ready' {
+        Add-FakeIssue -Number 61 -Title 'Name the decisions' -Body (New-PlannedIssueBody -Number 61) -Labels @('agent:backlog')
+        Add-EngineResult -Task EngineCheck -Outcome failed -Output 'Error: Invalid API key · Please run /login'
+
+        { Invoke-Orchestration -IssueNumber 61 -From implement } | Should -Throw '*authentication or execution failed*'
+
+        Get-FakeStateLabel 61 | Should -Be 'agent:backlog'
+        Get-PausedUntil 61 | Should -BeNullOrEmpty
+        @(Get-FakeEngineCalls).Task | Should -Be @('EngineCheck') -Because 'the door makes one engine call'
+        Assert-JourneyClean
+    }
+
+    It 'pauses a run whose stage met the spent allowance, from that call alone, and counts no attempt' {
+        Add-FakeIssue -Number 62 -Title 'Name the decisions' -Body (New-PlannedIssueBody -Number 62) -Labels @('agent:backlog')
+        Add-EngineResult -Task ImplementSmall -Outcome usage_limit
+
+        $null = Invoke-Orchestration -IssueNumber 62 -From implement
+
+        Get-FakeStateLabel 62 | Should -Be 'agent:paused' -Because (Get-JourneyStory 62)
+        $signals = @(Get-FakeCommentHeadings 62 | Where-Object { $_ -like '🤖*' })
+        $signals.Count | Should -Be 1 -Because (Get-JourneyStory 62)
+        $signals[0] | Should -BeLike '🤖⏳ Paused*'
+        (Get-FakeIssue 62).Body | Should -Not -Match '## Attempts' -Because 'a pause records no attempt'
+        @(Get-FakeEngineCalls).Task | Should -Be @('EngineCheck', 'ImplementSmall') -Because 'no engine call asks why the stage stopped'
+        Assert-JourneyClean
+    }
+}
+
+Describe 'Decision: a paused issue' {
+    BeforeEach { $script:repo = Start-Journey -Name "Decision: $($____Pester.CurrentTest.Name)" }
+    AfterEach { Stop-Journey $script:repo }
+
+    It 'paused <When> is <Outcome>' -ForEach @(
+        @{ When = 'until an hour ago';      Offset = -60;   Outcome = 'resumed at implement' }
+        @{ When = 'with no time stored';    Offset = $null; Outcome = 'resumed at implement' }
+        @{ When = 'until an hour from now'; Offset = 60;    Outcome = 'left paused' }
+    ) {
+        $until = if ($null -ne $Offset) { (Get-Date).ToUniversalTime().AddMinutes($Offset) } else { $null }
+        Add-FakeIssue -Number 63 -Title 'Name the decisions' -Body (New-PausedBody -Number 63 -Until $until) -Labels @('agent:paused')
+
+        Resume-PausedIssues
+
+        if ($Outcome -eq 'left paused') {
+            Get-FakeStateLabel 63 | Should -Be 'agent:paused'
+            Get-FakeCommentHeadings 63 | Should -BeNullOrEmpty
+            Get-FakeEngineCalls | Should -BeNullOrEmpty -Because 'nothing is due, so the engine is not asked'
+        } else {
+            Get-FakeStateLabel 63 | Should -Be 'agent:backlog' -Because (Get-JourneyStory 63)
+            # The resume posts only the restart's own comment.
+            @(Get-FakeCommentHeadings 63) | Should -Be @('· restarting from implement (usage limit lifted)')
+            Get-PausedUntil 63 | Should -BeNullOrEmpty
+        }
+        Assert-JourneyClean
+    }
+
+    It 'moves a due issue''s resume time to the new reset when the engine still refuses' {
+        Add-FakeIssue -Number 64 -Title 'Name the decisions' -Body (New-PausedBody -Number 64 -Until (Get-Date).ToUniversalTime().AddMinutes(-5)) -Labels @('agent:paused')
+        $reset = (Get-Date).ToUniversalTime().AddHours(2)
+        Add-EngineResult -Task EngineCheck -Outcome usage_limit -ResumeAt $reset
+
+        Resume-PausedIssues
+
+        Get-FakeStateLabel 64 | Should -Be 'agent:paused'
+        [math]::Abs(((Get-PausedUntil 64) - $reset).TotalMinutes) | Should -BeLessOrEqual 1
+        Get-FakeCommentHeadings 64 | Should -BeNullOrEmpty
+        Assert-JourneyClean
+    }
+
+    It 'sends a due issue with an open question back to refine' {
+        Add-FakeIssue -Number 65 -Title 'Name the decisions' -Body (New-PausedBody -Number 65 -OpenQuestion) -Labels @('agent:paused')
+
+        Resume-PausedIssues
+
+        Get-FakeStateLabel 65 | Should -BeNullOrEmpty
+        @(Get-FakeCommentHeadings 65) | Should -Be @('· restarting refine (usage limit lifted)')
+        @($global:FakeGitHub.Dispatches | ForEach-Object { "$($_.Workflow) $($_.Fields -join ' ')" }) | Should -Be @('orchestrator.yml stage=refine issue_number=65')
+        Assert-JourneyClean
+    }
+
+    It 'asks the engine nothing when no issue is paused' {
+        Add-FakeIssue -Number 66 -Title 'Name the decisions' -Body (New-PlannedIssueBody -Number 66) -Labels @('agent:backlog')
+
+        Resume-PausedIssues
+
+        Get-FakeEngineCalls | Should -BeNullOrEmpty
+        Assert-JourneyClean
+    }
+}

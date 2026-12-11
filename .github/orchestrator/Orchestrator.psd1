@@ -1,0 +1,108 @@
+@{
+    RootModule        = 'Orchestrator.psm1'
+    ModuleVersion     = '2.0.0'
+    GUID              = '7b976e4f-53df-487d-ab4c-1bd36d42699e'
+    Author            = 'agentic-sdlc'
+    Description       = 'Agentic orchestrator: refine -> architect -> plan -> implement -> review -> ship. Run parameters flow via the KANBAN_* env transport and Get-OrchestratorContext.'
+    PowerShellVersion = '7.0'
+
+    # The public API. This is the ONLY place it is declared — a manifest is data,
+    # whereas Export-ModuleMember would be logic running at import.
+    #
+    # Listed explicitly, never '*': with an explicit list PowerShell resolves which
+    # module provides a command from this file alone, without loading or executing
+    # the module. A wildcard forces a full load to answer the same question, and
+    # exported all 78 functions the module defines when only these are called from
+    # outside it.
+    #
+    # Anything absent here is private to the module automatically. No underscore
+    # convention and no internal/ directory are needed — this list is the boundary.
+    # checks/check-orchestrator-api.ps1 asserts it stays true.
+    FunctionsToExport = @(
+        # Run context
+        'Get-OrchestratorContext'
+
+        # The orchestrator
+        'Invoke-Orchestration'
+
+        # Stages invoked directly (by the workflows)
+        'Invoke-Ship'
+
+        # Issue + board state
+        'Move-ToLane'
+        'Resolve-PR'
+
+        # Hourly resume of issues paused on the engine's usage limit (orchestrator.yml)
+        'Resume-PausedIssues'
+
+        # Recovery (lib/Reconcile.ps1). Invoke-Reconciliation is the hourly check
+        # over states nothing is working on; Restart-Issue is the single re-entry
+        # point it and `orchestrator.ps1 retry` both use.
+        #
+        # Collapsing the hand-run retry onto Restart-Issue took five functions out of this
+        # list — Set-AgentState, Add-Comment, Reset-AttemptCount, Get-IssueState and
+        # Set-IssueLabel. The retry command was their only external caller, and it had to
+        # sequence all five by hand to do what Restart-Issue now does in one call.
+        # That sequence was a second copy of the re-entry rule, and it had drifted:
+        # it keyed on failed_at, which a killed runner never records. A narrower
+        # surface keeps one state-setter — Set-AgentState in particular should not
+        # be reachable from outside the module that owns every transition.
+        'Invoke-Reconciliation'
+        'Restart-Issue'
+
+        # The owner merged or closed a PR held for approval (orchestrator.yml)
+        'Complete-HeldPR'
+
+        # After every merge, start a round for each held PR that now conflicts (orchestrator.yml, #374)
+        'Start-ConflictRounds'
+
+        # The single "is this issue already shipped" rule — orchestrator.yml's pr-closed
+        # cheap pre-check and Complete-HeldPR's own guard both call this (#275)
+        'Test-IssueShipped'
+
+        # Shared helper used by the scripts beside the module
+        'Write-Log'
+
+        # The state labels a run may start from, read from StartsRun in
+        # $StateLabels — the implement picker of orchestrator.ps1 lists the open
+        # issues that carry one
+        'Get-RunStartLabels'
+
+        # setup.ps1 creates the state labels from $StateLabels (their colour and
+        # description) and maps the board's lanes by $LaneVariables (#477)
+        'Get-StateLabelTable'
+        'Get-LaneVariables'
+
+        # The one definition of each issue attribute scale (#492): setup.ps1 creates the
+        # Priority field from it and maps only its options; sync.ps1 refuses a block whose
+        # PRIORITY: or ESTIMATE: is off it
+        'Get-PriorityScale'
+        'Get-EstimateScale'
+
+        # setup.ps1 writes a project's .github/CODEOWNERS from GovernancePaths (#393),
+        # and makes a repository created from the template the project's own (#472)
+        'Write-CodeOwners'
+        'Initialize-Project'
+
+        # start.ps1 starts a project from the template (#481): what it starts from and
+        # whether it may (Get-ProjectStart), the creation (New-ProjectRepository), and
+        # the orchestrator's secrets and variables the new repository cannot read yet, by
+        # name (#496)
+        'Get-ProjectStart'
+        'New-ProjectRepository'
+        'Get-RepositorySecretNames'
+        'Get-RepositoryVariableNames'
+        'Get-OrchestratorSecretNames'
+        'Get-OrchestratorVariableNames'
+
+        # The issue template's headings — sync.ps1 refuses a block that lacks one
+        # (#369). The template reader itself stays private.
+        'Get-IssueHeadings'
+    )
+
+    # Never variables: the $Kanban* run state stays private so it cannot leak into
+    # a caller's scope — the scope leak that once ran the orchestrator against issue #0.
+    CmdletsToExport   = @()
+    VariablesToExport = @()
+    AliasesToExport   = @()
+}

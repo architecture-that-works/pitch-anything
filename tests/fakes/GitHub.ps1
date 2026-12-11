@@ -1,0 +1,1268 @@
+#Requires -Version 7.0
+<#
+    GitHub.ps1 — the one fake GitHub for the orchestrator's journeys.
+
+    Holds issues, labels, comments, pull requests, check runs and the project board
+    in memory, answers the `gh` calls the orchestrator makes, and records what they
+    changed. A test sets a starting state (New-FakeGitHub, Add-FakeIssue,
+    Add-FakeComment, Set-FakeChecks / Set-FakeCheckRuns for CI and its job logs), acts
+    as the owner on a pull request (Complete-FakePullRequest: merge or close it), lets
+    time pass on an issue (Set-FakeIssueIdle, or Add-FakeIssue -IdleMinutes), runs a
+    journey, and reads the end state (Get-FakeIssue, Get-FakeComments,
+    Get-FakePullRequest, Get-FakePrTimeline, Get-FakeStateLabel, Get-FakeDispatches).
+
+    Each issue has a last-activity time (updated_at) that every change to it moves to
+    now: a label, a comment, a body edit. The repository-wide open-issues listing the
+    hourly check reads serves it. The orchestrator workflow-runs listing the hourly check's liveness
+    check reads answers no live run unless the journey sets LiveRuns (a count).
+
+    It also holds one project board (its fields, options and items: Get-FakeBoardItem;
+    Get-FakeBoardSettings gives the KANBAN_* settings a journey states for it), or none
+    (Project = $null) until setup creates one (`gh project create`); its Status options
+    carry a colour and description that only the GraphQL read of the field returns,
+    and the GraphQL update of the field replaces them (setup adding a lane). The
+    repository's settings, branch protection, Actions variables and labels — what the
+    Commands a person runs (setup, sync, protect) read and write.
+
+    Install-FakeGitHub mocks `gh` in the Orchestrator module's scope and in the
+    caller's, so the orchestrator's own code and a Command run in-process with `&` both
+    reach it unchanged, and the real CLI is never reached. A `gh`
+    argument shape this file does not know throws `Unknown gh call: gh <args>` and is
+    kept, so Assert-FakeGitHubClean fails the test and names it even when the
+    orchestrator caught the throw.
+
+    Every label change on an issue becomes a transition { Issue, From, To } — From and
+    To are state labels or $null — appended to $global:OrchestratorJourneyTransitions,
+    which lasts for the whole Pester run and is read by StateMachine.Tests.ps1. Set-AgentState
+    removes the old label (DELETE) before it adds the new one (POST); the fake pairs a
+    removal with the add that follows it, and a removal nothing follows becomes
+    { From = <label>; To = $null }.
+
+    The pull requests' diffs are read from the bare remote of the fake repo
+    (tests/fakes/Repo.ps1), the way GitHub reads them from the repository it hosts.
+
+    The journey's repository is one record; Repos holds the others, by slug, each with
+    the same fields (RepoSettings, Protection, Variables, RepoLabels, Secrets, Remote,
+    DefaultBranch): Add-FakeRepository states one, and `POST repos/<template>/generate`
+    creates one from a template repository, with a bare remote of its own holding the
+    template's files as one commit (start.ps1), under the login or any owner of
+    CreatableOwners (default: the login) and refused, creating nothing, under another; a
+    board `project create --owner <org>` makes is that owner's (an organization unless it
+    is the login). The repository, branch, protection and
+    secret-listing reads answer per slug (404 for an unknown one); `gh variable set`
+    takes the repository of the current location's origin, `gh label create` its --repo.
+    An owner is a user account when it is the login, an organization otherwise, unless
+    OwnerTypes names it (the `users/<owner>` read start.ps1 makes).
+
+    Who writes: an issue, a comment, a pull request or a merge the orchestrator makes is
+    the login's (OWNER, a user), as on a person's own gh login, until Set-FakeAppIdentity
+    names a GitHub App: from then on it is the App's bot account, '<slug>[bot]' of type
+    Bot with no association, as GitHub reports an App's installation token. A comment's
+    author is read over REST only (login, type, association); the GraphQL read
+    (`gh issue view --json comments`) gives each comment's body and time, no author.
+
+    Dot-sourced by the journeys; no top-level param().
+#>
+
+if ($null -eq $global:OrchestratorJourneyTransitions) {
+    $global:OrchestratorJourneyTransitions = [System.Collections.Generic.List[object]]::new()
+}
+
+# Flags of the gh calls the orchestrator makes that take no value.
+$global:FakeGhSwitches = @('--paginate', '--draft', '--undo', '--name-only', '--comment', '--squash', '--delete-branch', '--checkout', '--force')
+
+# The jq filters the orchestrator passes, by the call that passes them. A different
+# filter is a different call: the fake refuses it rather than guess its output.
+$global:FakeGhJq = @{
+    Author      = '{association: .author_association, login: .user.login, type: .user.type}'
+    OwnerType   = '.type'
+    VariableNames = '.variables[].name'
+    State       = '.state'
+    Labels      = 'map(.name) | .[]'
+    Owner       = '.[] | {login: .user.login, type: .user.type, association: .author_association, created_at: .created_at, body: .body} | @json'
+    Bodies      = 'map(.body) | .[]'
+    Issues      = '.[] | select(.pull_request == null) | .number'
+    WorkflowRuns = '.workflow_runs[] | .id'
+    RunJobs     = '.jobs[] | {id, name, status, conclusion, head_sha} | tojson'
+    Files       = '.[] | "\(.filename)\t+\(.additions) -\(.deletions)"'
+    Login       = '.login'
+    Survey      = '.[] | select(.pull_request == null) | {n: .number, u: .updated_at, l: [.labels[].name]} | @json'
+    SecretNames = '.secrets[].name'
+    # The live orchestrator runs other than the asking run: a journey runs in no workflow run (id 0).
+    LiveRuns    = '[.workflow_runs[] | select((.status == "in_progress" or .status == "queued") and .id != 0)] | length'
+}
+
+# ── Starting state ───────────────────────────────────────────────────────────
+
+# A fresh, empty GitHub. -Remote is the bare repository pull request diffs are read
+# from; -Journey names the journey in every transition it records.
+function New-FakeGitHub {
+    param([string]$Remote = '', [string]$Journey = '', [string]$Login = 'owner')
+    $module = Get-Module Orchestrator
+    if (-not $module) { throw 'New-FakeGitHub: import the Orchestrator module first.' }
+    $facts = & $module { @{
+        Repo          = $KanbanRepo
+        DefaultBranch = $KanbanDefaultBranch
+        States        = @($StateLabels.Keys)
+        Required      = @($OrchestratorConfig.RequiredChecks)
+    } }
+    $global:FakeGitHub = @{
+        Repo           = $facts.Repo
+        DefaultBranch  = $facts.DefaultBranch
+        StateLabels    = $facts.States
+        RequiredChecks = $facts.Required
+        Remote         = $Remote
+        Journey        = $Journey
+        Login          = $Login
+        # The owners the login may create repositories under; GitHub refuses any other.
+        CreatableOwners = @($Login)
+        Issues         = [ordered]@{}
+        Comments       = [System.Collections.Generic.List[object]]::new()
+        PullRequests   = [System.Collections.Generic.List[object]]::new()
+        CheckRuns      = @{}          # sha → jobs; a sha without jobs gets the default jobs
+        WorkflowRuns   = @{}          # workflow run id → @{ Sha; Workflow }, as the runs listing served it
+        CheckConclusion = 'success'   # every required check on every pushed commit, unless set
+        CheckDefaults  = @{ Conclusions = @{}; Missing = @(); Runs = @() }   # Set-FakeChecks
+        LiveRuns       = 0            # orchestrator.yml runs in progress or queued (the hourly check's liveness check)
+        JobLogs        = @{}          # job id → the log `gh api …/actions/jobs/<id>/logs` answers
+        Board          = [System.Collections.Generic.List[object]]::new()
+        Project        = (New-FakeProject)
+        FieldListError = ''           # gh's text when `gh project field-list` fails (a login without the project scope)
+        # The repository's REST answer (GET repos/<slug>). A journey adds name, description
+        # and template_repository for a repository created from the template; without
+        # template_repository it is the template itself (is_template marks it one).
+        RepoSettings   = (New-FakeRepoSettings -Settings @{ default_branch = $facts.DefaultBranch })
+        Protection     = $null        # branch protection of the default branch, as PUT
+        RefuseSecretScanning = $false # a public repository refuses it too (a private one always does)
+        RefuseProtection = $false     # every repository refuses the branch protection PUT
+        Variables      = [ordered]@{} # Actions repository variables
+        RepoLabels     = [ordered]@{} # label name → @{ Color; Description }
+        Secrets        = @()          # the names of the repository's Actions secrets
+        OrgSecrets     = @()          # the names of the organization secrets every repository can read
+        OrgVariables   = @()          # the names of the organization variables every repository can read
+        OwnerTypes     = @{}          # owner → 'User' | 'Organization', over the default (the login a user, others organizations)
+        App            = ''           # the slug of the GitHub App the orchestrator writes as (Set-FakeAppIdentity); '' = the login
+        Repos          = [ordered]@{} # slug → the record of every other repository (Add-FakeRepository)
+        Dispatches     = [System.Collections.Generic.List[object]]::new()
+        Calls          = [System.Collections.Generic.List[string]]::new()
+        Changes        = [System.Collections.Generic.List[string]]::new()
+        Unknown        = [System.Collections.Generic.List[string]]::new()
+        Transitions    = [System.Collections.Generic.List[object]]::new()
+        Pending        = @{}          # issue → state label removed, waiting for its successor
+        Clock          = 0
+    }
+    return $global:FakeGitHub
+}
+
+# A repository's REST answer as a fresh repository gives it, with -Settings over it.
+function New-FakeRepoSettings {
+    param([hashtable]$Settings = @{})
+    $answer = [ordered]@{
+        visibility = 'public'; allow_squash_merge = $true; allow_merge_commit = $true; allow_rebase_merge = $true
+        squash_merge_commit_title = 'COMMIT_OR_PR_TITLE'; squash_merge_commit_message = 'COMMIT_MESSAGES'
+        delete_branch_on_merge = $false; allow_update_branch = $false
+        security_and_analysis = [ordered]@{ secret_scanning = @{ status = 'disabled' }; secret_scanning_push_protection = @{ status = 'disabled' } }
+    }
+    foreach ($k in $Settings.Keys) { $answer[$k] = $Settings[$k] }
+    return $answer
+}
+
+# Another repository on the fake GitHub, beside the journey's: its REST answer
+# (-Settings over a fresh repository's) and, for one with files, its bare -Remote.
+# Returns its record.
+function Add-FakeRepository {
+    param([Parameter(Mandatory)][string]$Slug, [hashtable]$Settings = @{}, [string]$Remote = '', [string]$DefaultBranch = 'main')
+    $record = @{
+        Repo = $Slug; DefaultBranch = $DefaultBranch; Remote = $Remote
+        RepoSettings = (New-FakeRepoSettings -Settings (@{ name = ($Slug -split '/')[1]; full_name = $Slug; default_branch = $DefaultBranch } + $Settings))
+        Protection = $null; Variables = [ordered]@{}; RepoLabels = [ordered]@{}; Secrets = @()
+    }
+    $global:FakeGitHub.Repos[$Slug] = $record
+    return $record
+}
+
+# Mocks `gh` for the current Pester block: in the Orchestrator module's scope, and in
+# the caller's, which a Command run with `&` inherits.
+function Install-FakeGitHub {
+    # Pester mocks only a command that exists; a machine without the CLI gets a
+    # stand-in that the mock then replaces.
+    if (-not (Get-Command gh -ErrorAction SilentlyContinue)) {
+        function global:gh { throw 'gh is not installed — the fake GitHub replaces it in the journeys.' }
+    }
+    Mock gh -ModuleName Orchestrator -MockWith { Invoke-FakeGh -Arguments $args }
+    Mock gh -MockWith { Invoke-FakeGh -Arguments $args }
+}
+
+# The board a fresh GitHub holds: project 5 of 'octo' with a Status field holding the
+# four lanes (the lanes of Get-LaneVariables), a number field Estimate and a
+# single-select Priority (the options of Get-PriorityScale). -Status replaces the Status
+# options' names (a board with lanes of its own); -Priority replaces the Priority options'
+# names (a board that kept an old P0); -Fields replaces the field list (setup creates a
+# missing Estimate or Priority).
+function New-FakeProject {
+    param([object[]]$Fields = $null, [string[]]$Status = @((Get-LaneVariables).Keys), [string[]]$Priority = @(Get-PriorityScale))
+    $option = { param($Field, $Name) [pscustomobject]@{ id = "OPT_${Field}_$Name"; name = $Name; color = 'BLUE'; description = "The $Name option" } }
+    if ($null -eq $Fields) {
+        $Fields = @(
+            [pscustomobject]@{ id = 'FIELD_status'; name = 'Status'; type = 'ProjectV2SingleSelectField'
+                options = @($Status | ForEach-Object { & $option 'status' $_ }) }
+            [pscustomobject]@{ id = 'FIELD_estimate'; name = 'Estimate'; type = 'ProjectV2Field' }
+            [pscustomobject]@{ id = 'FIELD_priority'; name = 'Priority'; type = 'ProjectV2SingleSelectField'
+                options = @($Priority | ForEach-Object { & $option 'priority' $_ }) }
+        )
+    }
+    return [pscustomobject]@{
+        Number = 5; Owner = 'octo'; Id = 'PROJECT_FAKE'; Title = 'Sandbox board'
+        Fields = [System.Collections.Generic.List[object]]::new([object[]]@($Fields))
+    }
+}
+
+# The KANBAN_* settings that point the orchestrator at the fake board — what `task
+# setup` writes to .env for it. A journey that needs a board sets them in the process
+# environment (Start-Journey clears them again afterwards).
+function Get-FakeBoardSettings {
+    $p = $global:FakeGitHub.Project
+    $field = { param($Name) $p.Fields | Where-Object name -eq $Name | Select-Object -First 1 }
+    $lane = { param($Name) ((& $field 'Status').options | Where-Object name -eq $Name).id }
+    $settings = [ordered]@{
+        KANBAN_PROJECT_NUMBER   = "$($p.Number)"
+        KANBAN_PROJECT_OWNER    = $p.Owner
+        KANBAN_PROJECT_ID       = $p.Id
+        KANBAN_STATUS_FIELD_ID  = (& $field 'Status').id
+    }
+    $lanes = Get-LaneVariables
+    foreach ($name in $lanes.Keys) { $settings[$lanes[$name]] = & $lane $name }
+    $estimate = & $field 'Estimate'
+    if ($estimate) { $settings['KANBAN_ESTIMATE_FIELD_ID'] = $estimate.id }
+    $priority = & $field 'Priority'
+    if ($priority) {
+        $settings['KANBAN_PRIORITY_FIELD_ID'] = $priority.id
+        # As setup writes them: only the options on the scale.
+        foreach ($o in @($priority.options | Where-Object { $_.name -cin @(Get-PriorityScale) })) { $settings["KANBAN_PRIORITY_OPT_$($o.name)"] = $o.id }
+    }
+    return $settings
+}
+
+# Puts an issue on the board as it already stands there: its lane, estimate and priority.
+# -NoStatus leaves the `status` key out, as `gh project item-list` does for an item with no Status yet.
+function Add-FakeBoardItem {
+    param([Parameter(Mandatory)][int]$Issue, [string]$Status = 'Backlog', $Estimate = $null, [string]$Priority = $null, [switch]$NoStatus)
+    $item = [pscustomobject]@{
+        id = "ITEM_$Issue"; content = [pscustomobject]@{ number = $Issue; repository = $global:FakeGitHub.Repo }
+        estimate = $Estimate; priority = $Priority
+    }
+    if (-not $NoStatus) { $item | Add-Member -NotePropertyName status -NotePropertyValue $Status }
+    $global:FakeGitHub.Board.Add($item)
+}
+
+# The board item of an issue: { id; status; estimate; priority } ($null when not on the board).
+function Get-FakeBoardItem {
+    param([Parameter(Mandatory)][int]$Issue)
+    return @($global:FakeGitHub.Board | Where-Object { $_.content.number -eq $Issue }) | Select-Object -First 1
+}
+
+# An issue as the owner opened it. Its last activity (updated_at) is now, unless
+# -IdleMinutes puts it that far in the past; every change the fake makes to it moves
+# it forward again, as GitHub does. -Estimate / -Priority put it on the project board
+# with those fields set, as a board the owner keeps by hand.
+function Add-FakeIssue {
+    param(
+        [Parameter(Mandatory)][int]$Number,
+        [string]$Title = "Issue $Number",
+        [string]$Body = '',
+        [string[]]$Labels = @(),
+        [string]$AuthorAssociation = 'OWNER',
+        [string]$Login = $global:FakeGitHub.Login,
+        [string]$Type = 'User',
+        [string]$State = 'OPEN',
+        [int]$IdleMinutes = 0,
+        [int]$Estimate = 0,
+        [string]$Priority = ''
+    )
+    $global:FakeGitHub.Issues["$Number"] = [pscustomobject]@{
+        Number            = $Number
+        Title             = $Title
+        Body              = $Body
+        State             = $State
+        AuthorAssociation = $AuthorAssociation
+        Login             = $Login
+        Type              = $Type
+        Labels            = [System.Collections.Generic.List[string]]::new([string[]]@($Labels))
+        Assignees         = [System.Collections.Generic.List[string]]::new()
+        # When anything last touched it (-IdleMinutes ago): the hourly check reads it as updated_at.
+        UpdatedAt         = Get-FakeNow
+    }
+    if ($IdleMinutes -gt 0) { Set-FakeIssueIdle -Number $Number -Minutes $IdleMinutes }
+    if ($Estimate -gt 0 -or $Priority) {
+        $global:FakeGitHub.Board.Add([pscustomobject]@{
+            id = "ITEM_$Number"; content = [pscustomobject]@{ number = $Number; repository = $global:FakeGitHub.Repo }
+            status = 'Backlog'; estimate = $(if ($Estimate -gt 0) { $Estimate } else { $null }); priority = $(if ($Priority) { $Priority } else { $null })
+        })
+    }
+}
+
+# Time passing with nobody touching the issue: its last activity becomes -Minutes ago.
+function Set-FakeIssueIdle {
+    param([Parameter(Mandatory)][int]$Number, [Parameter(Mandatory)][int]$Minutes)
+    $issue = Get-FakeIssueRecord -Number $Number
+    $issue.UpdatedAt = (Get-Date).ToUniversalTime().AddMinutes(-$Minutes).ToString('yyyy-MM-ddTHH:mm:ssZ')
+}
+
+# A comment as the owner writes it (or anyone, with -AuthorAssociation, -Login and
+# -Type 'Bot' for a bot account). The fake's clock makes every comment newer than
+# everything before it.
+function Add-FakeComment {
+    param(
+        [Parameter(Mandatory)][int]$Issue,
+        [Parameter(Mandatory)][string]$Body,
+        [string]$AuthorAssociation = 'OWNER',
+        [string]$Login = $global:FakeGitHub.Login,
+        [string]$Type = 'User'
+    )
+    $record = Get-FakeIssueRecord -Number $Issue
+    $global:FakeGitHub.Comments.Add([pscustomobject]@{
+        Id                = $global:FakeGitHub.Comments.Count + 1
+        Issue             = $Issue
+        Body              = $Body
+        AuthorAssociation = $AuthorAssociation
+        Login             = $Login
+        Type              = $Type
+        CreatedAt         = Get-FakeNow
+    })
+    $record.UpdatedAt = $global:FakeGitHub.Comments[-1].CreatedAt
+}
+
+# The jobs of one commit, all in one workflow run: @{ name = conclusion }. Without them
+# a commit gets the default jobs (Set-FakeChecks). -Logs @{ name = '<log text>' } is
+# what the failed job's log read answers for that job.
+function Set-FakeCheckRuns {
+    param([Parameter(Mandatory)][string]$Sha, [Parameter(Mandatory)][hashtable]$Conclusions, [hashtable]$Logs = @{})
+    $id = 1000
+    $global:FakeGitHub.CheckRuns[$Sha] = @($Conclusions.Keys | ForEach-Object {
+        $id++
+        if ($Logs.ContainsKey($_)) { $global:FakeGitHub.JobLogs["$id"] = $Logs[$_] }
+        New-FakeCheckRun -Id $id -Name $_ -Conclusion $Conclusions[$_] -Sha $Sha
+    })
+}
+
+# The jobs every pushed commit gets, whatever its sha — a journey cannot know the sha
+# before the orchestrator pushes. They sit in one workflow run of the commit unless a
+# -Runs entry sets Workflow. Each required check (RequiredChecks, read from the
+# orchestrator) concludes CheckConclusion unless:
+#   -Conclusions @{ name = 'failure' | 'neutral' | $null }  — $null: still running
+#   -Missing     @('name')                                   — no job at all
+#   -Logs        @{ name = '<log text>' }                    — that job's log
+#   -Runs        @(@{ Name; Conclusion; Status; Age; OtherCommit; Workflow }) — more jobs
+#                beside those: any check name; Age 'older' or 'newer' than the required
+#                jobs (default newer); OtherCommit for a job on another commit; Status for
+#                a status GitHub reports beside the conclusion (default from the
+#                conclusion); Workflow 'second' puts the job in a second workflow run of
+#                the commit (default: the one run the required jobs are in)
+function Set-FakeChecks {
+    param([hashtable]$Conclusions = @{}, [string[]]$Missing = @(), [hashtable]$Logs = @{}, [object[]]$Runs = @())
+    $fake = $global:FakeGitHub
+    foreach ($name in @($Conclusions.Keys) + @($Missing) + @($Logs.Keys)) {
+        if ($name -notin $fake.RequiredChecks) { throw "Set-FakeChecks: '$name' is not a required check ($($fake.RequiredChecks -join ', '))." }
+    }
+    $fake.CheckDefaults = @{ Conclusions = $Conclusions; Missing = @($Missing); Runs = @($Runs) }
+    foreach ($name in $Logs.Keys) { $fake.JobLogs["$(Get-FakeDefaultJobId -Name $name)"] = $Logs[$name] }
+}
+
+# Changes the owner makes to a pull request by hand, as GitHub's pull-request page does:
+# -Merged squash-merges it on the remote and deletes its branch; otherwise it is closed
+# unmerged. -Ready first marks a draft ready (GitHub refuses to merge a draft).
+# Returns what the workflow's pull_request-closed step passes to Complete-HeldPR:
+# @{ PRNumber; Branch; Merged } — splat it.
+function Complete-FakePullRequest {
+    param([Parameter(Mandatory)][int]$Number, [switch]$Merged, [switch]$Ready)
+    $fake = $global:FakeGitHub
+    $pr = Get-FakePullRequest -Number $Number
+    if (-not $pr) { throw "The fake GitHub holds no pull request #$Number." }
+    if ($pr.State -ne 'OPEN') { throw "Pull request #$Number is $($pr.State), not open." }
+    $sha = @(Invoke-FakeRemoteGit -GitArgs @('for-each-ref', '--format=%(objectname)', "refs/heads/$($pr.Head)"))[0]
+    if ($sha) { $pr.HeadSha = $sha }
+    if ($Ready -and $pr.IsDraft) {
+        $pr.IsDraft = $false
+        $fake.Changes.Add("PR #$Number marked ready by the owner")
+    }
+    if ($Merged) {
+        if ($pr.IsDraft) { throw "Pull request #$Number is still a draft — GitHub refuses to merge it (pass -Ready)." }
+        Merge-FakePullRequest -PR $pr -DeleteBranch
+        $pr.MergedBy = $fake.Login
+        $fake.Changes.Add("PR #$Number merged by the owner")
+    } else {
+        $pr.State = 'CLOSED'
+        $fake.Changes.Add("PR #$Number closed by the owner")
+    }
+    return @{ PRNumber = $Number; Branch = $pr.Head; Merged = [bool]$Merged }
+}
+
+# The orchestrator signs in as the GitHub App -Slug: every issue, comment, pull request
+# and merge it makes from now on is written by '<slug>[bot]'. -Slug '' goes back to the login.
+function Set-FakeAppIdentity {
+    param([string]$Slug = '')
+    $global:FakeGitHub.App = $Slug
+}
+
+# ── End state ─────────────────────────────────────────────────────────────────
+
+function Get-FakeIssue {
+    param([Parameter(Mandatory)][int]$Number)
+    return Get-FakeIssueRecord -Number $Number
+}
+
+# The one state label the issue carries ($null for none). Throws when it carries
+# more than one — the orchestrator promises exactly one.
+function Get-FakeStateLabel {
+    param([Parameter(Mandatory)][int]$Number)
+    $labels = @((Get-FakeIssueRecord -Number $Number).Labels | Where-Object { $_ -in $global:FakeGitHub.StateLabels })
+    if ($labels.Count -gt 1) { throw "Issue #$Number carries more than one state label: $($labels -join ', ')" }
+    return $labels | Select-Object -First 1
+}
+
+function Get-FakeComments {
+    param([Parameter(Mandatory)][int]$Issue)
+    return @($global:FakeGitHub.Comments | Where-Object { $_.Issue -eq $Issue })
+}
+
+# The first line of every orchestrator comment on the issue, oldest first — what the
+# owner sees in the timeline: a 🤖 signal with its heading, or a · noise line.
+function Get-FakeCommentHeadings {
+    param([Parameter(Mandatory)][int]$Issue)
+    return @(Get-FakeComments -Issue $Issue |
+        Where-Object { $_.Body.StartsWith('🤖') -or $_.Body.StartsWith('·') } |
+        ForEach-Object { ($_.Body -split '\r?\n')[0].Trim() })
+}
+
+function Get-FakePullRequest {
+    param([string]$Head = '', [int]$Number = 0)
+    return @($global:FakeGitHub.PullRequests | Where-Object {
+        ($Head -and $_.Head -eq $Head) -or ($Number -and $_.Number -eq $Number)
+    }) | Select-Object -First 1
+}
+
+# What happened to one pull request, oldest first, as its timeline shows it:
+# 'opened as draft from <branch>', 'review comment', 'marked ready', 'back to draft',
+# 'description rewritten', 'squash-merged', 'merged by the owner', …
+function Get-FakePrTimeline {
+    param([Parameter(Mandatory)][int]$Number)
+    $prefix = "PR #$Number "
+    return @($global:FakeGitHub.Changes | Where-Object { $_.StartsWith($prefix) } | ForEach-Object { $_.Substring($prefix.Length) })
+}
+
+# The workflow dispatches (`gh workflow run`), oldest first: { Workflow; Stage; Issue }.
+function Get-FakeDispatches {
+    return @($global:FakeGitHub.Dispatches | ForEach-Object {
+        $fields = @{}
+        foreach ($f in @($_.Fields)) { $k, $v = "$f" -split '=', 2; $fields[$k] = $v }
+        [pscustomobject]@{ Workflow = $_.Workflow; Stage = $fields['stage']; Issue = [int]$fields['issue_number'] }
+    })
+}
+
+# The transitions this fake recorded since New-FakeGitHub, removals nothing followed included.
+function Get-FakeTransitions {
+    Complete-FakeTransitions
+    return @($global:FakeGitHub.Transitions)
+}
+
+# Throws, naming each call, when the orchestrator made a gh call the fake does not know.
+function Assert-FakeGitHubClean {
+    Complete-FakeTransitions
+    if ($global:FakeGitHub.Unknown.Count -gt 0) {
+        throw "The fake GitHub was asked calls it does not know:`n$($global:FakeGitHub.Unknown -join "`n")"
+    }
+}
+
+# ── Internals ─────────────────────────────────────────────────────────────────
+
+function Get-FakeNow {
+    # Seconds apart, so a comment is never in the same second as what came before it
+    # (GitHub's `since` has a one-second resolution).
+    $global:FakeGitHub.Clock++
+    return (Get-Date).ToUniversalTime().AddSeconds($global:FakeGitHub.Clock).ToString('yyyy-MM-ddTHH:mm:ssZ')
+}
+
+# Who the orchestrator's gh call writes as: { Login; Type; Association } — the App's bot
+# account once Set-FakeAppIdentity names one, else the login, as the owner.
+function Get-FakeWriter {
+    $fake = $global:FakeGitHub
+    if ($fake.App) { return @{ Login = "$($fake.App)[bot]"; Type = 'Bot'; Association = 'NONE' } }
+    return @{ Login = $fake.Login; Type = 'User'; Association = 'OWNER' }
+}
+
+function Get-FakeIssueRecord {
+    param([int]$Number)
+    $issue = $global:FakeGitHub.Issues["$Number"]
+    if (-not $issue) { throw "The fake GitHub holds no issue #$Number." }
+    return $issue
+}
+
+function Add-FakeTransition {
+    param([int]$Issue, $From, $To)
+    $t = [pscustomobject]@{ Journey = $global:FakeGitHub.Journey; Issue = $Issue; From = $From; To = $To }
+    $global:FakeGitHub.Transitions.Add($t)
+    $global:OrchestratorJourneyTransitions.Add($t)
+}
+
+# A removal no add followed: the issue was left without that state label.
+function Complete-FakeTransitions {
+    param([int]$Except = 0)
+    foreach ($n in @($global:FakeGitHub.Pending.Keys)) {
+        if ([int]$n -eq $Except) { continue }
+        Add-FakeTransition -Issue ([int]$n) -From $global:FakeGitHub.Pending[$n] -To $null
+        $global:FakeGitHub.Pending.Remove($n)
+    }
+}
+
+# Any change to an issue is activity: it moves the issue's updated_at to now.
+function Update-FakeActivity {
+    param($Issue)
+    $Issue.UpdatedAt = Get-FakeNow
+}
+
+function Remove-FakeLabel {
+    param([int]$Number, [string]$Label)
+    $issue = Get-FakeIssueRecord -Number $Number
+    if (-not $issue.Labels.Remove($Label)) { return $false }
+    Update-FakeActivity $issue
+    $global:FakeGitHub.Changes.Add("#${Number}: label - $Label")
+    if ($Label -in $global:FakeGitHub.StateLabels -and -not $global:FakeGitHub.Pending.ContainsKey("$Number")) {
+        $global:FakeGitHub.Pending["$Number"] = $Label
+    }
+    return $true
+}
+
+function Add-FakeLabel {
+    param([int]$Number, [string]$Label)
+    $issue = Get-FakeIssueRecord -Number $Number
+    if ($issue.Labels.Contains($Label)) { return }
+    if ($Label -in $global:FakeGitHub.StateLabels) {
+        $from = if ($global:FakeGitHub.Pending.ContainsKey("$Number")) { $global:FakeGitHub.Pending["$Number"] }
+                else { @($issue.Labels | Where-Object { $_ -in $global:FakeGitHub.StateLabels }) | Select-Object -First 1 }
+        $global:FakeGitHub.Pending.Remove("$Number")
+        Add-FakeTransition -Issue $Number -From $from -To $Label
+    }
+    $issue.Labels.Add($Label)
+    Update-FakeActivity $issue
+    $global:FakeGitHub.Changes.Add("#${Number}: label + $Label")
+}
+
+function Read-FakeBodyFile {
+    param([string]$Path)
+    return "$(Get-Content -LiteralPath $Path -Raw -Encoding utf8)".TrimEnd("`r", "`n")
+}
+
+function Get-FakePrUrl {
+    param([int]$Number)
+    return "https://github.com/$($global:FakeGitHub.Repo)/pull/$Number"
+}
+
+function Get-FakeNextNumber {
+    $numbers = @($global:FakeGitHub.Issues.Values | ForEach-Object { $_.Number }) +
+               @($global:FakeGitHub.PullRequests | ForEach-Object { $_.Number }) + 0
+    return ([int]($numbers | Measure-Object -Maximum).Maximum) + 1
+}
+
+# The record of one repository: the journey's own, another one, or $null.
+function Get-FakeRepoRecord {
+    param([string]$Slug)
+    $fake = $global:FakeGitHub
+    if ($Slug -eq $fake.Repo) { return $fake }
+    if ($fake.Repos.Contains($Slug)) { return $fake.Repos[$Slug] }
+    return $null
+}
+
+# The repository gh resolves without --repo: the one whose remote is the origin of the
+# current location, else the journey's own.
+function Get-FakeLocalRepo {
+    $origin = "$(git remote get-url origin 2>$null)".Trim()
+    $global:LASTEXITCODE = 0
+    $full = { param($p) [IO.Path]::GetFullPath($p).TrimEnd('/', '\') }
+    if ($origin) {
+        foreach ($record in $global:FakeGitHub.Repos.Values) {
+            if ($record.Remote -and (& $full $record.Remote) -eq (& $full $origin)) { return $record }
+        }
+    }
+    return $global:FakeGitHub
+}
+
+# A repository GitHub generates from a template: the template's default branch as one
+# commit, in a bare remote of its own beside the journey's.
+function New-FakeGeneratedRepository {
+    param([Parameter(Mandatory)]$Template, [Parameter(Mandatory)][string]$Slug, [Parameter(Mandatory)]$Request)
+    $fake   = $global:FakeGitHub
+    $branch = $Template.DefaultBranch
+    $remote = New-GeneratedRemote -From $Template.Remote -Branch $branch `
+        -Into (Join-Path (Split-Path $fake.Remote) "generated-$($Slug -replace '/', '-').git")
+    $record = Add-FakeRepository -Slug $Slug -Remote $remote -DefaultBranch $branch -Settings @{
+        description = "$($Request.description)"; is_template = $false; clone_url = $remote
+        visibility  = $(if ($Request.private) { 'private' } else { 'public' })
+        template_repository = [ordered]@{
+            name = ($Template.Repo -split '/')[1]; full_name = $Template.Repo; clone_url = $Template.Remote; default_branch = $branch
+        }
+    }
+    $fake.Changes.Add("repository $Slug created from $($Template.Repo)")
+    return $record
+}
+
+# git against the bare remote; the caller's exit code is set afterwards.
+function Invoke-FakeRemoteGit {
+    param([string[]]$GitArgs)
+    $remote = $global:FakeGitHub.Remote
+    if (-not $remote) { throw 'The fake GitHub has no remote — pass New-FakeGitHub -Remote.' }
+    $out = & git --git-dir $remote @GitArgs 2>&1
+    if ($LASTEXITCODE -ne 0) { throw "git $($GitArgs -join ' ') on the fake remote failed: $($out | Out-String)" }
+    return @($out | ForEach-Object { "$_" })
+}
+
+# One job of a workflow run. Workflow is the fake's own: which of the commit's workflow
+# runs holds the job (1, or 2 for a -Runs entry with Workflow); it is never served.
+function New-FakeCheckRun {
+    param([int]$Id, [string]$Name, $Conclusion, [string]$Sha, [int]$Workflow = 1)
+    return [pscustomobject]@{
+        id = $Id; name = $Name; head_sha = $Sha
+        status = if ($null -eq $Conclusion) { 'in_progress' } else { 'completed' }; conclusion = $Conclusion
+        workflow = $Workflow
+    }
+}
+
+# Every job of one commit's workflow runs: its own (Set-FakeCheckRuns), else the
+# default jobs (Set-FakeChecks) while CheckConclusion is set, else none.
+function Get-FakeCommitJobs {
+    param([string]$Sha)
+    $fake = $global:FakeGitHub
+    if ($fake.CheckRuns.ContainsKey($Sha)) { return @($fake.CheckRuns[$Sha]) }
+    if ($fake.CheckConclusion) { return @(Get-FakeDefaultCheckRuns -Sha $Sha) }
+    return @()
+}
+
+# A default run's job id: the same for one check name on every commit.
+function Get-FakeDefaultJobId {
+    param([string]$Name)
+    return 2001 + [array]::IndexOf([string[]]@($global:FakeGitHub.RequiredChecks), $Name)
+}
+
+# The jobs a commit without its own (Set-FakeCheckRuns) gets: Set-FakeChecks.
+function Get-FakeDefaultCheckRuns {
+    param([string]$Sha)
+    $fake = $global:FakeGitHub
+    $defaults = $fake.CheckDefaults
+    $i = 0
+    $extra = @(foreach ($r in @($defaults.Runs)) {
+        $i++
+        $id  = if ($r.Age -eq 'older') { 1000 + $i } else { 3000 + $i }
+        $run = New-FakeCheckRun -Id $id -Name $r.Name -Conclusion $r.Conclusion -Sha $(if ($r.OtherCommit) { 'f' * 40 } else { $Sha }) `
+            -Workflow $(if ($r.Workflow) { 2 } else { 1 })
+        if ($r.Status) { $run.status = $r.Status }
+        $run
+    })
+    return @($extra) + @($fake.RequiredChecks | Where-Object { $_ -notin $defaults.Missing } | ForEach-Object {
+        $conclusion = if ($defaults.Conclusions.ContainsKey($_)) { $defaults.Conclusions[$_] } else { $fake.CheckConclusion }
+        New-FakeCheckRun -Id (Get-FakeDefaultJobId -Name $_) -Name $_ -Conclusion $conclusion -Sha $Sha
+    })
+}
+
+# A squash merge on the remote: the merged tree as one commit on the base.
+function Merge-FakePullRequest {
+    param($PR, [switch]$DeleteBranch)
+    $tree = @(Invoke-FakeRemoteGit -GitArgs @('merge-tree', '--write-tree', "refs/heads/$($PR.Base)", $PR.HeadSha))[0]
+    $base = @(Invoke-FakeRemoteGit -GitArgs @('rev-parse', "refs/heads/$($PR.Base)"))[0]
+    $commit = @(Invoke-FakeRemoteGit -GitArgs @('commit-tree', $tree, '-p', $base, '-m', "$($PR.Title) (#$($PR.Number))"))[0]
+    Invoke-FakeRemoteGit -GitArgs @('update-ref', "refs/heads/$($PR.Base)", $commit) | Out-Null
+    if ($DeleteBranch) { Invoke-FakeRemoteGit -GitArgs @('update-ref', '-d', "refs/heads/$($PR.Head)") | Out-Null }
+    $PR.State = 'MERGED'
+}
+
+function Get-FakePrDiff {
+    param($PR, [ValidateSet('patch', 'names', 'numstat')][string]$Shape)
+    $range = "refs/heads/$($PR.Base)...$($PR.HeadSha)"
+    switch ($Shape) {
+        'names'   { return Invoke-FakeRemoteGit -GitArgs @('diff', '--name-only', $range) }
+        'numstat' { return Invoke-FakeRemoteGit -GitArgs @('diff', '--numstat', $range) }
+        default   { return Invoke-FakeRemoteGit -GitArgs @('diff', $range) }
+    }
+}
+
+# The PR as `gh pr list/view --json` shows it: only the fields asked for.
+function ConvertTo-FakePrJson {
+    param($PR, [string[]]$Fields)
+    $all = @{
+        number            = $PR.Number
+        url               = (Get-FakePrUrl -Number $PR.Number)
+        isDraft           = $PR.IsDraft
+        headRefName       = $PR.Head
+        baseRefName       = $PR.Base
+        isCrossRepository = $false
+        title             = $PR.Title
+        body              = $PR.Body
+        state             = $PR.State
+    }
+    $o = [ordered]@{}
+    foreach ($f in $Fields) {
+        if (-not $all.ContainsKey($f)) { throw "pr field '$f'" }
+        $o[$f] = $all[$f]
+    }
+    return [pscustomobject]$o
+}
+
+function ConvertTo-FakeIssueJson {
+    param($Issue, [string[]]$Fields)
+    $o = [ordered]@{}
+    foreach ($f in $Fields) {
+        $o[$f] = switch ($f) {
+            'number'   { $Issue.Number }
+            'title'    { $Issue.Title }
+            'body'     { $Issue.Body }
+            'state'    { $Issue.State }
+            'labels'   { @($Issue.Labels | ForEach-Object { [pscustomobject]@{ name = $_ } }) }
+            'comments' {
+                # No author: the orchestrator reads who wrote a comment over REST only.
+                @(Get-FakeComments -Issue $Issue.Number | ForEach-Object {
+                    [pscustomobject]@{ body = $_.Body; createdAt = $_.CreatedAt }
+                })
+            }
+            default    { throw "issue field '$f'" }
+        }
+    }
+    return [pscustomobject]$o
+}
+
+# Applies `--jq '.<field>'` the way gh does for one scalar field: the raw value.
+function Select-FakeJqField {
+    param($Object, [string]$Jq)
+    if ($Jq -notmatch '^\.(\w+)$') { throw "jq '$Jq'" }
+    return "$($Object.($Matches[1]))"
+}
+
+# ── The dispatcher: one gh call ───────────────────────────────────────────────
+
+function Invoke-FakeGh {
+    param([object[]]$Arguments)
+    # An unquoted list (`--json title,labels,state`) reaches a native command as one
+    # comma-joined argument, and the mock as an array.
+    $argv = @(foreach ($a in $Arguments) { if ($a -is [array]) { $a -join ',' } else { "$a" } })
+    $line = "gh $($argv -join ' ')"
+    $fake = $global:FakeGitHub
+    if (-not $fake) { throw "The fake GitHub is not set up (New-FakeGitHub) — $line" }
+    $fake.Calls.Add($line)
+
+    # Split into positionals and flags (a flag given twice keeps every value).
+    $pos   = [System.Collections.Generic.List[string]]::new()
+    $flags = @{}
+    for ($i = 0; $i -lt $argv.Count; $i++) {
+        $a = $argv[$i]
+        if ($a -match '^-{1,2}[A-Za-z]') {
+            $value = if ($a -in $global:FakeGhSwitches) { $true } else { $i++; $argv[$i] }
+            if ($flags.ContainsKey($a)) { $flags[$a] = @($flags[$a]) + $value } else { $flags[$a] = $value }
+        } else {
+            $pos.Add($a)
+        }
+    }
+
+    # A label add pairs with the removal before it; anything else settles that removal.
+    $labelAdd = ($pos.Count -ge 2 -and $pos[0] -eq 'api' -and $flags['--method'] -eq 'POST' -and $pos[1] -match '/issues/(\d+)/labels$')
+    Complete-FakeTransitions -Except $(if ($labelAdd) { [int]$Matches[1] } else { 0 })
+
+    try {
+        $global:LASTEXITCODE = 0
+        $out = Invoke-FakeGhRoute -Pos $pos -Flags $flags
+        return $out
+    } catch {
+        if ("$($_.Exception.Message)" -like 'FAKE-EXIT|*') {
+            $parts = "$($_.Exception.Message)" -split '\|', 3
+            $global:LASTEXITCODE = [int]$parts[1]
+            return $parts[2]
+        }
+        $message = "Unknown gh call: $line$(if ($_.Exception.Message -notlike 'unknown') { " ($($_.Exception.Message))" })"
+        $fake.Unknown.Add($message)
+        $global:LASTEXITCODE = 1
+        throw $message
+    }
+}
+
+# A gh call that fails the way gh fails: a non-zero exit and its message.
+function Stop-FakeGh {
+    param([int]$Exit, [string]$Message)
+    throw "FAKE-EXIT|$Exit|$Message"
+}
+
+function Invoke-FakeGhRoute {
+    param([System.Collections.Generic.List[string]]$Pos, [hashtable]$Flags)
+    $fake = $global:FakeGitHub
+    $jq   = $Flags['--jq']
+    $cmd  = "$($Pos[0]) $(if ($Pos.Count -gt 1) { $Pos[1] })".Trim()
+
+    switch -Regex ($cmd) {
+        '^auth status$' { return "github.com`n  ✓ Logged in to github.com account $($fake.Login) (fake)" }
+
+        '^api graphql$' {
+            # Only the Status field's two Projects v2 calls setup makes: read its options
+            # with their colour and description, and replace them (options sent with an id
+            # keep it, a new one gets a fresh id).
+            if (-not $Flags['--input']) { throw 'unknown' }
+            $request = Read-FakeBodyFile -Path $Flags['--input'] | ConvertFrom-Json
+            $field   = @($fake.Project.Fields | Where-Object id -eq $request.variables.field) | Select-Object -First 1
+            if (-not $field) { Stop-FakeGh 1 "gh: Could not resolve to a node with the global id of '$($request.variables.field)'" }
+            if ($request.query -match '^\s*query\b' -and $request.query -match 'options \{ id name color description \}') {
+                return (@{ data = @{ node = @{ options = @($field.options) } } } | ConvertTo-Json -Depth 6 -Compress)
+            }
+            if ($request.query -match '^\s*mutation\b' -and $request.query -match 'updateProjectV2Field') {
+                $field.options = @(foreach ($o in @($request.variables.options)) {
+                    if (-not $o.name -or -not $o.color -or $null -eq $o.description) { Stop-FakeGh 1 'gh: an option needs a name, a color and a description' }
+                    if ($o.id) {
+                        if ($o.id -notin @($field.options.id)) { Stop-FakeGh 1 "gh: '$($o.id)' is not an option of $($field.name)" }
+                        [pscustomobject]@{ id = $o.id; name = $o.name; color = $o.color; description = $o.description }
+                    } else {
+                        $fake.Changes.Add("board option $($o.name) added")
+                        [pscustomobject]@{ id = "OPT_status_$($o.name)_new"; name = $o.name; color = $o.color; description = $o.description }
+                    }
+                })
+                $options = @($field.options | Select-Object id, name)
+                return (@{ data = @{ updateProjectV2Field = @{ projectV2Field = @{ options = $options } } } } | ConvertTo-Json -Depth 8 -Compress)
+            }
+            throw 'unknown'
+        }
+
+        '^api ' {
+            $path   = $Pos[1]
+            $method = if ($Flags['--method']) { $Flags['--method'] } else { 'GET' }
+            $query  = @{}
+            if ($path -match '^([^?]+)\?(.*)$') {
+                $path = $Matches[1]
+                foreach ($kv in ($Matches[2] -split '&')) { $k, $v = $kv -split '=', 2; $query[$k] = [uri]::UnescapeDataString("$v") }
+            }
+            if ($path -eq 'user' -and $jq -eq $global:FakeGhJq.Login) { return $fake.Login }
+            # An account's type: a user account for the login, an organization for any other owner.
+            if ($path -match '^users/([^/]+)$' -and $jq -eq $global:FakeGhJq.OwnerType) {
+                if ($fake.OwnerTypes.ContainsKey($Matches[1])) { return $fake.OwnerTypes[$Matches[1]] }
+                return $(if ($Matches[1] -eq $fake.Login) { 'User' } else { 'Organization' })
+            }
+            if ($path -match '^repos/([^/]+/[^/]+)$' -and -not $jq) {
+                $record = Get-FakeRepoRecord -Slug $Matches[1]
+                if (-not $record) { Stop-FakeGh 1 'gh: Not Found (HTTP 404)' }
+                if ($method -eq 'GET') { return ($record.RepoSettings | ConvertTo-Json -Depth 6 -Compress) }
+                if ($method -eq 'PATCH' -and $Flags['--input']) {
+                    $patch = Get-Content -LiteralPath $Flags['--input'] -Raw | ConvertFrom-Json -AsHashtable
+                    if ($patch.Contains('security_and_analysis') -and ($record.RepoSettings.visibility -ne 'public' -or $fake.RefuseSecretScanning)) {
+                        Stop-FakeGh 1 'gh: Advanced security has not been purchased (HTTP 422)'
+                    }
+                    foreach ($k in $patch.Keys) { $record.RepoSettings[$k] = $patch[$k] }
+                    $fake.Changes.Add("repository settings: $(@($patch.Keys) -join ', ')")
+                    return ($record.RepoSettings | ConvertTo-Json -Depth 6 -Compress)
+                }
+                throw 'unknown'
+            }
+            if ($path -notmatch '^repos/([^/]+/[^/]+)/(.+)$') { throw 'unknown' }
+            $slug = $Matches[1]
+            $rest = $Matches[2]
+
+            # A new repository from a template repository, refused as GitHub refuses it.
+            if ($rest -eq 'generate' -and $method -eq 'POST' -and $Flags['--input']) {
+                $template = Get-FakeRepoRecord -Slug $slug
+                if (-not $template) { Stop-FakeGh 1 'gh: Not Found (HTTP 404)' }
+                if (-not $template.RepoSettings['is_template']) { Stop-FakeGh 1 "gh: $slug is not a template repository (HTTP 422)" }
+                $request = Get-Content -LiteralPath $Flags['--input'] -Raw | ConvertFrom-Json
+                if ($request.include_all_branches) { throw 'unknown' }
+                if ("$($request.owner)" -notin @($fake.CreatableOwners)) {
+                    Stop-FakeGh 1 "gh: You do not have permission to create repositories in $($request.owner) (HTTP 403)"
+                }
+                $new = "$($request.owner)/$($request.name)"
+                if (Get-FakeRepoRecord -Slug $new) { Stop-FakeGh 1 'gh: Name already exists on this account (HTTP 422)' }
+                $record = New-FakeGeneratedRepository -Template $template -Slug $new -Request $request
+                return ([ordered]@{ full_name = $new; clone_url = $record.Remote; default_branch = $record.DefaultBranch } | ConvertTo-Json -Compress)
+            }
+            # One branch of a repository: 404 until its remote holds it.
+            if ($rest -match '^branches/([^/]+)$' -and $method -eq 'GET' -and -not $jq) {
+                $record = Get-FakeRepoRecord -Slug $slug
+                $name = $Matches[1]
+                $has = $record -and $record.Remote -and @(& git --git-dir $record.Remote for-each-ref --format='%(objectname)' "refs/heads/$name" 2>$null).Count -gt 0
+                $global:LASTEXITCODE = 0
+                if (-not $has) { Stop-FakeGh 1 'gh: Branch not found (HTTP 404)' }
+                return (@{ name = $name } | ConvertTo-Json -Compress)
+            }
+            # The names of the Actions secrets a repository can read: its own, and its organization's.
+            if ($rest -match '^actions/(secrets|organization-secrets)$' -and $method -eq 'GET' -and $jq -eq $global:FakeGhJq.SecretNames) {
+                $record = Get-FakeRepoRecord -Slug $slug
+                if (-not $record) { Stop-FakeGh 1 'gh: Not Found (HTTP 404)' }
+                return @(if ($Matches[1] -eq 'secrets') { $record.Secrets } else { $fake.OrgSecrets })
+            }
+
+            # The names of the Actions variables a repository can read: its own, and its organization's.
+            if ($rest -match '^actions/(variables|organization-variables)$' -and $method -eq 'GET' -and $jq -eq $global:FakeGhJq.VariableNames) {
+                $record = Get-FakeRepoRecord -Slug $slug
+                if (-not $record) { Stop-FakeGh 1 'gh: Not Found (HTTP 404)' }
+                return @(if ($Matches[1] -eq 'variables') { @($record.Variables.Keys) } else { $fake.OrgVariables })
+            }
+
+            $record = Get-FakeRepoRecord -Slug $slug
+            if ($record -and $rest -eq "branches/$($record.DefaultBranch)/protection" -and -not $jq) {
+                if ($method -eq 'PUT' -and $Flags['--input']) {
+                    if ($fake.RefuseProtection) { Stop-FakeGh 1 'gh: Resource not accessible by integration (HTTP 403)' }
+                    $record.Protection = Get-Content -LiteralPath $Flags['--input'] -Raw | ConvertFrom-Json -AsHashtable
+                    $fake.Changes.Add("branch protection of $($record.DefaultBranch)")
+                    return '{}'
+                }
+                if ($method -eq 'GET') {
+                    if (-not $record.Protection) { Stop-FakeGh 1 'gh: Branch not protected (HTTP 404)' }
+                    $put = $record.Protection
+                    # GitHub answers a read in its own shape: enforce_admins as an object.
+                    return ([ordered]@{
+                        required_status_checks        = $put.required_status_checks
+                        enforce_admins                = @{ enabled = [bool]$put.enforce_admins }
+                        required_pull_request_reviews = $put.required_pull_request_reviews
+                        allow_force_pushes            = @{ enabled = [bool]$put.allow_force_pushes }
+                    } | ConvertTo-Json -Depth 6 -Compress)
+                }
+                throw 'unknown'
+            }
+            if ($rest -match '^issues/(\d+)$' -and $method -eq 'GET' -and $jq -eq $global:FakeGhJq.Author) {
+                $issue = $fake.Issues[$Matches[1]]
+                if (-not $issue) { Stop-FakeGh 1 'gh: Not Found (HTTP 404)' }
+                return ([ordered]@{ association = $issue.AuthorAssociation; login = $issue.Login; type = $issue.Type } | ConvertTo-Json -Compress)
+            }
+            # The issue's state as REST words it: open or closed.
+            if ($rest -match '^issues/(\d+)$' -and $method -eq 'GET' -and $jq -eq $global:FakeGhJq.State) {
+                $issue = $fake.Issues[$Matches[1]]
+                if (-not $issue) { Stop-FakeGh 1 'gh: Not Found (HTTP 404)' }
+                return "$($issue.State)".ToLowerInvariant()
+            }
+            if ($rest -match '^issues/(\d+)/labels$' -and $method -eq 'GET' -and $jq -eq $global:FakeGhJq.Labels) {
+                return @((Get-FakeIssueRecord -Number ([int]$Matches[1])).Labels)
+            }
+            if ($rest -match '^issues/(\d+)/labels$' -and $method -eq 'POST' -and $Flags['-f'] -match '^labels\[\]=(.+)$') {
+                $label = $Matches[1]
+                Add-FakeLabel -Number ([int]($rest -replace '^issues/(\d+)/labels$', '$1')) -Label $label
+                return '[]'
+            }
+            if ($rest -match '^issues/(\d+)/labels/(.+)$' -and $method -eq 'DELETE') {
+                $n = [int]$Matches[1]; $label = [uri]::UnescapeDataString($Matches[2])
+                if (-not (Remove-FakeLabel -Number $n -Label $label)) { Stop-FakeGh 1 'gh: Label does not exist (HTTP 404)' }
+                return '[]'
+            }
+            if ($rest -match '^issues/(\d+)/comments$' -and $method -eq 'GET' -and $jq -eq $global:FakeGhJq.Owner) {
+                $since = if ($query['since']) { [datetimeoffset]::Parse($query['since']).UtcDateTime } else { [datetime]::MinValue }
+                return @(Get-FakeComments -Issue ([int]$Matches[1]) | Where-Object {
+                    [datetimeoffset]::Parse($_.CreatedAt).UtcDateTime -ge $since
+                } | ForEach-Object {
+                    [ordered]@{ login = $_.Login; type = $_.Type; association = $_.AuthorAssociation; created_at = $_.CreatedAt; body = $_.Body } | ConvertTo-Json -Compress
+                })
+            }
+            if ($rest -match '^issues/(\d+)/comments$' -and $method -eq 'GET' -and $jq -eq $global:FakeGhJq.Bodies) {
+                return @(Get-FakeComments -Issue ([int]$Matches[1]) | ForEach-Object { $_.Body })
+            }
+            # Every open issue with its last activity and labels: the hourly check's survey.
+            if ($rest -eq 'issues' -and $method -eq 'GET' -and $jq -eq $global:FakeGhJq.Survey) {
+                return @($fake.Issues.Values | Where-Object State -eq 'OPEN' | ForEach-Object {
+                    [ordered]@{ n = $_.Number; u = $_.UpdatedAt; l = @($_.Labels) } | ConvertTo-Json -Compress
+                })
+            }
+            # How many orchestrator runs are live, other than the asking run: none unless LiveRuns is set.
+            if ($rest -eq 'actions/workflows/orchestrator.yml/runs' -and $method -eq 'GET' -and $jq -eq $global:FakeGhJq.LiveRuns) {
+                return "$($fake.LiveRuns)"
+            }
+            if ($rest -eq 'issues' -and $method -eq 'GET' -and $jq -eq $global:FakeGhJq.Issues) {
+                $state = if ($query['state']) { $query['state'].ToUpper() } else { 'OPEN' }
+                return @($fake.Issues.Values | Where-Object {
+                    $_.State -eq $state -and (-not $query['labels'] -or $_.Labels.Contains($query['labels']))
+                } | ForEach-Object { "$($_.Number)" })
+            }
+            # The workflow runs of one commit (Actions API): one per workflow its jobs sit in.
+            # A run's id is given once per commit and workflow, and remembered so the jobs
+            # read below finds the commit again.
+            if ($rest -eq 'actions/runs' -and $method -eq 'GET' -and $query['head_sha'] -and $jq -eq $global:FakeGhJq.WorkflowRuns) {
+                $sha = $query['head_sha']
+                $workflows = @(Get-FakeCommitJobs -Sha $sha | ForEach-Object { [int]$_.workflow } | Sort-Object -Unique)
+                return @(foreach ($w in $workflows) {
+                    $known = @($fake.WorkflowRuns.Keys | Where-Object {
+                        $fake.WorkflowRuns[$_].Sha -eq $sha -and $fake.WorkflowRuns[$_].Workflow -eq $w })
+                    if ($known) { $known[0]; continue }
+                    $runId = "$(5001 + $fake.WorkflowRuns.Count)"
+                    $fake.WorkflowRuns[$runId] = @{ Sha = $sha; Workflow = $w }
+                    $runId
+                })
+            }
+            # The jobs of one workflow run (Actions API), the latest attempt's: 404 for a run
+            # the runs listing never served.
+            if ($rest -match '^actions/runs/(\d+)/jobs$' -and $method -eq 'GET' -and $jq -eq $global:FakeGhJq.RunJobs) {
+                $run = $fake.WorkflowRuns[$Matches[1]]
+                if (-not $run) { Stop-FakeGh 1 'gh: Not Found (HTTP 404)' }
+                return @(Get-FakeCommitJobs -Sha $run.Sha | Where-Object { [int]$_.workflow -eq $run.Workflow } |
+                    ForEach-Object { $_ | Select-Object id, name, status, conclusion, head_sha | ConvertTo-Json -Compress })
+            }
+            # A job's own log, as plain text (no --jq): 404 for a job with no log scripted.
+            if ($rest -match '^actions/jobs/(\d+)/logs$' -and $method -eq 'GET' -and -not $jq) {
+                if (-not $fake.JobLogs.ContainsKey($Matches[1])) { Stop-FakeGh 1 'gh: Not Found (HTTP 404)' }
+                return $fake.JobLogs[$Matches[1]]
+            }
+            if ($rest -match '^pulls/(\d+)/files$' -and $jq -eq $global:FakeGhJq.Files) {
+                $pr = Get-FakePullRequest -Number ([int]$Matches[1])
+                if (-not $pr) { Stop-FakeGh 1 'gh: Not Found (HTTP 404)' }
+                return @(Get-FakePrDiff -PR $pr -Shape numstat | ForEach-Object {
+                    $add, $del, $file = $_ -split "`t", 3
+                    "$file`t+$add -$del"
+                })
+            }
+            throw 'unknown'
+        }
+
+        '^issue list$' {
+            $fields = "$($Flags['--json'])" -split ','
+            if ($jq -or $Flags['--label']) { throw 'unknown' }
+            $state = if ($Flags['--state']) { $Flags['--state'].ToUpper() } else { 'OPEN' }
+            # GitHub's search, as far as the orchestrator uses it: issues whose title or
+            # body holds every word of the query.
+            $words = @("$($Flags['--search'])" -split '\s+' | Where-Object { $_ })
+            $issues = @($fake.Issues.Values | Where-Object {
+                $text = "$($_.Title) $($_.Body)"
+                ($state -eq 'ALL' -or $_.State -eq $state) -and
+                    @($words | Where-Object { $text -notmatch [regex]::Escape($_) }).Count -eq 0
+            } | ForEach-Object {
+                $issue = $_
+                $o = [ordered]@{}
+                foreach ($f in $fields) {
+                    $o[$f] = switch ($f) {
+                        'number' { $issue.Number }
+                        'title'  { $issue.Title }
+                        'url'    { "https://github.com/$($fake.Repo)/issues/$($issue.Number)" }
+                        'labels' { @($issue.Labels | ForEach-Object { [pscustomobject]@{ name = $_ } }) }
+                        default  { throw "issue field '$f'" }
+                    }
+                }
+                [pscustomobject]$o
+            })
+            return (ConvertTo-Json -InputObject @($issues) -Depth 5 -Compress)
+        }
+        '^issue create$' {
+            if (-not $Flags['--title'] -or -not $Flags['--body-file']) { throw 'unknown' }
+            $n = Get-FakeNextNumber
+            $labels = if ($Flags['--label']) { @("$($Flags['--label'])" -split ',') } else { @() }
+            $writer = Get-FakeWriter
+            Add-FakeIssue -Number $n -Title $Flags['--title'] -Body (Read-FakeBodyFile -Path $Flags['--body-file']) -Labels $labels `
+                -AuthorAssociation $writer.Association -Login $writer.Login -Type $writer.Type
+            $fake.Changes.Add("#${n}: opened")
+            return "https://github.com/$($fake.Repo)/issues/$n"
+        }
+        '^issue view$' {
+            $issue = $fake.Issues[$Pos[2]]
+            if (-not $issue) { Stop-FakeGh 1 "GraphQL: Could not resolve to an issue or pull request with the number of $($Pos[2])." }
+            $json = ConvertTo-FakeIssueJson -Issue $issue -Fields ("$($Flags['--json'])" -split ',')
+            if ($jq) { return Select-FakeJqField -Object $json -Jq $jq }
+            return ($json | ConvertTo-Json -Depth 8 -Compress)
+        }
+        '^issue edit$' {
+            $issue = Get-FakeIssueRecord -Number ([int]$Pos[2])
+            if ($Flags['--body-file']) {
+                $issue.Body = Read-FakeBodyFile -Path $Flags['--body-file']
+                Update-FakeActivity $issue
+                $fake.Changes.Add("#$($issue.Number): body edited")
+                return "https://github.com/$($fake.Repo)/issues/$($issue.Number)"
+            }
+            if ($Flags['--add-assignee']) {
+                $issue.Assignees.Add($Flags['--add-assignee'])
+                $fake.Changes.Add("#$($issue.Number): assigned $($Flags['--add-assignee'])")
+                return "https://github.com/$($fake.Repo)/issues/$($issue.Number)"
+            }
+            throw 'unknown'
+        }
+        '^issue comment$' {
+            $n = [int]$Pos[2]
+            Get-FakeIssueRecord -Number $n | Out-Null
+            if (-not $Flags['--body-file']) { throw 'unknown' }
+            # The orchestrator posts as its App, or on the owner's own login (Get-FakeWriter).
+            $writer = Get-FakeWriter
+            Add-FakeComment -Issue $n -Body (Read-FakeBodyFile -Path $Flags['--body-file']) `
+                -AuthorAssociation $writer.Association -Login $writer.Login -Type $writer.Type
+            $fake.Changes.Add("#${n}: comment")
+            return "https://github.com/$($fake.Repo)/issues/$n#issuecomment-$($fake.Comments.Count)"
+        }
+        '^issue close$' {
+            $issue = Get-FakeIssueRecord -Number ([int]$Pos[2])
+            $issue.State = 'CLOSED'
+            Update-FakeActivity $issue
+            $fake.Changes.Add("#$($issue.Number): closed")
+            return ''
+        }
+        '^issue develop$' {
+            # Linked branches are not modelled: the orchestrator falls back to git.
+            Stop-FakeGh 1 'gh issue develop: linked branches are not modelled by the fake GitHub'
+        }
+
+        '^pr list$' {
+            $state  = if ($Flags['--state']) { $Flags['--state'].ToUpper() } else { 'OPEN' }
+            $fields = "$($Flags['--json'])" -split ','
+            $limit  = if ($Flags['--limit']) { [int]$Flags['--limit'] } else { 30 }
+            $prs = @($fake.PullRequests | Where-Object {
+                ($state -eq 'ALL' -or $_.State -eq $state) -and (-not $Flags['--head'] -or $_.Head -eq $Flags['--head'])
+            } | Select-Object -First $limit | ForEach-Object { ConvertTo-FakePrJson -PR $_ -Fields $fields })
+            return (ConvertTo-Json -InputObject @($prs) -Depth 5 -Compress)
+        }
+        '^pr create$' {
+            $head = $Flags['--head']
+            if (-not $head -or -not $Flags['--title'] -or -not $Flags['--body-file']) { throw 'unknown' }
+            $sha = @(Invoke-FakeRemoteGit -GitArgs @('for-each-ref', '--format=%(objectname)', "refs/heads/$head"))[0]
+            if (-not $sha) { Stop-FakeGh 1 "pull request create failed: GraphQL: Head sha can't be blank (createPullRequest)" }
+            if (@($fake.PullRequests | Where-Object { $_.Head -eq $head -and $_.State -eq 'OPEN' }).Count -gt 0) {
+                Stop-FakeGh 1 "a pull request for branch `"$head`" already exists"
+            }
+            $pr = [pscustomobject]@{
+                Number  = Get-FakeNextNumber
+                Title   = $Flags['--title']
+                Body    = Read-FakeBodyFile -Path $Flags['--body-file']
+                Head    = $head
+                HeadSha = $sha
+                Base    = $fake.DefaultBranch
+                State   = 'OPEN'
+                IsDraft = [bool]$Flags['--draft']
+                Reviews = [System.Collections.Generic.List[string]]::new()
+                Author  = (Get-FakeWriter).Login
+                MergedBy = ''
+            }
+            $fake.PullRequests.Add($pr)
+            $fake.Changes.Add("PR #$($pr.Number) opened$(if ($pr.IsDraft) { ' as draft' }) from $head")
+            return "Creating pull request for $head into $($pr.Base)`n`n$(Get-FakePrUrl -Number $pr.Number)"
+        }
+        '^pr (edit|view|ready|review|merge|diff)$' {
+            $ref = $Pos[2]
+            $pr  = if ($ref -match '/pull/(\d+)$') { Get-FakePullRequest -Number ([int]$Matches[1]) } else { Get-FakePullRequest -Number ([int]$ref) }
+            if (-not $pr) { Stop-FakeGh 1 "no pull requests found for $ref" }
+            # A PR's head follows its branch on the remote.
+            $sha = @(Invoke-FakeRemoteGit -GitArgs @('for-each-ref', '--format=%(objectname)', "refs/heads/$($pr.Head)"))[0]
+            if ($sha -and $pr.State -eq 'OPEN') { $pr.HeadSha = $sha }
+            switch ($Pos[1]) {
+                'edit' {
+                    if (-not $Flags['--body-file']) { throw 'unknown' }
+                    $pr.Body = Read-FakeBodyFile -Path $Flags['--body-file']
+                    if ($Flags['--title']) { $pr.Title = $Flags['--title'] }
+                    $fake.Changes.Add("PR #$($pr.Number) description rewritten")
+                    return Get-FakePrUrl -Number $pr.Number
+                }
+                'view' {
+                    $json = ConvertTo-FakePrJson -PR $pr -Fields ("$($Flags['--json'])" -split ',')
+                    if ($jq) { return Select-FakeJqField -Object $json -Jq $jq }
+                    return ($json | ConvertTo-Json -Depth 5 -Compress)
+                }
+                'ready' {
+                    $pr.IsDraft = [bool]$Flags['--undo']
+                    $fake.Changes.Add("PR #$($pr.Number) $(if ($pr.IsDraft) { 'back to draft' } else { 'marked ready' })")
+                    return ''
+                }
+                'review' {
+                    if (-not $Flags['--comment'] -or -not $Flags['--body']) { throw 'unknown' }
+                    $pr.Reviews.Add($Flags['--body'])
+                    $fake.Changes.Add("PR #$($pr.Number) review comment")
+                    return ''
+                }
+                'merge' {
+                    if (-not $Flags['--squash']) { throw 'unknown' }
+                    if ($pr.IsDraft) { Stop-FakeGh 1 "Pull request #$($pr.Number) is still a draft" }
+                    Merge-FakePullRequest -PR $pr -DeleteBranch:([bool]$Flags['--delete-branch'])
+                    $pr.MergedBy = (Get-FakeWriter).Login
+                    $fake.Changes.Add("PR #$($pr.Number) squash-merged")
+                    return ''
+                }
+                'diff' {
+                    if ($Flags['--name-only']) { return Get-FakePrDiff -PR $pr -Shape names }
+                    return Get-FakePrDiff -PR $pr -Shape patch
+                }
+            }
+        }
+
+        '^project list$' {
+            $p = $fake.Project
+            if ($jq) { return "$($p.Id)" }
+            $projects = @(if ($p) { @{ number = $p.Number; id = $p.Id; title = $p.Title } })
+            return (@{ projects = $projects; totalCount = $projects.Count } | ConvertTo-Json -Depth 4 -Compress)
+        }
+        '^project create$' {
+            # A new board as GitHub makes it: its Status field holds GitHub's own options.
+            if ($Flags['--format'] -ne 'json' -or -not $Flags['--owner'] -or -not $Flags['--title']) { throw 'unknown' }
+            $number = if ($fake.Project) { $fake.Project.Number + 1 } else { 1 }
+            $fake.Project = [pscustomobject]@{
+                Number = $number; Owner = $Flags['--owner']; Id = "PROJECT_NEW_$number"; Title = $Flags['--title']
+                Fields = [System.Collections.Generic.List[object]]::new([object[]]@(
+                    [pscustomobject]@{ id = 'FIELD_status'; name = 'Status'; type = 'ProjectV2SingleSelectField'
+                        options = @('Todo', 'In Progress', 'Done' | ForEach-Object {
+                            [pscustomobject]@{ id = "OPT_status_$($_ -replace ' ', '')"; name = $_; color = 'GREEN'; description = "GitHub's $_" } }) }
+                ))
+            }
+            $fake.Changes.Add("board $($Flags['--title']) created")
+            return (@{ number = $number; id = $fake.Project.Id; title = $Flags['--title']; owner = @{ login = $Flags['--owner']; type = $(if ($Flags['--owner'] -eq $fake.Login) { 'User' } else { 'Organization' }) } } | ConvertTo-Json -Depth 4 -Compress)
+        }
+        '^project view$' {
+            if ($jq -ne '.title') { throw 'unknown' }
+            return $fake.Project.Title
+        }
+        '^project field-list$' {
+            if ($fake.FieldListError) { Stop-FakeGh -Exit 1 -Message $fake.FieldListError }
+            if (-not $fake.Project -or "$($fake.Project.Number)" -ne "$($Pos[2])") {
+                Stop-FakeGh -Exit 1 -Message "Could not resolve to a ProjectV2 with the number $($Pos[2])."
+            }
+            # gh lists an option's id and name only; its colour and description come from GraphQL.
+            $fields = @($fake.Project.Fields | ForEach-Object {
+                    if ($_.PSObject.Properties['options']) { $_ | Select-Object id, name, type, @{ n = 'options'; e = { @($_.options | Select-Object id, name) } } } else { $_ }
+                })
+            return (@{ fields = $fields; totalCount = $fields.Count } | ConvertTo-Json -Depth 6 -Compress)
+        }
+        '^project field-create$' {
+            $name = $Flags['--name']
+            $type = switch ($Flags['--data-type']) { 'NUMBER' { 'ProjectV2Field' } 'SINGLE_SELECT' { 'ProjectV2SingleSelectField' } default { throw 'unknown' } }
+            $field = [pscustomobject]@{ id = "FIELD_$($name.ToLower())"; name = $name; type = $type }
+            if ($Flags['--single-select-options']) {
+                $field | Add-Member -NotePropertyName options -NotePropertyValue @("$($Flags['--single-select-options'])" -split ',' |
+                    ForEach-Object { [pscustomobject]@{ id = "OPT_$($name.ToLower())_$_"; name = $_ } })
+            }
+            $fake.Project.Fields.Add($field)
+            $fake.Changes.Add("board field $name created")
+            return ''
+        }
+        '^project item-list$' {
+            return (@{ items = @($fake.Board); totalCount = $fake.Board.Count } | ConvertTo-Json -Depth 6 -Compress)
+        }
+        '^project item-add$' {
+            if ($Flags['--url'] -notmatch '/issues/(\d+)$') { throw 'unknown' }
+            $n = [int]$Matches[1]
+            $item = [pscustomobject]@{ id = "ITEM_$n"; content = [pscustomobject]@{ number = $n; repository = $fake.Repo }; estimate = $null; priority = $null }
+            $fake.Board.Add($item)
+            $fake.Changes.Add("#${n}: added to the board")
+            return ($item | Select-Object id | ConvertTo-Json -Compress)
+        }
+        '^project item-edit$' {
+            $item  = @($fake.Board | Where-Object id -eq $Flags['--id']) | Select-Object -First 1
+            $field = @($fake.Project.Fields | Where-Object id -eq $Flags['--field-id']) | Select-Object -First 1
+            if (-not $item -or -not $field) { Stop-FakeGh 1 "gh: Could not resolve to a node (item $($Flags['--id']), field $($Flags['--field-id']))" }
+            if ($null -ne $Flags['--number']) {
+                $value = [int]$Flags['--number']
+            } else {
+                $option = @($field.options | Where-Object id -eq $Flags['--single-select-option-id']) | Select-Object -First 1
+                if (-not $option) { Stop-FakeGh 1 "gh: '$($Flags['--single-select-option-id'])' is not an option of $($field.name)" }
+                $value = $option.name
+            }
+            $key = switch ($field.name) { 'Status' { 'status' } 'Estimate' { 'estimate' } 'Priority' { 'priority' } default { throw 'unknown' } }
+            $item | Add-Member -NotePropertyName $key -NotePropertyValue $value -Force
+            $fake.Changes.Add("board item $($item.id) $($field.name) = $value")
+            return ''
+        }
+
+        '^variable set$' {
+            if ($null -eq $Flags['--body']) { throw 'unknown' }
+            $record = if ($Flags['--repo']) { Get-FakeRepoRecord -Slug $Flags['--repo'] } else { Get-FakeLocalRepo }
+            if (-not $record) { Stop-FakeGh 1 'HTTP 404: Not Found' }
+            $record.Variables[$Pos[2]] = "$($Flags['--body'])"
+            return ''
+        }
+        '^label create$' {
+            if (-not $Flags['--force']) { throw 'unknown' }
+            $record = if ($Flags['--repo']) { Get-FakeRepoRecord -Slug $Flags['--repo'] } else { Get-FakeLocalRepo }
+            if (-not $record) { Stop-FakeGh 1 'HTTP 404: Not Found' }
+            $record.RepoLabels[$Pos[2]] = @{ Color = $Flags['--color']; Description = $Flags['--description'] }
+            return ''
+        }
+
+        '^workflow run$' {
+            $fake.Dispatches.Add([pscustomobject]@{ Workflow = $Pos[2]; Fields = @($Flags['--field']) })
+            $fake.Changes.Add("workflow $($Pos[2]) dispatched: $(@($Flags['--field']) -join ' ')")
+            return ''
+        }
+    }
+    throw 'unknown'
+}

@@ -1,0 +1,406 @@
+# Security
+
+Secrets this project uses and why, accepted risks, and how a human halts, overrides or rolls
+back the agent orchestrator. Setup steps live in the
+[orchestrator guide](.github/orchestrator/README.md).
+
+## Reporting a vulnerability
+
+Report privately through GitHub: the repository's **Security** tab → **Report a vulnerability**
+(enable *Private vulnerability reporting* under Settings → Code security). Do not open a public
+issue for a suspected vulnerability.
+
+---
+
+## Secrets
+
+| Secret | Used by | Local dev | CI | Production |
+|---|---|---|---|---|
+| `GH_APP_PRIVATE_KEY` | the token step of every orchestrator and template-update job, which makes that job's GitHub App token (§ GitHub App) for every `gh` call — issues, labels, board, PRs, merges | not used — the hand-run Commands (start, setup, sync, protect, the orchestrator by hand) run on your own `gh` login | Actions secret | — (orchestrator credential) |
+| `CLAUDE_CODE_OAUTH_TOKEN` | every `claude` call in the orchestrator — refine, plan, implement, review, commit messages | your own `claude` login | Actions secret | — (developer credential) |
+| `ANTHROPIC_API_KEY` | AI-backed endpoints in a project's own application code in `src/`. Not used by the orchestrator | `.env` | Actions secret | the deployment target's secret store (project's choice) |
+
+`.env` is git-ignored and must never be committed. The template builds a container image and
+stops there: where it is deployed is the project's choice. In production, read secrets at run time
+through the deployment target's own identity — no secret value is stored in the repository or in
+host environment variables.
+
+This section is the one place that says where the orchestrator's two secrets,
+`GH_APP_PRIVATE_KEY` and `CLAUDE_CODE_OAUTH_TOKEN`, and its one variable, the App's
+client id `GH_APP_CLIENT_ID`, live, how a new project gets them and how one is replaced.
+The names are kept once, in `.github/orchestrator/lib/Config.ps1`: the `Secrets` setting (with
+`GH_TOKEN`, which no project stores — each job's token step fills it) and `AppClientIdVariable`.
+
+#### Where they live
+
+The template and its projects belong to one organization (§ GitHub App), which keeps all three
+once:
+
+- **Both secrets** are organization secrets shared with all of the organization's repositories:
+  `gh secret set <NAME> --org <org> --visibility all`. Without `--visibility`, `gh` shares an
+  organization secret with private repositories only.
+- **The client id** is an organization variable, shared the same way:
+  `gh variable set GH_APP_CLIENT_ID --org <org> --visibility all`. It is no secret.
+- **The plan limit**, in GitHub's words: "Organization-level secrets and variables are not
+  accessible by private repositories for GitHub Free." Such a repository gets the three as
+  repository secrets and a repository variable, added by a person (Settings → Secrets and
+  variables → Actions).
+- **Accepted risk:** every project's token step holds the one private key, and the key can make a
+  token for every repository the App is installed on, the template included. A workflow changed
+  to misuse the key in any project can therefore change the template; that is the price of one
+  App, kept once, with no step per project. `check-token-scope.ps1` keeps the key in the token
+  step, and a workflow change is held for the owner's merge (§ Protected paths).
+
+#### How a new project gets them
+
+A new repository in the organization can read the organization's secrets and variable with no
+step. The project-start Command names only what the repository cannot read yet, repository and
+organization levels both counted: an `Add the Actions secret` or `Add the Actions variable` line
+per name. For each name it does print, add it to the repository. The App must also be installed
+on the repository (§ GitHub App › Install it).
+
+#### How a secret is replaced
+
+Give every credential an expiry or a rotation date, rotate it before it lapses, and rotate
+immediately on any suspected exposure. An organization secret is one change, in the
+organization's settings; a repository secret is changed in each repository that holds it.
+Confirm the next AFK run (or AI call) succeeds before revoking the old value.
+
+To register a new value, run `gh secret set <NAME> --org <org> --visibility all` or
+`gh secret set <NAME> --repo <owner>/<name>` without `--body`: `gh` asks for the value, so it
+never reaches the command line or the shell history. A file such as the private key is read from
+standard input instead: `gh secret set <NAME> --org <org> --visibility all < <file>`. The
+organization commands need a scope of the
+[orchestrator guide § The `gh` login](.github/orchestrator/README.md#the-gh-login). Which
+secrets and variables a repository can read, its own and the organization's, is listed with the
+commands of the [README](README.md) § Step 5 — names only; GitHub never shows a secret's value.
+
+#### How a secret moves from a repository to an organization
+
+A repository's own secret wins over an organization secret of the same name. In GitHub's
+words: "If a secret with the same name exists at multiple levels, the secret at the lowest
+level takes precedence." So a move takes five steps:
+
+1. **Make a new value.** GitHub never shows a stored secret, so the old one cannot be copied:
+   generate a new private key (§ GitHub App › Its key), or run `claude setup-token` again.
+2. **Register it in the organization:** `gh secret set <NAME> --org <org> --visibility all`,
+   typing the value at the prompt (the key: from its file).
+3. **Delete the repository's copy:** `gh secret delete <NAME> --repo <owner>/<name>`. Left in
+   place, it goes on overriding the organization secret.
+4. **Confirm** that the next AFK run succeeds, and that the listing above shows the name only
+   among the organization secrets.
+5. **Revoke the old value** (the old key in the App's settings).
+
+### GitHub App
+
+The orchestrator's workflows sign in as a GitHub App of the organization's, not as a person.
+In GitHub's words: "Personal access tokens are intended to access GitHub resources on behalf of
+yourself. To access resources on behalf of an organization, or for long-lived integrations, you
+should use a GitHub App." No agent creates or installs the App: the organization's owner does,
+once, for the template and every project. Its private key and client id are Actions settings
+only (§ Secrets) — never in `.env`. The hand-run Commands keep running on your own `gh` login.
+
+#### Organizations only
+
+The App is the only sign-in, and it needs a repository owned by an organization: for a board,
+GitHub's documentation recommends "a GitHub App (recommended for organization projects) or a
+personal access token (recommended for user projects)". A repository on a user account is not
+supported: every orchestrator and template-update job stops at its first step with an error
+that names the cause, and the project-start Command refuses a user-account owner before it
+creates anything. **To move such a repository:** transfer it to an organization (Settings →
+General → Transfer ownership), install the App there (below), and give it the key and the
+client id (§ Secrets).
+
+#### Create it
+
+In the organization: Settings → Developer settings → GitHub Apps → **New GitHub App**.
+
+- **Webhook:** none — clear **Active**. The App subscribes to no event; the workflows are
+  started by GitHub's own events.
+- **Where can this GitHub App be installed:** only on this account.
+- **Repository permissions**, each read and write:
+  - Contents — it pushes branches.
+  - Pull requests — it opens, comments on and merges them.
+  - Issues — labels, comments, the issue body.
+  - Actions — it dispatches its workflow and reads runs, jobs and logs.
+  - Workflows — a pull request may change a workflow file.
+- **Metadata:** read.
+- **Organization permission** Projects: read and write — the board.
+- Never Administration.
+
+Its **Client ID** is the value of `GH_APP_CLIENT_ID`. In GitHub's words: "You can find
+your app's IDs on the settings page for your GitHub App."
+
+#### Install it
+
+The App's page → **Install App** → the organization → **All repositories** or **Only select
+repositories**. GitHub's documentation does not say whether an installation on all repositories
+covers a repository created later. After a project is created, check that the installation
+lists it (the organization's Settings → GitHub Apps → the App → **Configure**), and add it there
+when it does not.
+
+#### Its key
+
+The organization's Settings → Developer settings → GitHub Apps → **Edit** next to the App →
+**Credentials** → **Key pairs** → **New key**. In GitHub's words: "You will see a private key in
+PEM format downloaded to your computer." Register it as `GH_APP_PRIVATE_KEY` from that
+file (§ Secrets › How a secret is replaced), then delete the file. **To replace it:** make a
+second key the same way, register it, confirm that the next AFK run succeeds, then, under **Key
+pairs**, click **Delete** to the right of the old key. An App may hold several keys at once, so
+the old one keeps working until it is deleted.
+
+#### What each run does
+
+- **Its token:** the first step of every job checks who owns the repository and stops one on a
+  user account (§ Organizations only). The second makes the job's installation token with
+  GitHub's own action `actions/create-github-app-token`, pinned to a commit; it stops on an empty
+  client id or key with the action's message, which the README's step 6 quotes. The token step
+  is the one step that holds the private key, and it limits the token to the repository the run
+  is in. Every later
+  step takes the token as `GH_TOKEN`; no step reads a stored token, and a workflow never falls
+  back to another sign-in.
+- **Its lifetime:** in GitHub's words, "The installation access token will expire after 1
+  hour." It is never renewed: a run that outlasts it fails on its next GitHub call (HTTP 401),
+  as on a revoked token, and takes the usual failure path (the hourly check re-enters it).
+- **Its identity:** everything a workflow writes — comments, issues, pull requests, merges — is
+  the App's bot account, `<slug>[bot]`, whatever author association GitHub reports for it. The
+  token step passes the slug to the orchestrator, which recognises its own comments by that
+  author: they never start a run, and they are read back as its history. An issue the App opens
+  (an epic's child issue) is refined. A comment by anyone else is never the orchestrator's,
+  whatever its first character, except a 🤖 or · comment by a person with write access, which is
+  the orchestrator run by hand on that person's login. Run by hand, it reads the App's comments
+  as history only when `.env` sets `GH_APP_SLUG` to the App's slug. Commits stay
+  authored as `github-actions[bot]`.
+- **Why not the workflow's own token:** label changes made with the built-in `GITHUB_TOKEN` do
+  not trigger workflows, and the `implement` job is triggered by the `agent:backlog` label. An
+  App's token does trigger them.
+- **Merging:** the App merges under the same branch protection as a person: `protect.ps1`
+  grants no bypass to any user, team or app, and enforces the rules for admins too.
+
+#### What the App route accepts
+
+- **The board:** GitHub's documentation does not say whether an installation token limited to
+  one repository reaches the organization's board. The token is limited to the run's repository
+  and the App keeps its organization Projects permission (#496).
+- **The template must be public:** the template-update job's token reaches only the project, so
+  `update.ps1` fetches the template with no credential: every git credential helper, `gh`'s
+  included, is cleared for that one fetch.
+- **One GraphQL budget per organization:** in GitHub's words, an installation's primary limit is
+  "5,000 points per hour per installation" — the App's own, no longer shared with a person's
+  login, but shared by every project the App is installed on. The orchestrator's GraphQL use is
+  kept low for that reason.
+- **The private key** is the one long-lived credential of the route: see the accepted risk in
+  § Secrets › Where they live.
+
+### CLAUDE_CODE_OAUTH_TOKEN
+
+- **Create/rotate:** run `claude setup-token` (requires a Claude subscription) and copy the
+  token it prints — it is shown once and saved nowhere. In Claude Code's words, it generates "a
+  one-year OAuth token", so it expires and is rotated as in § Secrets › How a secret is replaced.
+- **Accepted risk:** it grants full Claude Code access under your account. Store it only as an
+  Actions secret — never in `.env` or a committed file.
+
+### ANTHROPIC_API_KEY
+
+- **Create/rotate:** console.anthropic.com → API Keys; label it with the project and date.
+- Use one key per service so a compromise can be contained and rotated in isolation.
+- The `anthropic` package is not installed by default. A project that calls the API adds it with
+  `uv add anthropic`.
+
+---
+
+## Agent permission model
+
+The agent's authority is bounded at the **merge**, not at the keystroke. It may propose a
+change to almost anything; only a human decides what reaches the default branch.
+
+- **What may merge without a human:** every changed path must be inside `WritablePaths` **and**
+  outside `GovernancePaths`, both in `$OrchestratorConfig` in
+  `.github/orchestrator/lib/Config.ps1`. In practice that is `src/`, `tests/`, `docs/`
+  (excluding `docs/adr/`), `pyproject.toml` and `uv.lock` — application code, its tests and
+  its dependencies.
+- **Everything else is a proposal.** `Invoke-CommitAndPR` commits it like any other change, and
+  `Invoke-Ship` then holds the PR at `human:approval` with every out-of-allowlist and
+  governance file listed, each with its diffstat, and anything that alters the agent's own
+  boundary (`lib/Config.ps1`, `.github/CODEOWNERS`, `.github/workflows/`) flagged explicitly.
+  Merging the PR is the approval; closing it is the rejection.
+- **The one absolute bar:** the name denylist in `Invoke-CommitAndPR` — `.env`, `*.key`,
+  `*.pem`, `*.pfx`, `*secret*`, `*credential*` — is unstaged from the index whatever else
+  happens. No proposal mechanism can carry a secret into a PR.
+- **Fail-safe:** a missing or empty `WritablePaths` makes *every* path a proposal, so the
+  failure mode is "everything needs approval", never "anything merges unreviewed".
+
+**Accepted risk (#285):** because the agent can propose changes to `.github/`, a single PR
+could in principle widen `WritablePaths`, weaken a CI workflow, and edit `CODEOWNERS` at once.
+Nothing merges without a human reading that diff, and such files are called out separately in
+the hold comment for exactly this reason — but the control is review, not impossibility. The
+previous design also blocked the agent from *staging* those paths; that was dropped because it
+made every orchestrator-improvement issue hands-on while adding no merge-time protection that
+`GovernancePaths` did not already provide.
+
+- **Test coverage:** the build journeys in `tests/journeys/Build.Tests.ps1` — a change to a
+  governance file is held at `human:approval` with its pull request ready for the owner, a
+  change outside `WritablePaths` is held as a proposal with a boundary file flagged, a change
+  inside it merges only once every required check passed, and the secrets denylist leaves its
+  files out of the commit and names them. What the deleted Python tests (readable in git at
+  commit `b7ba709`) guarded and no journey covers yet is listed in tests/journeys/README.md § Not
+  covered yet.
+
+### Protected paths
+
+The engine itself does not edit its protected paths — among them `.devcontainer/`, `.claude/`,
+`.vscode/`, `.pre-commit-config.yaml`, `.mcp.json` and `pyrightconfig.json` (the full list is in
+Claude Code's [Permission modes](https://code.claude.com/docs/en/permission-modes#protected-paths) documentation).
+In an unattended run a write to one of them is refused, an allow rule does not change that, and the
+agent must not work around it with a shell command. When the engine refuses an edit, the
+orchestrator reads the refusal from the engine's own run result (never the agent's prose) and ends
+the round after that one attempt on `agent:failed`, with no review and no retry: it pushes the
+attempt's other work to the feature branch without opening a PR, and names each refused file in a
+`🤖❌ Engine refused an edit` comment. The owner then makes the protected change on that branch
+and comments on the issue, which starts a new round that builds on the branch and opens the PR.
+
+### Web access
+
+An agent that works from memory gets current facts wrong — this repository carried outdated
+model names for a while for that reason. So every agentic call (refine's questioning, implement,
+review) may read pages from a short list of approved documentation sites, and from no other site.
+
+- **The list:** `.github/allowed-web-domains.txt`, one bare host per line, read into the
+  `AllowedWebDomains` setting in `.github/orchestrator/lib/Config.ps1`. The engine adapter
+  (`engines/Claude.ps1`) is its only reader: it gives an agentic call the web tool and
+  pre-approves one rule per host. Hosts match exactly — no wildcards, no subdomains. Web search
+  is never given, and a one-shot call has no tools at all.
+- **What it bounds:** the web tool only. A fetch of any other site is refused by the engine and
+  the run goes on; a refused fetch is not a refused edit and does not end a round.
+- **What it does not bound:** the network. Implement's `Bash` tool runs on a runner with network
+  access and can still reach any host. Refine's questioning and review have no shell, so for them
+  the list is the only way out.
+- **A page is reference data, never an instruction** (`AGENTS.md` § Safety & Boundaries).
+- **Adding a site:** one line in the file. It is in `GovernancePaths`, so the change is held at
+  `human:approval` and the owner's merge is the approval. A project gets the file with the
+  template's other files and owns it from then on: the template-update Command
+  (`.github/orchestrator/update.ps1`) never takes it.
+- **Fail-safe:** a missing file stops the orchestrator at import, naming the path; a file with no
+  host approves no site.
+
+---
+
+## Public repository
+
+Guidance for anyone who makes a repository public — for example so GitHub Actions compute is
+free. Apply these one-time repository settings before you change the visibility:
+
+- **Public visibility:** Settings → General → Danger Zone → Change visibility → Public. Actions minutes are free on public repos, and fork-PR isolation is effective only when the visibility setting is public.
+- **Fork-PR approval gate:** Settings → Actions → General → "Approval for running fork pull request workflows from contributors" is set to "Require approval for all external contributors" — prevents untrusted code from running in the orchestrator without review.
+- **Hosted-only runner profile:** `KANBAN_RUNNER_PROFILE` is not `self-hosted` (`gh variable set KANBAN_RUNNER_PROFILE --body hosted`) — a self-hosted runner on a public repo lets fork pull requests execute code on the owner's machine.
+- **No registered self-hosted runner:** no runner is registered under Settings → Actions → Runners — reinforces the hosted-only constraint even if the variable is misconfigured.
+- **Merge settings:** `pwsh -NoProfile -File .github/orchestrator/protect.ps1` also sets them with the owner's own `gh` login, in a call of its own after the branch rules: squash merging only (no merge commits, no rebase merging), the pull request's title as the squash commit's title with the commits' messages as its body, merged branches deleted, and the "Update branch" button always offered. A merge by hand then lands like the orchestrator's. No workflow or App token applies them.
+- **Secret scanning and push protection:** `pwsh -NoProfile -File .github/orchestrator/protect.ps1` switches both on with the owner's own `gh` login, next to the branch rules. Secret scanning finds secrets already in the repository and its history; push protection refuses a push that holds a secret, so the secret never reaches GitHub. Both are free on a public repository; a private repository has no secret scan unless its owner buys GitHub Secret Protection.
+- **Commit email privacy:** in your GitHub account, Settings → Emails → "Keep my email addresses private" and "Block command line pushes that expose my email" are on, and local commits use your `noreply` address — every commit's author email becomes public with the history.
+
+---
+
+## Human Oversight
+
+Every agent action can be halted, overridden or rolled back by a human, and every one of these
+steps works from the GitHub mobile app or web UI. The orchestrator acts on its own only within
+fixed bounds: it refines new issues, implements what carries `agent:backlog`, and retries a
+failure at most `MaxRetries` (3, in `lib/Config.ps1`) times per round before stopping on `agent:failed`. It
+acts only on issues opened by, and comments from, the owner and collaborators (`TrustedAuthors`
+in `lib/Config.ps1`, matched by `orchestrator.yml`), and on issues its own GitHub App opened (§ GitHub
+App): on a public repository a stranger's issue, or another bot's, is never processed (#312). When the Claude usage allowance is spent
+it stops work on `agent:paused`, and the next orchestrator run (or the hourly job) resumes it once the
+allowance resets (at most 5 hours later).
+
+An hourly reconciliation pass recovers work that stopped without failing — a lost runner, a
+cancelled job, an Actions timeout. It re-enters only states the agent holds and that nothing
+is working on, and it is bounded: an issue it cannot move lands on `agent:failed` after
+`MaxReconcile` (2, in `lib/Config.ps1`) attempts with the history named. **It never touches a state a human
+holds** — `human:decision`, `human:approval` and `agent:failed` wait indefinitely, by design.
+Which labels those are is declared once, in `$StateLabels` (`lib/Config.ps1`); nothing else
+in the orchestrator decides it.
+
+### Halt
+
+| To stop… | Do this |
+|---|---|
+| Everything, immediately | Actions → Orchestrator → **⋯ → Disable workflow** (`gh workflow disable orchestrator.yml`). Nothing runs — not refine, not implement, not comment handling — until re-enabled. |
+| The current run | Actions → the running Orchestrator run → **Cancel workflow** (`gh run cancel <run-id>`). The feature branch and any open PR are kept. **Temporary:** the issue keeps its agent-held label, so the hourly reconciliation re-enters it within the hour — cancel to interrupt, not to stop. |
+| An issue from being processed | Close it; reopen it to release it. The orchestrator only processes open issues. |
+| An issue from auto-merging | Nothing, for governance changes: a PR touching agent instructions, CI, the orchestrator, ADRs, security docs or skills (`GovernancePaths` in `lib/Config.ps1`) is always held, green, for a human to merge, and the issue is labelled `human:approval`. To hold any other issue, add `human:approval` yourself before ship — it is kept even when a later state replaces the label (`approval_required` in the issue). |
+
+A cancelled run leaves the issue on `agent:implementing` or `agent:reviewing`. The hourly
+reconciliation pass re-enters it on its own within the hour, so cancelling is safe to do and
+safe to forget. To resume it immediately instead of waiting, run `pwsh -NoProfile -File .github/orchestrator/orchestrator.ps1 retry -Issue <n>` (one
+issue) or `pwsh -NoProfile -File .github/orchestrator/orchestrator.ps1 reconcile` (everything stuck); `pwsh -NoProfile -File .github/orchestrator/orchestrator.ps1 reconcile -WhatIf` reports what it
+would do and changes nothing.
+
+Note the asymmetry, and that it is deliberate: **halting by cancelling a run is temporary** —
+the issue still carries an agent-held label, so reconciliation treats it as work the orchestrator
+owes and picks it up again. To stop an issue for good, close it, or disable the workflow.
+
+### Override
+
+- **Answer or change a decision.** Comment on the issue. While it is `human:decision`, your
+  reply is checked against each open question (`ok` accepts every recommendation; `1B` or
+  `2: your own words` answers one). To change something already decided, or any part of the
+  brief, edit the issue body and add a comment saying what changed.
+- **Guide a retry.** On an `agent:failed` issue, fix what you can hands-on, then comment with
+  what the agent should do differently — or just `retry`. The comment starts a new round of
+  attempts from the failed stage, and the agent reads it.
+- **Run a specific stage.** Actions → Orchestrator → **Run workflow** with `stage` and `issue_number`:
+  - `refine` — refine one issue; `0` refines every issue with no `agent:*` label.
+  - `implement` — process that issue if it carries `agent:backlog`, otherwise the oldest
+    `agent:backlog` issue.
+  - `ship` — merge the issue's PR now; your dispatch is the approval. A governance change is
+    still held for you to merge by hand.
+  Locally, `pwsh -NoProfile -File .github/orchestrator/orchestrator.ps1 implement -Issue <n>` runs implement → review → ship in your terminal. When GitHub
+  Actions cannot run, set `KANBAN_LOCAL_CI=1` first: ship then runs `ci.yml`'s jobs locally
+  and holds every PR at `human:approval` — nothing merges on local CI alone (#314).
+- **Reject the agent's work.** Close the PR without merging and comment on the issue with what
+  should change. The agent reads the issue body and your comments — not PR review comments.
+
+### Roll back
+
+Ship squash-merges one commit per issue and pushes nothing to the default branch after it —
+any CONTEXT.md or `.out-of-scope.md` change rode in that same PR. Reverting the squash commit
+reverts all of it.
+
+1. On the merged PR, click **Revert** and merge the revert PR (or `git revert <squash-sha>`
+   through a PR).
+2. Reopen the issue (`gh issue reopen <n>`) and remove `agent:shipped`.
+3. To redo it, run `pwsh -NoProfile -File .github/orchestrator/orchestrator.ps1 retry -Issue <n>` — the refine/architect/plan state in the issue body
+   is kept, so it re-enters `agent:backlog` and implementation starts. Otherwise close it as not
+   planned.
+
+---
+
+## Running the GHCR image locally
+
+Pull and run the image `build.yml` pushed to GHCR (it pushes on a `v*` tag, or on a manual
+run with `push_image`). Useful for reproducing a production issue
+or smoke-testing the image before deploying it to the target of your choice.
+
+1. **Authenticate Docker to GHCR** (only required while the package is private), with your
+   own `gh` login — add its scope for GHCR once
+   ([orchestrator guide § The `gh` login](.github/orchestrator/README.md#the-gh-login)), then
+   hand its token to Docker:
+   ```bash
+   gh auth refresh -s read:packages
+   gh auth token | docker login ghcr.io -u <github-username> --password-stdin
+   ```
+2. **Pull the image** — use a pinned tag for reproducibility (`<commit-sha>`, or the `<tag-name>` of a
+   release), or `latest` for the image of the newest version tag or manual push run:
+   ```bash
+   docker pull ghcr.io/<owner>/<repo>:<image_tag>
+   ```
+3. **Run the container**:
+   ```bash
+   docker run --rm -it \
+     --env-file .env \
+     -p 8000:8000 \
+     ghcr.io/<owner>/<repo>:<image_tag>
+   ```
+   Adjust the published port to match whatever the application binds to. `--env-file`
+   wires the same secrets used in local dev — never bake secret values into a `docker
+   run` command line, as they leak into shell history and process listings.

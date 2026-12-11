@@ -1,0 +1,532 @@
+#Requires -Version 7.0
+<#
+    Refine journeys — an issue the owner opened, from its first run to agent:backlog,
+    human:decision or agent:failed: a reply that settles the questions or leaves one
+    open, a refine the owner starts by hand on a failed issue, an owner's hold from the
+    start, an engine that breaks while it reads a reply, a body reshaped to the issue template, an epic split into child issues, a
+    plan read from its checked answer and proposing paths outside the writable ones, a plan
+    that ends without a checked answer, the questioning's tools and turn
+    budget, and the outsider's issue. Enters only through Invoke-Orchestration
+    (-From refine | comment) and asserts what the owner sees: the label, the comments,
+    the sections of the issue body and the issues created.
+#>
+
+BeforeAll {
+    . (Join-Path $PSScriptRoot 'Journey.ps1')
+
+    # A refined issue that waits on the owner's answers to two questions, as refine left
+    # it: architect and plan have not run on the answers yet.
+    function New-WaitingIssueBody {
+        param([int]$Number)
+        $open = @(
+            [ordered]@{ id = 1; text = 'Greet by first name or full name?'; raised_by = 'refine'
+                decision = 'First name — because it reads friendlier'; alternatives = @('Full name — formal') }
+            [ordered]@{ id = 2; text = 'What does a visitor without a name see?'; raised_by = 'refine'
+                decision = 'The greeting of today — nothing changes for them'; alternatives = @('An error — strict') }
+        )
+        return New-PlannedIssueBody -Number $Number -Unplanned -State @{ open_questions = $open }
+    }
+
+    # The answer check's checked answer: the first question answered, the second still open.
+    function New-PartialAnswer {
+        return New-AnswerCheckAnswer -Answers @(
+            [ordered]@{ id = 1; status = 'answered'; decision = 'Greet by first name.' }
+            [ordered]@{ id = 2; status = 'open'; follow_up = 'Pick A (the greeting of today) or B (an error).' }
+        )
+    }
+
+    # A refine schema's text as the engine receives it.
+    function Get-RefineSchemaText {
+        param([string]$Name)
+        Get-Content -Raw (Join-Path $PSScriptRoot "../../.agents/skills/refine/$Name") | ConvertFrom-Json | ConvertTo-Json -Depth 20 -Compress
+    }
+}
+
+Describe 'Refine journey' {
+    BeforeEach { $script:repo = Start-Journey -Name "Refine: $($____Pester.CurrentTest.Name)" }
+    AfterEach { Stop-Journey $script:repo }
+
+    It 'refines, plans and queues an issue with nothing open' {
+        Add-FakeIssue -Number 7 -Title 'Greet the visitor by name' -Body (New-IssueBody)
+        Add-EngineResult -Task Refine -Answer (New-QuestioningAnswer)
+        Add-EngineResult -Task Plan -Answer (New-PlanAnswer)
+
+        $null = Invoke-Orchestration -IssueNumber 7 -From refine
+
+        Get-FakeStateLabel 7 | Should -Be 'agent:backlog' -Because (Get-JourneyStory 7)
+        $body = (Get-FakeIssue 7).Body
+        $body | Should -Match '## Agent Brief'
+        $body | Should -Match '## Architecture Impact'
+        $body | Should -Match '## Implementation Plan'
+        $headings = Get-FakeCommentHeadings 7
+        $headings | Should -Contain '· refined — open_questions=0'
+        $headings | Should -Contain '· architected — blast-radius impact written to issue body'
+        $headings | Should -Contain '· planned — implementation plan written to issue body'
+        $headings[-1] | Should -BeLike '🤖✅ Ready — refined, architected and planned*'
+        @($headings | Where-Object { $_ -like '🤖❌*' -or $_ -like '🤖⚠️*' }) | Should -BeNullOrEmpty
+        Get-RemoteBranches $repo | Should -Be @('main')
+        # The questioning answers in the fields the refine skill's schema defines, and its
+        # brief and decided question reach the issue as written.
+        $questioning = @(Get-FakeEngineCalls -Task Refine | Where-Object Label -eq 'Questioning')
+        $questioning[0].Schema | Should -Be (Get-RefineSchemaText 'answer.schema.json')
+        $body | Should -Match '\*\*Problem Statement\*\*\s+A visitor wants to be greeted by name\.'
+        $body | Should -Match '\*\*Tracer Bullet\*\*\s+One request with a name gets a greeting with that name\.'
+        $decided = @((Get-CarrierState 7).decided_questions)
+        $decided.Count | Should -Be 1
+        $decided[0].text | Should -Be 'Where is the name read from?'
+        $decided[0].decided_by | Should -Be 'refine'
+        $decided[0].decision | Should -Be 'The query string — evidence: the handler reads the query.'
+        Assert-JourneyClean
+    }
+
+    It 'puts an issue on the board it states, with the estimate and priority refine gives it' {
+        Set-JourneyBoard
+        Add-FakeIssue -Number 11 -Title 'Greet the visitor by name' -Body (New-IssueBody)
+        # With a board, refine first asks for the estimate and the priority the item lacks.
+        Add-EngineResult -Task Refine -Reply (@{ body = (New-IssueBody); estimate = 3; priority = 'P2' } | ConvertTo-Json -Compress)
+        Add-EngineResult -Task Refine -Answer (New-QuestioningAnswer)
+        Add-EngineResult -Task Plan -Answer (New-PlanAnswer)
+
+        $null = Invoke-Orchestration -IssueNumber 11 -From refine
+
+        Get-FakeStateLabel 11 | Should -Be 'agent:backlog' -Because (Get-JourneyStory 11)
+        $item = Get-FakeBoardItem 11
+        $item | Should -Not -BeNullOrEmpty -Because 'refine adds an issue opened outside sync to the board'
+        $item.status   | Should -Be 'Backlog'
+        $item.estimate | Should -Be 3
+        $item.priority | Should -Be 'P2'
+        Assert-JourneyClean
+    }
+
+    It 'gives the estimate call every value of the scale with its meaning' {
+        Set-JourneyBoard
+        Add-FakeIssue -Number 16 -Title 'Greet the visitor by name' -Body (New-IssueBody)
+        Add-EngineResult -Task Refine -Reply (@{ body = (New-IssueBody); estimate = 3; priority = 'P2' } | ConvertTo-Json -Compress)
+        Add-EngineResult -Task Refine -Answer (New-QuestioningAnswer)
+        Add-EngineResult -Task Plan -Answer (New-PlanAnswer)
+
+        $null = Invoke-Orchestration -IssueNumber 16 -From refine
+
+        Get-FakeStateLabel 16 | Should -Be 'agent:backlog' -Because (Get-JourneyStory 16)
+        # The call has no tools and cannot read ISSUES.md: the prompt itself says what each value means.
+        $prompt = @(Get-FakeEngineCalls -Task Refine | Where-Object Label -eq 'Refine body')[0].Prompt
+        foreach ($meaning in '1=trivial single-file', '2=small bounded', '3=moderate multi-file',
+                             '5=clear multi-component', '8=complex architectural', '13=large multi-area',
+                             '21=epic requiring human collaboration') {
+            $prompt | Should -Match ([regex]::Escape($meaning))
+        }
+        Assert-JourneyClean
+    }
+
+    It 'offers only P1 to P4 on a board that still has a P0 option, and gives an item at P0 a priority from the scale' {
+        $global:FakeGitHub.Project = New-FakeProject -Priority @('P0', 'P1', 'P2', 'P3', 'P4')
+        Set-JourneyBoard
+        # An earlier setup wrote the P0 option's variable; nothing reads it any more.
+        [System.Environment]::SetEnvironmentVariable('KANBAN_PRIORITY_OPT_P0', 'OPT_priority_P0')
+        Add-FakeIssue -Number 14 -Title 'Greet the visitor by name' -Body (New-IssueBody)
+        Add-FakeBoardItem -Issue 14 -Estimate 3 -Priority 'P0'
+        Add-EngineResult -Task Refine -Reply (@{ body = (New-IssueBody); estimate = $null; priority = 'P2' } | ConvertTo-Json -Compress)
+        Add-EngineResult -Task Refine -Answer (New-QuestioningAnswer)
+        Add-EngineResult -Task Plan -Answer (New-PlanAnswer)
+
+        $null = Invoke-Orchestration -IssueNumber 14 -From refine
+
+        Get-FakeStateLabel 14 | Should -Be 'agent:backlog' -Because (Get-JourneyStory 14)
+        $prompt = @(Get-FakeEngineCalls -Task Refine | Where-Object Label -eq 'Refine body')[0].Prompt
+        $prompt | Should -Match 'ASSIGN priority using exactly one of: P1, P2, P3, P4 '
+        $prompt | Should -Not -Match 'P0'
+        $prompt | Should -Match 'Estimate already set'
+        $item = Get-FakeBoardItem 14
+        $item.priority | Should -Be 'P2'
+        $item.estimate | Should -Be 3
+        Assert-JourneyClean
+    }
+
+    It 'sets nothing when the engine gives a priority or an estimate off the scale' {
+        Set-JourneyBoard
+        Add-FakeIssue -Number 15 -Title 'Greet the visitor by name' -Body (New-IssueBody)
+        Add-EngineResult -Task Refine -Reply (@{ body = (New-IssueBody); estimate = 4; priority = 'P0' } | ConvertTo-Json -Compress)
+        Add-EngineResult -Task Refine -Answer (New-QuestioningAnswer)
+        Add-EngineResult -Task Plan -Answer (New-PlanAnswer)
+
+        $null = Invoke-Orchestration -IssueNumber 15 -From refine
+
+        Get-FakeStateLabel 15 | Should -Be 'agent:backlog' -Because (Get-JourneyStory 15)
+        $prompt = @(Get-FakeEngineCalls -Task Refine | Where-Object Label -eq 'Refine body')[0].Prompt
+        $prompt | Should -Match 'ASSIGN estimate using exactly one of: 1, 2, 3, 5, 8, 13, 21 '
+        $item = Get-FakeBoardItem 15
+        $item.priority | Should -BeNullOrEmpty
+        $item.estimate | Should -BeNullOrEmpty
+        @($global:FakeGitHub.Changes | Where-Object { $_ -like '*Priority*' -or $_ -like '*Estimate*' }) | Should -BeNullOrEmpty
+        Assert-JourneyClean
+    }
+
+    It 'moves a board item that has no status yet to Backlog once, and refines the issue' {
+        Set-JourneyBoard
+        Add-FakeIssue -Number 12 -Title 'Greet the visitor by name' -Body (New-IssueBody)
+        Add-FakeBoardItem -Issue 12 -NoStatus -Estimate 3 -Priority 'P2'
+        Add-EngineResult -Task Refine -Answer (New-QuestioningAnswer)
+        Add-EngineResult -Task Plan -Answer (New-PlanAnswer)
+
+        $null = Invoke-Orchestration -IssueNumber 12 -From refine
+
+        Get-FakeStateLabel 12 | Should -Be 'agent:backlog' -Because (Get-JourneyStory 12)
+        @($global:FakeGitHub.Changes | Where-Object { $_ -eq 'board item ITEM_12 Status = Backlog' }).Count | Should -Be 1
+        (Get-FakeBoardItem 12).status | Should -Be 'Backlog'
+        @(Get-FakeCommentHeadings 12 | Where-Object { $_ -like '🤖❌*' }) | Should -BeNullOrEmpty
+        @(Get-FakeCommentHeadings 12)[-1] | Should -BeLike '🤖✅ Ready — refined, architected and planned*'
+        Assert-JourneyClean
+    }
+
+    It 'asks the owner, records the answer from a comment, and queues the issue' {
+        Add-FakeIssue -Number 8 -Title 'Greet the visitor by name' -Body (New-IssueBody)
+        $question = [ordered]@{
+            text = 'Greet by first name or full name?'; raised_by = 'refine'
+            decision = 'First name — because it reads friendlier'
+            alternatives = @('Full name — formal', 'Whatever the visitor typed — no parsing')
+        }
+        Add-EngineResult -Task Refine -Answer (New-QuestioningAnswer -Open @($question))
+        Add-EngineResult -Task Plan -Answer (New-PlanAnswer)
+
+        $null = Invoke-Orchestration -IssueNumber 8 -From refine
+
+        Get-FakeStateLabel 8 | Should -Be 'human:decision' -Because (Get-JourneyStory 8)
+        (Get-FakeCommentHeadings 8)[-1] | Should -Be '🤖⏸ Needs your decision — 1 question(s) before this can be built:'
+        (Get-FakeIssue 8).Body | Should -Match '### Waiting on you'
+
+        # The owner answers in a plain comment; the comment entry point takes it from there.
+        Add-FakeComment -Issue 8 -Body 'ok'
+        Add-EngineResult -Task Refine -Answer (New-AnswerCheckAnswer -Answers @([ordered]@{ id = 1; status = 'answered'; decision = 'Greet by first name.' }))
+        Add-EngineResult -Task Plan -Answer (New-PlanAnswer)
+
+        $null = Invoke-Orchestration -IssueNumber 8 -From comment
+
+        Get-FakeStateLabel 8 | Should -Be 'agent:backlog' -Because (Get-JourneyStory 8)
+        $check = @(Get-FakeEngineCalls -Task Refine | Where-Object Label -eq 'Answer check')
+        $check.Count | Should -Be 1
+        $check[0].Schema | Should -Be (Get-RefineSchemaText 'answer-check.schema.json')
+        $check[0].Tools | Should -BeNullOrEmpty
+        $body = (Get-FakeIssue 8).Body
+        $body | Should -Match '### Decided'
+        $body | Should -Match 'Greet by first name or full name\? → Greet by first name\.'
+        $body | Should -Not -Match '### Waiting on you'
+        (Get-FakeCommentHeadings 8)[-1] | Should -BeLike '🤖✅ Ready — refined, architected and planned*'
+        Assert-JourneyClean
+    }
+
+    It 'answers a reply that leaves a question open with a follow-up, and keeps the issue at human:decision' {
+        Add-FakeIssue -Number 11 -Title 'Greet the visitor by name' -Body (New-IssueBody)
+        $first = [ordered]@{
+            text = 'Greet by first name or full name?'; raised_by = 'refine'
+            decision = 'First name — because it reads friendlier'
+            alternatives = @('Full name — formal', 'Whatever the visitor typed — no parsing')
+        }
+        $second = [ordered]@{
+            text = 'What does a visitor without a name see?'; raised_by = 'refine'
+            decision = 'The greeting of today — because nothing changes for them'
+            alternatives = @('A prompt to give a name — one more step', 'An error — strict')
+        }
+        Add-EngineResult -Task Refine -Answer (New-QuestioningAnswer -Open @($first, $second))
+        Add-EngineResult -Task Plan -Answer (New-PlanAnswer)
+        $null = Invoke-Orchestration -IssueNumber 11 -From refine
+        (Get-FakeCommentHeadings 11)[-1] | Should -Be '🤖⏸ Needs your decision — 2 question(s) before this can be built:' -Because (Get-JourneyStory 11)
+
+        # The owner settles the first question only; the answer check asks again for the second.
+        Add-FakeComment -Issue 11 -Body '1A. Not sure about the second one yet.'
+        $followUp = 'Pick B (a prompt to give a name) or C (an error), or keep A.'
+        Add-EngineResult -Task Refine -Answer (New-AnswerCheckAnswer -Answers @(
+            [ordered]@{ id = 1; status = 'answered'; decision = 'Greet by first name.' }
+            [ordered]@{ id = 2; status = 'open'; follow_up = $followUp }
+        ))
+
+        $null = Invoke-Orchestration -IssueNumber 11 -From comment
+
+        Get-FakeStateLabel 11 | Should -Be 'human:decision' -Because (Get-JourneyStory 11)
+        (Get-FakeCommentHeadings 11)[-1] | Should -Be '🤖⏸ Thanks — 1 answer(s) recorded. Still needed:'
+        $ask = (Get-FakeComments 11)[-1].Body
+        $ask | Should -Match ([regex]::Escape($second.text))
+        $ask | Should -Match ([regex]::Escape($followUp))
+        $ask | Should -Not -Match ([regex]::Escape($first.text))
+        $body = (Get-FakeIssue 11).Body
+        $body | Should -Match '### Waiting on you'
+        $body | Should -Match 'Greet by first name or full name\? → Greet by first name\.'
+        # Nothing new to plan while a question is open: the plan ran once, on the first pass.
+        @(Get-FakeEngineCalls -Task Plan).Count | Should -Be 1
+        Assert-JourneyClean
+    }
+
+    It 'refines and queues a failed issue when the owner starts refine for it by hand' {
+        # A refine that failed before anything was written; the owner dispatches stage=refine.
+        # agent:failed starts no refine in place: the run re-enters the issue, which clears
+        # its label and dispatches refine.
+        Add-FakeIssue -Number 17 -Title 'Greet the visitor by name' -Body (New-IssueBody) -Labels @('agent:failed')
+        $null = Invoke-Orchestration -IssueNumber 17 -From refine
+        Get-FakeStateLabel 17 | Should -BeNullOrEmpty -Because (Get-JourneyStory 17)
+        @(Get-FakeDispatches | Where-Object { $_.Stage -eq 'refine' -and $_.Issue -eq 17 }).Count | Should -Be 1
+
+        # The dispatched refine run.
+        Add-EngineResult -Task Refine -Answer (New-QuestioningAnswer)
+        Add-EngineResult -Task Plan -Answer (New-PlanAnswer)
+        $null = Invoke-Orchestration -IssueNumber 17 -From refine
+
+        Get-FakeStateLabel 17 | Should -Be 'agent:backlog' -Because (Get-JourneyStory 17)
+        (Get-FakeIssue 17).Body | Should -Match '## Implementation Plan'
+        @(Get-FakeCommentHeadings 17)[-1] | Should -BeLike '🤖✅ Ready — refined, architected and planned*'
+        Assert-JourneyClean
+    }
+
+    It 'refines an issue the owner held for approval from the start, and keeps the hold for ship' {
+        Add-FakeIssue -Number 18 -Title 'Greet the visitor by name' -Body (New-IssueBody) -Labels @('human:approval')
+        Add-EngineResult -Task Refine -Answer (New-QuestioningAnswer)
+        Add-EngineResult -Task Plan -Answer (New-PlanAnswer)
+
+        $null = Invoke-Orchestration -IssueNumber 18 -From refine
+
+        Get-FakeStateLabel 18 | Should -Be 'agent:backlog' -Because (Get-JourneyStory 18)
+        (Get-CarrierState 18).approval_required | Should -BeTrue
+        @(Get-FakeCommentHeadings 18)[-1] | Should -BeLike '🤖✅ Ready — refined, architected and planned*'
+        Assert-JourneyClean
+    }
+
+    It 'asks again for what is still open when the owner starts refine by hand on a failed issue that waits on answers' {
+        Add-FakeIssue -Number 19 -Title 'Greet the visitor by name' -Body (New-WaitingIssueBody -Number 19) -Labels @('agent:failed')
+        Add-FakeComment -Issue 19 -Body '1A. Not sure about the second one yet.'
+        $null = Invoke-Orchestration -IssueNumber 19 -From refine
+        @(Get-FakeDispatches | Where-Object { $_.Stage -eq 'refine' -and $_.Issue -eq 19 }).Count | Should -Be 1 -Because (Get-JourneyStory 19)
+
+        # The dispatched refine run reads the reply.
+        Add-EngineResult -Task Refine -Answer (New-PartialAnswer)
+        $null = Invoke-Orchestration -IssueNumber 19 -From refine
+
+        Get-FakeStateLabel 19 | Should -Be 'human:decision' -Because (Get-JourneyStory 19)
+        @(Get-FakeCommentHeadings 19)[-1] | Should -Be '🤖⏸ Thanks — 1 answer(s) recorded. Still needed:'
+        (Get-FakeIssue 19).Body | Should -Match 'Greet by first name or full name\? → Greet by first name\.'
+        Get-FakeEngineCalls -Task Plan | Should -BeNullOrEmpty
+        Assert-JourneyClean
+    }
+
+    It 'fails an issue waiting on decisions when the engine breaks while it reads the owner''s reply' {
+        Add-FakeIssue -Number 21 -Title 'Greet the visitor by name' -Body (New-WaitingIssueBody -Number 21) -Labels @('human:decision')
+        Add-FakeComment -Issue 21 -Body 'ok'
+        Add-EngineResult -Task Refine -During { throw 'The engine CLI stopped: broken pipe' }
+
+        $null = Invoke-Orchestration -IssueNumber 21 -From comment
+
+        Get-FakeStateLabel 21 | Should -Be 'agent:failed' -Because (Get-JourneyStory 21)
+        @(Get-FakeCommentHeadings 21)[-1] | Should -Be '🤖❌ Orchestrator Error'
+        (Get-FakeComments 21)[-1].Body | Should -Match 'broken pipe'
+        Assert-JourneyClean
+    }
+
+    It 'posts the Orchestrator Error comment even when setting the failed state throws' {
+        Add-FakeIssue -Number 25 -Title 'Greet the visitor by name' -Body (New-WaitingIssueBody -Number 25) -Labels @('human:decision')
+        Add-FakeComment -Issue 25 -Body 'ok'
+        # A merge lands mid-run: agent:failed is not allowed from agent:shipped, so the failed-state change throws.
+        Add-EngineResult -Task Refine -During {
+            Remove-FakeLabel -Number 25 -Label 'human:decision'
+            Add-FakeLabel -Number 25 -Label 'agent:shipped'
+            throw 'The engine CLI stopped: broken pipe'
+        }
+
+        $null = Invoke-Orchestration -IssueNumber 25 -From comment
+
+        Get-FakeStateLabel 25 | Should -Be 'agent:shipped' -Because (Get-JourneyStory 25)
+        $errors = @(Get-FakeComments 25 | Where-Object { $_.Body -like '🤖❌ Orchestrator Error*' })
+        $errors.Count | Should -Be 1
+        $errors[0].Body | Should -Match 'broken pipe'
+        $log = Get-Content -Raw (& (Get-Module Orchestrator) { $KanbanLogFile })
+        $log | Should -Match 'Could not set agent:failed for issue #25'
+        Assert-JourneyClean
+    }
+
+    It 'tells the owner their reply could not be checked when the answer check gives no checked answer' {
+        Add-FakeIssue -Number 23 -Title 'Greet the visitor by name' -Body (New-WaitingIssueBody -Number 23) -Labels @('human:decision')
+        Add-FakeComment -Issue 23 -Body 'ok'
+        Add-EngineResult -Task Refine -Outcome no_answer
+
+        $null = Invoke-Orchestration -IssueNumber 23 -From comment
+
+        @(Get-FakeComments 23 | Where-Object { $_.Body -like '*Could not check your reply*' }).Count | Should -Be 1 -Because (Get-JourneyStory 23)
+        @((Get-CarrierState 23).open_questions).Count | Should -Be 2
+        Get-FakeEngineCalls -Task Plan | Should -BeNullOrEmpty
+        Assert-JourneyClean
+    }
+
+    It 'brings an issue body without the template''s headings into the template''s shape' {
+        Add-FakeIssue -Number 12 -Title 'Greet the visitor by name' -Body 'Visitors should be greeted by name on the home page.'
+        $shaped = New-TemplateBody -Text 'Visitors are greeted by name on the home page.'
+        Add-EngineResult -Task Refine -Reply ([ordered]@{ body = $shaped; estimate = $null; priority = $null } | ConvertTo-Json -Compress)
+        Add-EngineResult -Task Refine -Answer (New-QuestioningAnswer)
+        Add-EngineResult -Task Plan -Answer (New-PlanAnswer)
+
+        $null = Invoke-Orchestration -IssueNumber 12 -From refine
+
+        Get-FakeStateLabel 12 | Should -Be 'agent:backlog' -Because (Get-JourneyStory 12)
+        $body = (Get-FakeIssue 12).Body
+        foreach ($name in @(Get-IssueHeadings).Name) { $body | Should -Match ([regex]::Escape("**$name**:")) }
+        $body | Should -Not -Match 'Visitors should be greeted by name on the home page\.'
+        $body | Should -Match '## Agent Brief'
+        Get-FakeCommentHeadings 12 | Should -Contain '· refined — body structured, open_questions=0'
+        # The rewrite is asked for against the template itself.
+        $rewrite = @(Get-FakeEngineCalls -Task Refine | Where-Object Label -eq 'Refine body')
+        $rewrite.Count | Should -Be 1
+        foreach ($name in @(Get-IssueHeadings).Name) { $rewrite[0].Prompt | Should -Match ([regex]::Escape("**$name**")) }
+        Assert-JourneyClean
+    }
+
+    It 'splits an issue estimated as an epic into child issues written in the template''s shape' {
+        $threshold = Get-OrchestratorSetting -Name DecomposeThreshold
+        Add-FakeIssue -Number 13 -Title 'Greet visitors on every page' -Body (New-IssueBody) -Estimate $threshold -Priority 'P2'
+        # An unrelated open issue: the duplicate search before each child must not match it.
+        Add-FakeIssue -Number 20 -Title 'Export the report as a spreadsheet' -Body 'The monthly report can be downloaded.'
+        Add-EngineResult -Task Refine -Answer (New-QuestioningAnswer)
+        $children = @('Greet by name on the home page', 'Greet by name on the about page', 'Greet by name on the contact page')
+        Add-EngineResult -Task Plan -Reply ([ordered]@{
+            problem_statement        = 'Visitors want to be greeted by name on every page.'
+            user_stories             = @('As a visitor, I want to be greeted by name, so that the site feels personal.')
+            tracer_bullet            = 'The home page greets a visitor by name.'
+            implementation_decisions = @('The name is read from the query string.')
+            testing_decisions        = @('One request per page.')
+            out_of_scope             = @('Remembering a visitor — not asked for.')
+            children                 = @($children | ForEach-Object {
+                $title = $_
+                $sections = [ordered]@{}
+                foreach ($h in @(Get-IssueHeadings)) {
+                    $sections[$h.Name] = if ($h.Style -eq 'inline') { "$title." } else { @("$title.") }
+                }
+                [ordered]@{ title = $title; label = ''; estimate = 2; priority = 'P3'; sections = $sections }
+            })
+        } | ConvertTo-Json -Depth 8 -Compress)
+
+        $null = Invoke-Orchestration -IssueNumber 13 -From refine
+
+        $headings = Get-FakeCommentHeadings 13
+        $headings | Should -Contain '🤖 Plan — Lean PRD published' -Because (Get-JourneyStory 13)
+        $headings | Should -Contain '🤖 Plan — decomposition complete'
+        (Get-FakeIssue 13).Body | Should -Match '## Lean PRD'
+        $created = @($global:FakeGitHub.Issues.Values | Where-Object { $_.Number -notin 13, 20 })
+        @($created.Title) | Should -Be $children
+        foreach ($child in $created) {
+            foreach ($name in @(Get-IssueHeadings).Name) { $child.Body | Should -Match ([regex]::Escape("**$name**:")) }
+            $child.Body | Should -Match 'Parent: #13'
+            # A child carries no label: it is refined on open like any issue.
+            Get-FakeStateLabel $child.Number | Should -BeNullOrEmpty
+        }
+        # No implementation plan of its own: the children are the plan.
+        (Get-FakeIssue 13).Body | Should -Not -Match '## Implementation Plan'
+        # Today's behaviour, not a settled rule: the split parent is still queued, so implement
+        # would run on the epic as well as on its children. Whether the parent should instead be
+        # held or closed is an open follow-up (raised under "Issues discovered" on #410); if the
+        # orchestrator changes, update this line rather than read its failure as a regression.
+        Get-FakeStateLabel 13 | Should -Be 'agent:backlog'
+        Assert-JourneyClean
+    }
+
+    It 'plans with read-only tools on the plan turn budget, writes the checked plan, and posts the proposal note for its paths outside the writable ones' {
+        $outside = '.github/workflows/orchestrator.yml'
+        @(Get-OrchestratorSetting -Name WritablePaths | Where-Object { $outside -like $_ }) | Should -BeNullOrEmpty -Because "the journey needs a path outside WritablePaths"
+        Add-FakeIssue -Number 14 -Title 'Run the orchestrator on a schedule' -Body (New-IssueBody)
+        Add-EngineResult -Task Refine -Answer (New-QuestioningAnswer)
+        $plan = "1. Add a schedule trigger to the workflow.`n2. Test the trigger."
+        Add-EngineResult -Task Plan -Answer (New-PlanAnswer -Plan $plan -Paths @('src/main.py', $outside))
+
+        $null = Invoke-Orchestration -IssueNumber 14 -From refine
+
+        Get-FakeStateLabel 14 | Should -Be 'agent:backlog' -Because (Get-JourneyStory 14)
+        # The plan reads the repository and answers in the fields the plan skill's schema defines.
+        $call = @(Get-FakeEngineCalls -Task Plan)
+        $call.Count | Should -Be 1
+        $call[0].Tools | Should -Be @('Read', 'Glob', 'Grep')
+        $call[0].MaxTurns | Should -Be (Get-OrchestratorSetting -Name MaxTurns_Plan)
+        $schema = Get-Content -Raw (Join-Path $PSScriptRoot '../../.agents/skills/plan/answer.schema.json') | ConvertFrom-Json | ConvertTo-Json -Depth 20 -Compress
+        $call[0].Schema | Should -Be $schema
+        (Get-FakeIssue 14).Body | Should -Match ([regex]::Escape("## Implementation Plan`n`n$plan"))
+        $headings = Get-FakeCommentHeadings 14
+        $headings | Should -Contain '🤖 Proposal — this plan changes files outside the agent write allowlist'
+        @($headings | Where-Object { $_ -like '🤖⏸*' }) | Should -BeNullOrEmpty
+        $note = @(Get-FakeComments 14 | Where-Object { $_.Body -like '🤖 Proposal*' })[0].Body
+        $note | Should -Match ([regex]::Escape("- ``$outside``"))
+        $note | Should -Not -Match 'src/main\.py'
+        @((Get-CarrierState 14).proposed_paths) | Should -Be @($outside)
+        Assert-JourneyClean
+    }
+
+    It 'fails a plan that ends without a checked answer, and writes no plan to the issue' {
+        $retries = Get-OrchestratorSetting -Name MaxRetries
+        Add-FakeIssue -Number 22 -Title 'Greet the visitor by name' -Body (New-IssueBody)
+        Add-EngineResult -Task Refine -Answer (New-QuestioningAnswer)
+        # The model writes its plan as text: a finished call with a schema and no checked answer.
+        foreach ($i in 1..$retries) {
+            Add-EngineResult -Task Plan -Reply '{"plan_markdown":"1. Guess.","paths_to_modify":["lib/State.ps1"]}'
+        }
+
+        $null = Invoke-Orchestration -IssueNumber 22 -From refine
+
+        Get-FakeStateLabel 22 | Should -Be 'agent:failed' -Because (Get-JourneyStory 22)
+        @(Get-FakeCommentHeadings 22)[-1] | Should -BeLike "🤖❌ Refine failed after $retries attempts at plan*"
+        (Get-FakeComments 22)[-1].Body | Should -Match 'no checked answer'
+        $body = (Get-FakeIssue 22).Body
+        $body | Should -Not -Match '## Implementation Plan'
+        (Get-CarrierState 22).readiness.planned.done | Should -Not -BeTrue
+        @((Get-CarrierState 22).proposed_paths) | Should -BeNullOrEmpty
+        Get-FakeCommentHeadings 22 | Should -Not -Contain '· planned — implementation plan written to issue body'
+        Assert-JourneyClean
+    }
+
+    It 'questions with read-only tools on the refine turn budget' {
+        Add-FakeIssue -Number 15 -Title 'Greet the visitor by name' -Body (New-IssueBody)
+        Add-EngineResult -Task Refine -Answer (New-QuestioningAnswer)
+        Add-EngineResult -Task Plan -Answer (New-PlanAnswer)
+
+        $null = Invoke-Orchestration -IssueNumber 15 -From refine
+
+        $questioning = @(Get-FakeEngineCalls -Task Refine | Where-Object Label -eq 'Questioning')
+        $questioning.Count | Should -Be 1 -Because (Get-JourneyStory 15)
+        $questioning[0].Tools | Should -Be @('Read', 'Glob', 'Grep')
+        $questioning[0].MaxTurns | Should -Be (Get-OrchestratorSetting -Name MaxTurns_Refine)
+        Assert-JourneyClean
+    }
+
+    It 'reports a questioning that ends on its turn budget, and hands the issue over after the attempts' {
+        $retries = Get-OrchestratorSetting -Name MaxRetries
+        $turns   = Get-OrchestratorSetting -Name MaxTurns_Refine
+        Add-FakeIssue -Number 16 -Title 'Greet the visitor by name' -Body (New-IssueBody)
+        foreach ($i in 1..$retries) { Add-EngineResult -Task Refine -Outcome max_turns -Reply 'Still reading the handlers…' }
+
+        $null = Invoke-Orchestration -IssueNumber 16 -From refine
+
+        Get-FakeStateLabel 16 | Should -Be 'agent:failed' -Because (Get-JourneyStory 16)
+        @(Get-FakeCommentHeadings 16)[-1] | Should -BeLike "🤖❌ Refine failed after $retries attempts at refine*"
+        (Get-FakeComments 16)[-1].Body | Should -Match ([regex]::Escape("turn budget ($turns turn(s))"))
+        $body = (Get-FakeIssue 16).Body
+        $body | Should -Match '## Attempts'
+        ([regex]::Matches($body, '\*\*Attempt \d+/\d+\*\* · refine · [^\n]*turn budget')).Count | Should -Be $retries
+        $body | Should -Not -Match '## Agent Brief'
+        Get-FakeEngineCalls -Task Plan | Should -BeNullOrEmpty
+        Assert-JourneyClean
+    }
+
+    It 'starts nothing for an issue whose author is not trusted' {
+        Add-FakeIssue -Number 9 -Title 'Please add my feature' -Body (New-IssueBody) -AuthorAssociation 'NONE'
+
+        $null = Invoke-Orchestration -IssueNumber 9 -From refine
+
+        Get-FakeStateLabel 9 | Should -BeNullOrEmpty
+        Get-FakeComments 9 | Should -BeNullOrEmpty
+        Get-FakeEngineCalls | Should -BeNullOrEmpty
+        Get-FakeTransitions | Should -BeNullOrEmpty
+        Assert-JourneyClean
+    }
+
+    It 'answers an owner comment on an untrusted issue with a noise line, and starts nothing' {
+        Add-FakeIssue -Number 10 -Title 'Please add my feature' -Body (New-IssueBody) -AuthorAssociation 'CONTRIBUTOR'
+        Add-FakeComment -Issue 10 -Body 'Looks useful — can the orchestrator take this?'
+
+        $null = Invoke-Orchestration -IssueNumber 10 -From comment
+
+        Get-FakeStateLabel 10 | Should -BeNullOrEmpty
+        (Get-FakeCommentHeadings 10) | Should -Be @('· not processed — opened by an outside contributor; open your own issue to adopt it')
+        Get-FakeEngineCalls | Should -BeNullOrEmpty
+        Assert-JourneyClean
+    }
+}

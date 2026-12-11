@@ -1,0 +1,40 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+
+# Environment
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.pfx
+*secret*
+*credential*
+!docs/adr/*secret*
+!docs/adr/*credential*
+
+# Build
+dist/
+*.egg-info/
+
+# Test artefacts
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Linter cache
+.mypy_cache/
+.ruff_cache/
+
+# Logs
+*.log
+logs/
+
+# Editor and Claude Code — local overrides (workspaces, personal paths, machine-specific approvals)
+*.code-workspace
+.claude/settings.local.json
+
+# Local working material: never part of the repository
+.template/

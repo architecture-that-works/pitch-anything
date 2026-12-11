@@ -1,0 +1,233 @@
+# The orchestrator
+
+The guide to the agentic orchestrator that takes a GitHub issue from idea to merged PR —
+refine → architect → plan → implement → review → ship. It belongs to the template and travels
+with the orchestrator: taking a newer template (§ Take a newer template) renews it together
+with the code it describes.
+
+---
+
+## Set up the orchestrator
+
+One command starts a project, set up, protected and ready for its first issue. Run it in a
+clone of the template, or of any project created from it, on your own `gh` login (the scopes of
+§ The `gh` login, admin on the new repository):
+
+```bash
+pwsh -NoProfile -File .github/orchestrator/start.ps1 -Name <name> -Owner <org> [-Description <text>] [-Private] -Path <folder>
+```
+
+- **The template** is the repository it runs in when that is a template repository (the
+  **Template repository** checkbox in its Settings → General); otherwise it is the template that
+  repository was created from, so a project can start the next one.
+- **The new repository** is `<owner>/<name>`. `-Owner` defaults to your login, but the owner
+  must be an organization: the orchestrator signs in as the organization's GitHub App
+  ([`SECURITY.md` § GitHub App](../../SECURITY.md#github-app)). When GitHub refuses to create it
+  under that owner, the command stops with GitHub's message before anything is created. Before it
+  creates anything, it stops and says which when `<folder>` is not empty, when the template is
+  not a template repository, when the owner is not an organization, or when the name is taken.
+- **The steps, in order:** create the repository from the template (its default branch, one
+  commit); clone it into `<folder>`; copy `.env.example` to `.env`; run setup (step 3 below);
+  commit what setup wrote and push it to the default branch; run protect (step 4 below). The
+  push comes first because protection then requires a pull request for every change, admins
+  included.
+- **When a step fails** it names the step and prints the command that finishes the job: the same
+  command with `-Resume`, the same `-Path` and the same `-Owner` when you gave one. Every step is safe to run again, so it changes
+  nothing that is already done. It never deletes the repository it created.
+- **It ends** with one line for each secret and variable the orchestrator needs and the new
+  repository cannot read yet: `Add the Actions secret <NAME> to <owner>/<name> — SECURITY.md §
+  Secrets`, or `Add the Actions variable <NAME> to <owner>/<name> — SECURITY.md § GitHub App`.
+  One the repository can already read, such as one its organization shares with it, gets no
+  line. Where they live, how a new project gets them and how one is replaced:
+  [`SECURITY.md` § Secrets](../../SECURITY.md#secrets).
+
+### The `gh` login
+
+Every hand-run Command, and every `gh secret set` and `gh variable set` you run, uses your own
+`gh` login, not the App's token. This is the one list of the scopes it needs; add a missing one
+with `gh auth refresh -s <scope>`.
+
+| Scope | Needed for |
+|---|---|
+| `repo` | start, setup and protect: creating the repository, its variables, labels and branch rules |
+| `project` | start and setup: creating the board and its fields |
+| `admin:org` | registering or deleting an organization secret or variable (`gh secret set <NAME> --org <org>`, `gh variable set <NAME> --org <org>`); without it GitHub answers 403 |
+| `read:packages` | pulling a private image from GHCR ([`SECURITY.md` § Running the GHCR image locally](../../SECURITY.md#running-the-ghcr-image-locally)) |
+
+What the orchestrator's GitHub App may do is a separate list, in
+[`SECURITY.md` § GitHub App](../../SECURITY.md#github-app).
+
+### A repository created by hand
+
+**Use this template** on the template repository creates a repository of your own with the
+template's files. Clone it, then:
+
+1. **Copy `.env.example` to `.env`.** Leave `KANBAN_PROJECT_NUMBER` and `KANBAN_PROJECT_OWNER`
+   empty and setup creates the board; set both to use an existing GitHub Project (v2) as it is.
+   The repository must be an organization's, with the orchestrator's GitHub App installed on it
+   ([`SECURITY.md` § GitHub App](../../SECURITY.md#github-app)). The hand-run Commands below run
+   on your own `gh` login.
+2. **Add what it cannot read yet.** The secrets `GH_APP_PRIVATE_KEY` and
+   `CLAUDE_CODE_OAUTH_TOKEN` and the variable `GH_APP_CLIENT_ID` are needed; add each
+   to the repository (Settings → Secrets and variables → Actions) only when the repository
+   cannot already read it from its organization. Where they live, how a new repository is
+   included and how one is replaced: [`SECURITY.md` § Secrets](../../SECURITY.md#secrets).
+3. **Run `pwsh -NoProfile -File .github/orchestrator/setup.ps1`** on your own `gh` login. It
+   asks nothing. When `.env` names no board it creates one titled with the repository's name
+   under the repository's owner, and writes its number and owner to `.env`. On either board it
+   adds the lanes `Backlog`, `Implementing`, `Review` and `Shipped` that the **Status** field
+   lacks. It keeps every other option of that field, and creates any missing Estimate and
+   Priority fields. It writes the IDs to `.env` and to repository variables, provisions the
+   labels (the `agent:*` / `human:*` ones from `$StateLabels`, with their colour and
+   description), and sets `KANBAN_RUNNER_PROFILE=hosted`. In a repository created from the
+   template it also makes the copy the project's own, once, with the repository's name and
+   description read from GitHub: the name and description in `pyproject.toml` and the lock file
+   (so the page at `/` shows the project's name and version), an MIT `LICENSE` in
+   `<name> contributors`, a `README.md` of the project's own, and a `.github/CODEOWNERS` written
+   from `GovernancePaths` for your login. A second run, or a run in the template itself, writes
+   none of them. Commit what it wrote. A login without a scope of § The `gh` login stops it
+   with gh's own message, which names the fix.
+4. **Run `pwsh -NoProfile -File .github/orchestrator/protect.ps1`** on your own `gh` login
+   (repository admin rights) — sets the branch rules and the merge settings.
+
+---
+
+## How the orchestrator works
+
+**The issue is the interface.** You write issues and comments, from a phone if you like; the
+orchestrator does the rest and writes everything it knows — brief, questions, decisions, plan,
+attempts — into the issue body.
+
+```mermaid
+flowchart LR
+    N([issue opened]) --> R([refine → architect → plan])
+    R -- open questions --> D([human:decision])
+    D -- your comment --> R
+    R -- nothing open --> B([agent:backlog])
+    B -- starts automatically --> I([implement → review → ship])
+    I -- failed attempt, up to 3 --> I
+    I -- merged --> S([agent:shipped])
+    I -- human:approval --> H([held: you merge the PR])
+    H -- you merge --> S
+    H -- you close it and comment --> I
+    I -- 3 attempts failed --> F([agent:failed])
+    F -- your comment --> I
+```
+
+| When the issue has… | The orchestrator is… | You… |
+|---|---|---|
+| no label | refining it (starts when the issue is opened) | nothing |
+| `human:decision` | waiting on questions listed in the issue, each with a recommended answer (A), two alternatives (B, C) and "other" | reply in a comment: `ok` accepts every recommendation; `1B`, `2C` or `2: your own words` answer one question |
+| `agent:backlog` → `agent:implementing` → `agent:reviewing` | building, reviewing and shipping it — `agent:backlog` starts it | nothing; comments you add are passed to the agent |
+| `human:approval` (a held PR) | done and green, but the change touches governance files (agent instructions, CI, ADRs, security, skills) — set by ship, replacing `agent:reviewing` | merge the PR — the issue then ships on its own; or comment on the issue — a revision round changes the same PR; or close the PR to reject it — the issue goes to `agent:failed` and your next comment starts a new round |
+| `agent:failed` | stopped after 3 failed attempts, each listed in the issue's **Attempts** section | fix it hands-on or explain what to change, then comment — any comment (e.g. `retry`) starts a new round of 3 attempts |
+| `agent:paused` | waiting for the Claude usage allowance to reset; resumes on its own within 5 hours (checked hourly), no attempt counted | nothing |
+| `agent:shipped` | done: merged and closed | nothing |
+
+- **Your comment is the trigger.** Only comments from people with write access count, and
+  never the orchestrator's own: in a workflow it writes as its GitHub App, a bot, and no bot's
+  comment counts; run by hand on your login, its comments start with 🤖 or ·. No @-mention or
+  keyword is needed. Edits to
+  the issue body do not trigger anything — add a short comment after editing.
+- **Failures retry themselves.** Test failures, review rejections, red CI (with its log) and
+  refine errors (a questioning that gives no usable answer included) each count as one attempt; the next attempt re-implements with every earlier
+  failure in view. After 3 (`MaxRetries` in `lib/Config.ps1`) the issue lands on `agent:failed`.
+- **Labels are the orchestrator's, not yours.** Write issues without labels. Refine sets
+  `agent:backlog` or `human:decision`; ship sets `human:approval`.
+
+**What needs you:**
+[`human:decision`](../../../../issues?q=is%3Aopen+label%3Ahuman%3Adecision) ·
+[held PRs](../../../../issues?q=is%3Aopen+label%3Ahuman%3Aapproval+label%3Aagent%3Areviewing) ·
+[`agent:failed`](../../../../issues?q=is%3Aopen+label%3Aagent%3Afailed). To halt, override or roll back
+anything, see [`SECURITY.md` § Human Oversight](../../SECURITY.md#human-oversight).
+
+### Commands
+
+Nothing needs a command day to day. These are for setup, backfill and local runs; what each
+script is for is in the Module Map of [`CONTEXT.md`](../../CONTEXT.md#module-map). Run one with
+`pwsh -NoProfile -File .github/orchestrator/<name>.ps1`:
+
+```bash
+start.ps1 -Name <name> [-Owner <owner>] -Path <folder>  # a new project from the template: create, clone, setup, push, protect
+setup.ps1                              # once, after creating the repository; needs a .env
+sync.ps1                               # after editing ISSUES.md
+orchestrator.ps1 refine [-Issue N]     # one issue, or every issue with no agent:* label
+orchestrator.ps1 implement [-Issue N]  # one issue in this terminal; without -Issue, pick one an implement run may start from
+orchestrator.ps1 retry -Issue N        # same as commenting on a failed issue
+orchestrator.ps1 reconcile [-WhatIf]   # -WhatIf previews
+protect.ps1                            # once, after setup
+update.ps1                             # take a newer template as a pull request (also weekly)
+test.ps1                               # no arguments
+```
+
+The cloud backfill — refine every open issue with no `agent:*` label, on GitHub, then walk
+away — is one command:
+
+```bash
+gh workflow run orchestrator.yml --field stage=refine --field issue_number=0
+```
+
+Actions → **Orchestrator** → **Run workflow** runs one stage — `refine` (issue `0` = backfill),
+`implement` or `ship` — as a manual override.
+
+### Take a newer template
+
+The template owns the orchestrator, its skills, checks and workflows, `AGENTS.md`, the Dev
+Container and the tests of all of them; a project takes them from a newer template, never
+edits them. The list of those paths is written once, in the template-update Command, which
+takes them:
+
+```bash
+pwsh -NoProfile -File .github/orchestrator/update.ps1
+```
+
+`.github/workflows/template-update.yml` runs the same Command weekly, and by hand from the
+Actions tab, signed in as the orchestrator's GitHub App with a token limited to the project, so
+the template must be a public repository: it fetches the template with no credential. It reads the
+template's address from GitHub and builds the
+branch `template-update` from your default branch, with the template-owned paths checked out
+from the template's default branch. When they changed it opens one pull request, or updates
+the open one: a branch that holds only its own commit is rebuilt; a branch you added a commit
+to is left alone, and the pull request gets one line saying a newer template exists. When
+nothing changed, and in a repository not created from a template (the template itself), it
+does nothing. The pull request belongs to no issue and gets no label, so the orchestrator
+leaves it alone; merge it once the required checks are green.
+
+Everything else stays the project's own: its `README.md`, `CONTEXT.md`,
+`.github/allowed-web-domains.txt`, `.github/CODEOWNERS`, `pyproject.toml`, `uv.lock`, `src/`,
+`tests/app/` and the rest. The one map of the template-owned files is the Module Map of
+`CONTEXT.md`, which the Command does not overwrite: the pull request shows how the template's
+`CONTEXT.md` differs from yours, so bring across the changed rows for the template-owned files
+on its branch and leave your own glossary terms and module rows as they are. A file the
+template deleted stays in the project until you remove it, together with the Module Map
+citation of it, which `check-references.ps1` otherwise names.
+
+### Runner profile
+
+`KANBAN_RUNNER_PROFILE` (a repository variable) selects where the refine and implement jobs run:
+`hosted` (default, `ubuntu-latest`) or `self-hosted` (a runner you register with the label
+`gha-project`, with `uv`, `claude`, `git`, `gh` and `pwsh` installed). Switch with
+`gh variable set KANBAN_RUNNER_PROFILE --body self-hosted`. Dispatching the backfill does not
+start a self-hosted runner. While the repository is public, do not switch to self-hosted — a self-hosted runner on a public repo allows fork pull request workflows to execute code on your machine.
+
+---
+
+## Files
+
+Every project carries the same six stages, each a skill in `.agents/skills/` and a stage file
+in `.github/orchestrator/stages/`. A person invokes the skills interactively in this order, or
+the orchestrator runs the stage files unattended. Each stage prevents a class of agent failure:
+
+| Stage | Prevents |
+|---|---|
+| refine | Implementing before language and boundaries are agreed |
+| architect | Changes with an unknown blast radius |
+| plan | Coding without acceptance criteria, or re-proposing rejected ideas |
+| implement | Untested code and shallow module design (method: TDD) |
+| review | Regressions and principle violations reaching the merge |
+| ship | Security gaps, supply-chain risk, lost architectural decisions |
+
+Every file of the orchestrator — its stages, library, engine adapter, Commands, workflows,
+checks and skills — is mapped once, with what it is for and its entry points, in the Module Map
+of [`CONTEXT.md`](../../CONTEXT.md#module-map). Read it there; this guide repeats none of it.
+In a project, § Take a newer template brings the template's changes to that map across.

@@ -1,0 +1,780 @@
+#Requires -Version 7.0
+<#
+    Config.ps1 — settings, run context, and model selection for the orchestrator
+    module.
+
+    Defines $OrchestratorConfig — the settings table, the one place every
+    orchestrator setting has its value (the engine, its models per tier and each
+    task's tier, read through Get-TaskModel; turn budgets; run limits; waits).
+    Nothing overrides a key: to change a setting, edit it here. Reads the board's
+    settings from the environment when they are used (Get-BoardSettings), resolves
+    the repo slug and default branch WITHOUT GraphQL when they are read
+    (Resolve-RepoSlug, Resolve-DefaultBranch), and exposes
+    Get-OrchestratorContext — the per-run object (issue, repo, branch, runtime)
+    hydrated from the KANBAN_* env transport. Loaded first by
+    Orchestrator.psm1.
+
+    Reads one file: the project-owned list of approved documentation sites
+    (.github/allowed-web-domains.txt, Read-AllowedWebDomains) behind the
+    AllowedWebDomains setting. It reads no .env: a Command a person runs loads the
+    repository's .env into the process environment before it imports the module
+    (.github/orchestrator/Settings.ps1), a workflow passes repository variables, and a test
+    states the settings it needs.
+#>
+
+# ── Paths ─────────────────────────────────────────────────────────────────────
+# $_Root is the repo root (this file is .github/orchestrator/lib/, three levels deep).
+$_Root    = "$PSScriptRoot\..\..\.."
+
+$KanbanLogFile = "$_Root\logs\kanban.log"
+
+# ── Approved documentation sites ──────────────────────────────────────────────
+# The hosts in the project-owned list file -Path (.github/allowed-web-domains.txt), in
+# file order: one bare host per line, surrounding whitespace trimmed, blank lines and
+# `#` comment lines ignored. A file with no host approves no site (@()); a missing
+# file is a setup error and stops the import, naming the path.
+function Read-AllowedWebDomains {
+    param([Parameter(Mandatory)][string]$Path)
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
+        throw "Read-AllowedWebDomains: the list of approved documentation sites is missing at '$Path' — restore it (one host per line; an empty file approves no site)."
+    }
+    return @(Get-Content -LiteralPath $Path | ForEach-Object { "$_".Trim() } |
+        Where-Object { $_ -and -not $_.StartsWith('#') })
+}
+
+# ── Settings table ────────────────────────────────────────────────────────────
+# Every orchestrator setting, with its one value. Code reads $OrchestratorConfig.<Key>
+# where it uses the setting; no environment variable, module copy or parameter
+# replaces a key.
+$OrchestratorConfig = @{
+    # ── Models ────────────────────────────────────────────────────────────────
+    # Every model call is a named task. TaskTiers gives each task a tier, a class
+    # of work; each Engines row gives that engine's model for each tier. The tiers
+    # are the same for every engine:
+    #
+    #   routine   mechanical, one-shot text in a fixed format
+    #   standard  bounded work against a clear specification
+    #   complex   judgement on open or wide work: questions, design, trade-offs, a verdict
+    #
+    # Changing a model is one line in Engines; moving a task to another tier is one
+    # line in TaskTiers. Get-TaskModel reads both and stops the run, naming the key
+    # to fill, when a value is missing — it never falls back to a default model.
+
+    # The engine this orchestrator runs on. The only thing that chooses it: the module
+    # loads the adapter in engines/ of the same name (claude → engines/Claude.ps1) and
+    # stops at import when there is none.
+    Engine = 'claude'
+
+    # One row per engine: its model for each tier.
+    # Model IDs — Source: Anthropic models overview, checked 2026-11-20.
+    # A further engine is added as one complete definition once it fits the whole flow:
+    # its row here and its adapter file in engines/, which supplies Invoke-EngineTask.
+    Engines = @{
+        claude = @{
+            routine  = 'claude-haiku-5-5'
+            standard = 'claude-sonnet-5-5'
+            complex  = 'claude-opus-5-5'
+        }
+    }
+
+    # Task → tier. A task is one named model call.
+    TaskTiers = @{
+        Refine         = 'complex'    # refine, its questioning, judging the answers to its questions
+        Plan           = 'complex'    # the plan, and splitting an epic into child issues
+        ImplementLarge = 'complex'    # implement, estimate >= ImplementLargeFrom
+        ImplementSmall = 'standard'   # implement, a smaller estimate or none
+        Review         = 'complex'    # review
+        CommitMessage  = 'routine'    # the commit message
+        EngineCheck    = 'routine'    # the check before a run that the engine answers
+    }
+
+    # Story points from which implement is the ImplementLarge task (Get-ImplementTask):
+    # 1–2 or no estimate → ImplementSmall  |  3+ → ImplementLarge
+    ImplementLargeFrom = 3
+
+    # Plan-step routing (story points): SP >= threshold → the issue is an epic and
+    # the Plan step decomposes it into child issues (Lean PRD synthesis, Plan.ps1)
+    # instead of writing a single implementation-plan section. 13 = "large multi-
+    # area", 21 = "epic requiring human collaboration" on the refine Fibonacci scale.
+    DecomposeThreshold = 13
+
+    # Turn budget — implement with no estimate. The budget for each estimate is a
+    # column of $EstimatePoints, the one estimate table (Get-ImplementMaxTurns).
+    MaxTurns_Implement_Unknown = 60
+
+    # Turn budgets — other phases (flat)
+    MaxTurns_Refine        = 40   # refine's questioning: reading CONTEXT, AGENTS, the skill, ADRs and sources takes turns
+    MaxTurns_Plan          = 40   # the plan reads the Module Map and the files it changes: the same repository as refine
+    MaxTurns_Review        = 30   # read-only: inspect code + signal history, no writes; formula base
+    MaxTurns_Review_Cap    = 90   # ceiling for the per-PR scaled formula (base + changed files)
+
+    # The documentation sites an agentic call's web tool may read: bare host names,
+    # matched exactly, in order. The one list. The hosts live in the project-owned file
+    # .github/allowed-web-domains.txt (the template-update Command, update.ps1, never takes it; the project edits it), so
+    # this template-owned table holds no host. Only the engine adapter reads the key and
+    # turns it into its CLI's tool and permission syntax (engines/). SECURITY.md § Web access.
+    AllowedWebDomains = @(Read-AllowedWebDomains -Path (Join-Path $PSScriptRoot '../../allowed-web-domains.txt'))
+
+    # Governance files: a PR touching any of these is held for the owner's merge
+    # (human:approval), never auto-merged — the agent's own review cannot be the last
+    # word on the rules it is bound by. Matched with -like against the PR's paths.
+    # The approved documentation sites are among them: the list sets what the agents
+    # may reach.
+    GovernancePaths = @(
+        'AGENTS.md', 'CONTEXT.md', 'SECURITY.md', '.out-of-scope.md', '.github/CODEOWNERS',
+        '.github/allowed-web-domains.txt',
+        '.github/workflows/*', '.github/orchestrator/*', '.github/checks/*',
+        'docs/adr/*', '.agents/skills/*'
+    )
+
+    # The orchestrator's workflow, by file name: every dispatch (gh workflow run) and the
+    # read of its live runs (Test-OrchestratorBusy) take it from here. The workflow names its
+    # own file where its drain step dispatches itself.
+    OrchestratorWorkflow = 'orchestrator.yml'
+
+    # Required checks: the ci.yml job names branch protection requires
+    # (.github/orchestrator/protect.ps1) and ship waits for on the commit it pushed — every
+    # one must pass (or be skipped while nothing else failed) on that exact commit
+    # before ship merges or calls the PR green (#373). The one place these names are
+    # written; tests/repository/test_ci_workflow.py ties each to a job of ci.yml. Every
+    # .github/checks/check-*.ps1 runs inside the `checks` job, so a check has no
+    # name of its own here.
+    RequiredChecks = @('lint', 'typecheck', 'test', 'audit', 'checks', 'eval')
+
+    # Writable paths: what the agent may change *and have merged automatically*. This
+    # is a classifier, not a bar on writing (#285) — a change outside it is committed
+    # like any other, and ship then holds the PR at human:approval with the files and
+    # their diffstat named, for the owner to merge or reject. Nothing outside this
+    # list reaches the default branch without a human.
+    #
+    # So a PR auto-merges only when every changed path is inside WritablePaths AND
+    # outside GovernancePaths — in practice src/, tests/, docs/ (bar docs/adr/),
+    # pyproject.toml and uv.lock.
+    #
+    # An empty list is fail-safe, not fatal: with no allowlist every path is a
+    # proposal and every PR is held. The one absolute bar is the secrets denylist in
+    # Invoke-CommitAndPR (.env, *.key, *.pem, *secret*), which is never staged.
+    # Matched with -like against changed relative paths (same operator as GovernancePaths).
+    WritablePaths = @(
+        'src/*', 'tests/*', 'docs/*', '.agents/skills/*',
+        'CONTEXT.md', '.out-of-scope.md', 'SECURITY.md',
+        'pyproject.toml', 'uv.lock'
+    )
+
+    # Trusted authors: the orchestrator acts only on issues opened by these GitHub author
+    # associations, or by its own GitHub App (#312, Test-TrustedAuthor). A public repo's
+    # stranger must never reach refine or implement — not through the workflow trigger,
+    # the backfill, nor an owner comment on their issue. orchestrator.yml's jobs check the same list.
+    TrustedAuthors = @('OWNER', 'MEMBER', 'COLLABORATOR')
+
+    # The orchestrator's secrets, by name: the one list (SECURITY.md § Secrets). Add-Comment
+    # hides the value of every one in every comment, and check-token-scope keeps every one
+    # out of the workflow-level env and installer steps. Stored: an Actions secret the
+    # project must hold, named by start.ps1 when the new repository cannot read it; GH_TOKEN
+    # is not stored — each job fills it from the App's token step, and check-token-scope
+    # fails a workflow that reads it from the secrets. Step: the one action a stored secret
+    # may reach (check-token-scope fails it anywhere else). Read through
+    # Get-OrchestratorSecretNames.
+    Secrets = @(
+        @{ Name = 'GH_TOKEN';                     Stored = $false; Step = '' }
+        @{ Name = 'CLAUDE_CODE_OAUTH_TOKEN';      Stored = $true;  Step = '' }
+        @{ Name = 'GH_APP_PRIVATE_KEY'; Stored = $true;  Step = 'actions/create-github-app-token' }
+    )
+
+    # The Actions variable that holds the orchestrator's GitHub App client id (SECURITY.md
+    # § GitHub App): the token step reads it, and start.ps1 names it when a new repository
+    # cannot read it. Read through Get-OrchestratorVariableNames.
+    AppClientIdVariable = 'GH_APP_CLIENT_ID'
+
+    # start.ps1: GitHub creates a repository from a template asynchronously, so the
+    # Command waits this long in total, asking this often, for its default branch.
+    NewRepositoryTimeoutSeconds = 60
+    NewRepositoryPollSeconds    = 2
+
+    # Orchestrator behaviour
+    MaxRetries = 3    # failed attempts per round (implement, review, CI, refine) before agent:failed
+
+    # Attempts for an engine call that fails on a non-zero exit (Invoke-EngineTask,
+    # engines/): transient API errors — overloaded 529, rate limit, network blips —
+    # exit the CLI non-zero after its own internal retries. 20s × attempt between them.
+    EngineTaskMaxAttempts = 3
+
+    # Reconciliation (the hourly check, lib/Reconcile.ps1). An agent-held label
+    # claims work in progress; when nothing has touched the issue for this long,
+    # no runner is doing that work and the state is stale. Must stay comfortably
+    # above the longest silent stretch of a live run — a complex-tier implement can go a
+    # while between its `·` progress comments — or the hourly check re-enters live work.
+    StuckAfterMinutes = 90
+
+    # How many times one issue may be re-entered at the same label before the
+    # hourly check stops and hands it to the owner on agent:failed. Prevents a
+    # permanently broken issue from being re-dispatched every hour forever.
+    MaxReconcile = 2
+
+    # Usage-limit pause (lib/Util.ps1): the longest a run waits after the model's
+    # usage allowance is spent, whatever reset time the CLI reports.
+    MaxPauseHours = 5
+
+    # Ship's wait for RequiredChecks on the commit it pushed (stages/Ship.ps1): how
+    # long it waits in total, and how often it asks.
+    RequiredChecksTimeoutSeconds = 900
+    RequiredChecksPollSeconds    = 10
+}
+
+# The orchestrator's secrets, by name (Secrets): never a value. -Stored: only the ones a
+# project holds as Actions secrets. -Rows: the rows themselves, { Name; Stored; Step }.
+function Get-OrchestratorSecretNames {
+    param([switch]$Stored, [switch]$Rows)
+    $secrets = @($OrchestratorConfig.Secrets | ForEach-Object { [pscustomobject]$_ } | Where-Object { -not $Stored -or $_.Stored })
+    if ($Rows) { return $secrets }
+    return @($secrets | ForEach-Object { $_.Name })
+}
+
+# The Actions variables a project must hold that setup does not write: the App's client id.
+function Get-OrchestratorVariableNames {
+    return @($OrchestratorConfig.AppClientIdVariable)
+}
+
+# ── The agent write allowlist ─────────────────────────────────────────────────
+# The paths that $OrchestratorConfig.WritablePaths does not cover — same -like glob
+# matching Invoke-CommitAndPR applies at commit time (#223). The plan stage asks it
+# early: an issue whose plan only touches e.g. .github/ used to be granted
+# agent:backlog, implemented, and aborted at staging three times before landing on
+# agent:failed, burning the whole retry budget on a predictable outcome.
+# The one definition of "this path is outside the agent write allowlist". The plan
+# stage calls it on the planned paths to warn early; the ship stage calls it on the
+# PR's actual diff to decide whether the PR is a proposal (Get-ProposedFiles). Two
+# copies of this predicate would be the same shape of bug as #252/#266/#275.
+#
+# An empty or missing allowlist returns every path: with nothing declared writable,
+# nothing is auto-mergeable, which is the fail-safe direction.
+function Get-UnwritablePaths {
+    param([string[]]$Paths)
+    $writable = @($OrchestratorConfig.WritablePaths)
+    return @($Paths | Where-Object {
+        $p = "$_".Trim()
+        $p -and @($writable | Where-Object { $p -like $_ }).Count -eq 0
+    })
+}
+
+# ── The board's settings (env, read when used) ────────────────────────────────
+# The GitHub Project the issues move on: written by setup.ps1 to .env and to the
+# repository variables orchestrator.yml passes. Read from the process environment each time
+# they are used, never frozen when this file loads — so a setting made after the
+# import counts, and a test that states a board gets it without re-importing.
+# The lane option ids are read the same way (Get-LaneOptionId, lib/GitHub.ps1).
+function Get-BoardSettings {
+    # @me is not resolved by gh project in GHA context — use the repo owner from the GHA env var instead.
+    $owner = if ($env:KANBAN_PROJECT_OWNER -and $env:KANBAN_PROJECT_OWNER -ne '@me') { $env:KANBAN_PROJECT_OWNER }
+             elseif ($env:GITHUB_REPOSITORY_OWNER) { $env:GITHUB_REPOSITORY_OWNER }
+             else { '@me' }
+    return [pscustomobject]@{
+        ProjectNumber   = Get-EnvInt 'KANBAN_PROJECT_NUMBER' -Default 0
+        ProjectOwner    = $owner
+        StatusFieldId   = "$env:KANBAN_STATUS_FIELD_ID"
+        EstimateFieldId = "$env:KANBAN_ESTIMATE_FIELD_ID"
+        PriorityFieldId = "$env:KANBAN_PRIORITY_FIELD_ID"
+    }
+}
+
+$KanbanStopWords = @(
+    'a','an','the','and','or','for','to','of','in','on','at','with','via','by','from',
+    'fix','feat','add','update','remove'
+)
+
+# ── The state machine — one row per state label ────────────────────────────
+# The single table behind every state question. An issue carries exactly one of
+# these labels (#225), and this is the only place that says what each one
+# means:
+#
+#   LaneName         the board column the label implies. Set-AgentState reads it —
+#                    it used to carry two parallel switch statements over the same
+#                    label set, which is two copies of one mapping. The column's
+#                    board option id is NOT here: those come from repository
+#                    variables and must be read when the transition runs, not frozen
+#                    when this file loads (Get-LaneOptionId in lib/GitHub.ps1).
+#   Holder           who owes the next move while the label is set:
+#                      agent — the orchestrator owes progress, so a state that has gone
+#                              quiet is stale and the hourly check may re-enter it
+#                      human — a person owes the move; reconciliation never touches it
+#                      none  — terminal; nothing is owed
+#   Recovery         what re-entry means for an agent-held state that has stalled
+#                    (Invoke-Reconciliation):
+#                      implement — the label is already the go signal; dispatch the
+#                                  implement job, which nothing is currently running
+#                      restart   — re-enter from the carrier's stage (Restart-Issue)
+#                      resume    — the time-gated usage-limit path (Resume-PausedIssues)
+#                      none      — never re-entered
+#   AllowedFrom      the set of state labels (or $null for "no state label")
+#                    that may transition INTO this state. Set-AgentState throws when
+#                    the current label is absent from this list — strict enforcement
+#                    so callers never reach an invalid transition silently. Setting
+#                    the label the issue already carries is no transition and is never
+#                    listed. Only transitions on the designed path are listed, and
+#                    each one is exercised by a journey or table
+#                    (tests/journeys/StateMachine.Tests.ps1).
+#   OnComment        routing action for the central comment router
+#                    (Invoke-Orchestration -From comment):
+#                      refine  — judge the owner's reply against open questions
+#                      retry   — restart the failed stage (Restart-Issue)
+#                      revise  — revision cycle on the existing branch + PR
+#                      ack     — post "· comment noted", no further action
+#                      ''      — skip (terminal or in-flight states)
+#   StartsRun        the run that may start on an issue carrying the label — the one
+#                    rule the orchestrator asks at its door (Test-RunMayStart), before it
+#                    asks the engine, takes the lock or sets a label:
+#                      refine    — a refine run starts
+#                      implement — an implement run starts
+#                      restart   — a refine run does not start; it re-enters the issue
+#                                  through Restart-Issue, once (Restart-FailedIssue)
+#                      ''        — no run starts; a run that finds it stops, changing nothing
+#                    An issue with no state label starts $UnlabelledStartsRun.
+#   Color            the label's colour on GitHub, six hex digits without '#'
+#   Description      the label's description on GitHub. setup.ps1 creates every state
+#                    label from these two (Get-StateLabelTable) and writes none itself.
+#
+# Adding a state means adding one row. Nothing else in the module may switch on a
+# label; a second mapping is how #252, #266 and #275 each shipped the same bug.
+$StateLabels = [ordered]@{
+    'agent:refining' = @{
+        LaneName    = 'Backlog'
+        Holder      = 'agent'
+        Recovery    = 'restart'
+        AllowedFrom = @($null, 'human:decision', 'human:approval')
+        OnComment   = 'refine'
+        StartsRun   = 'refine'
+        Color       = 'bfd4f2'
+        Description = 'Refine, architect and plan are running'
+    }
+    'agent:backlog' = @{
+        LaneName    = 'Backlog'
+        Holder      = 'agent'
+        Recovery    = 'implement'
+        AllowedFrom = @($null, 'human:approval', 'human:decision', 'agent:failed', 'agent:implementing', 'agent:reviewing', 'agent:paused', 'agent:refining')
+        OnComment   = 'ack'
+        StartsRun   = 'implement'
+        Color       = '0075ca'
+        Description = 'Refined, architected, planned — implementation starts automatically'
+    }
+    'agent:implementing' = @{
+        LaneName    = 'Implementing'
+        Holder      = 'agent'
+        Recovery    = 'restart'
+        AllowedFrom = @('agent:backlog', 'agent:reviewing', 'human:approval')
+        OnComment   = 'ack'
+        StartsRun   = 'implement'
+        Color       = 'e4e669'
+        Description = 'Implement stage in progress'
+    }
+    'agent:reviewing' = @{
+        LaneName    = 'Review'
+        Holder      = 'agent'
+        Recovery    = 'restart'
+        AllowedFrom = @('agent:implementing')
+        OnComment   = 'ack'
+        StartsRun   = ''
+        Color       = '969696'
+        Description = 'Review stage in progress'
+    }
+    'agent:paused' = @{
+        LaneName    = 'Backlog'
+        Holder      = 'agent'
+        Recovery    = 'resume'
+        AllowedFrom = @($null, 'agent:backlog', 'agent:implementing', 'agent:reviewing', 'human:decision', 'human:approval', 'agent:failed', 'agent:refining')
+        OnComment   = 'ack'
+        StartsRun   = ''
+        Color       = 'fbca04'
+        Description = 'Paused on the Claude usage limit — resumes automatically (max 5 h)'
+    }
+    # The owner may merge or close a feature-branch PR whatever label its issue carries
+    # (Complete-HeldPR, #429): agent:shipped is reached from every label and from none,
+    # and agent:failed (closed without merging) likewise.
+    'agent:shipped' = @{
+        LaneName    = 'Shipped'
+        Holder      = 'none'
+        Recovery    = 'none'
+        AllowedFrom = @($null, 'agent:backlog', 'agent:refining', 'agent:implementing', 'agent:reviewing', 'human:decision', 'human:approval', 'agent:paused', 'agent:failed')
+        OnComment   = ''
+        StartsRun   = ''
+        Color       = '0e8a16'
+        Description = 'Shipped — PR merged and issue closed'
+    }
+    'agent:failed' = @{
+        LaneName    = 'Backlog'
+        Holder      = 'human'
+        Recovery    = 'none'
+        AllowedFrom = @($null, 'human:decision', 'agent:backlog', 'agent:implementing', 'agent:reviewing', 'human:approval', 'agent:refining', 'agent:paused')
+        OnComment   = 'retry'
+        StartsRun   = 'restart'
+        Color       = 'd73a4a'
+        Description = 'A stage errored unrecoverably — see failed_at in the issue body'
+    }
+    'human:decision' = @{
+        LaneName    = 'Backlog'
+        Holder      = 'human'
+        Recovery    = 'none'
+        AllowedFrom = @($null, 'agent:failed', 'agent:refining')
+        OnComment   = 'refine'
+        StartsRun   = 'refine'
+        Color       = 'd4c5f9'
+        Description = 'Waiting on your answers — reply to the questions in a comment'
+    }
+    'human:approval' = @{
+        LaneName    = 'Review'
+        Holder      = 'human'
+        Recovery    = 'none'
+        AllowedFrom = @('agent:implementing', 'agent:reviewing')
+        OnComment   = 'revise'
+        StartsRun   = 'refine'
+        Color       = 'd4c5f9'
+        Description = 'Green PR waiting for your merge — set when a change touches governance files'
+    }
+}
+
+# The run an issue with no state label starts: a new issue is refined first.
+$UnlabelledStartsRun = 'refine'
+
+# ── The lanes — one variable per board column ──────────────────────────────
+# Each LaneName of $StateLabels, in board order, and the KANBAN_* variable that holds
+# its Status option id (the names are deliberately retained: KANBAN_OPT_MERGED is the
+# Shipped lane). setup.ps1 maps the board's Status options by these names and writes
+# the ids under these variables; Get-LaneOptionId (lib/GitHub.ps1) reads them back.
+$LaneVariables = [ordered]@{
+    Backlog      = 'KANBAN_OPT_BACKLOG'
+    Implementing = 'KANBAN_OPT_IMPLEMENTING'
+    Review       = 'KANBAN_OPT_REVIEW'
+    Shipped      = 'KANBAN_OPT_MERGED'
+}
+$_laneNames = @($StateLabels.Values.LaneName | Sort-Object -Unique)
+if (Compare-Object $_laneNames @($LaneVariables.Keys | Sort-Object)) {
+    throw "`$LaneVariables (lib/Config.ps1) names the lanes $(@($LaneVariables.Keys) -join ', '), and the LaneName values of `$StateLabels are $($_laneNames -join ', ') — give every lane one variable."
+}
+Remove-Variable _laneNames
+
+# The lanes and their variables, read by setup.ps1: a copy, so a caller cannot change them.
+function Get-LaneVariables {
+    $copy = [ordered]@{}
+    foreach ($lane in $LaneVariables.Keys) { $copy[$lane] = $LaneVariables[$lane] }
+    return $copy
+}
+
+# ── The issue attribute scales — the one definition of each ────────────────
+# Priority, highest first: the Priority field setup creates, the PRIORITY: values
+# sync accepts, the list refine offers and the rule plan's child issues follow. A
+# board option off this scale (an old P0) is never offered, set or read; its
+# KANBAN_PRIORITY_OPT_<value> variable holds the board's option id.
+$PriorityScale = @('P1', 'P2', 'P3', 'P4')
+
+# Estimate, in story points (Fibonacci), smallest first — the one estimate table. One
+# row per value: what it means (the guide refine's call gives the model, which cannot
+# read ISSUES.md) and implement's turn budget for it (Get-ImplementMaxTurns).
+# $EstimateScale, the values alone, is read from it: the ESTIMATE: values sync
+# accepts, the values refine may assign and the rule plan's child issues follow.
+$EstimatePoints = @(
+    [pscustomobject]@{ Points = 1;  Meaning = 'trivial single-file';                MaxTurns = 60 }
+    [pscustomobject]@{ Points = 2;  Meaning = 'small bounded';                      MaxTurns = 70 }
+    [pscustomobject]@{ Points = 3;  Meaning = 'moderate multi-file';                MaxTurns = 80 }
+    [pscustomobject]@{ Points = 5;  Meaning = 'clear multi-component';              MaxTurns = 100 }
+    [pscustomobject]@{ Points = 8;  Meaning = 'complex architectural';              MaxTurns = 130 }
+    [pscustomobject]@{ Points = 13; Meaning = 'large multi-area';                   MaxTurns = 160 }
+    [pscustomobject]@{ Points = 21; Meaning = 'epic requiring human collaboration'; MaxTurns = 200 }
+)
+$EstimateScale = @($EstimatePoints | ForEach-Object { $_.Points })
+
+# The scales, read by setup.ps1 and sync.ps1: a copy each call, so a caller cannot change them.
+function Get-PriorityScale { return @($PriorityScale) }
+function Get-EstimateScale { return @($EstimateScale) }
+
+# Every state label with its colour and description, in table order — what setup.ps1
+# creates on GitHub. Only these three fields leave the module; the transitions stay in it.
+function Get-StateLabelTable {
+    return @(foreach ($name in $StateLabels.Keys) {
+        [pscustomobject]@{ Name = $name; Color = $StateLabels[$name].Color; Description = $StateLabels[$name].Description }
+    })
+}
+
+# May this run start on the issue? Asked by the orchestrator at its door. Reads the
+# issue's state label over REST and answers from StartsRun in $StateLabels
+# only; changes nothing and calls no engine.
+#   Allowed  the run may start
+#   Label    the state label read ($null for none)
+#   ReEntry  a refine run that finds this label re-enters the issue instead
+#            (StartsRun 'restart') — Restart-FailedIssue
+#   Closed   a refine run found the issue closed: it starts nothing and re-enters
+#            nothing, whatever the label (#430)
+function Test-RunMayStart {
+    param([Parameter(Mandatory)][int]$IssueNumber, [Parameter(Mandatory)][ValidateSet('refine', 'implement')][string]$Run)
+    # An issue carries one state label; the first in table order decides
+    # a transient double label.
+    $labels = @(Get-IssueLabel -IssueNumber $IssueNumber)
+    $label  = @($StateLabels.Keys | Where-Object { $labels -contains $_ }) | Select-Object -First 1
+    $starts = if ($label) { $StateLabels[$label].StartsRun } else { $UnlabelledStartsRun }
+    # A closed issue is never refined, and never re-entered from agent:failed: the
+    # re-entry would set agent:backlog on it and start the implement job (#430). The
+    # state is read over REST, like the labels.
+    $closed = $false
+    if ($Run -eq 'refine') {
+        $closed = "$(gh api "repos/$KanbanRepo/issues/$IssueNumber" --jq '.state' 2>$null)".Trim() -eq 'closed'
+        $global:LASTEXITCODE = 0
+    }
+    return [pscustomobject]@{
+        Allowed = $starts -eq $Run -and -not $closed
+        Label   = $label
+        ReEntry = $Run -eq 'refine' -and $starts -eq 'restart' -and -not $closed
+        Closed  = $closed
+    }
+}
+
+# The state labels a run may start from: every label whose StartsRun is that run,
+# in table order. Read from $StateLabels only, with no gh call — the hand-run
+# implement picker (.github/orchestrator/orchestrator.ps1) lists the open issues that
+# carry one, and the orchestrator still asks Test-RunMayStart at its door.
+function Get-RunStartLabels {
+    param([Parameter(Mandatory)][ValidateSet('refine', 'implement')][string]$Run)
+    return @($StateLabels.Keys | Where-Object { $StateLabels[$_].StartsRun -eq $Run })
+}
+
+# ── How a stage ended — the stage outcomes (#430) ─────────────────────────────
+# The one list of the ways a stage can end, and what the orchestrator does after each.
+# A stage reports one of these names and never decides what follows; the
+# orchestrator's door, its refine → architect → plan loop and its implement → review →
+# ship loop read what follows from here, and from nothing else — never from the
+# wording of an error.
+#
+#   Follows  what the orchestrator does next:
+#              next   the next stage; after ship the round is over (merged or held)
+#              close  ship and close the issue without a pull request; attempts reset
+#              stop   one 🤖⏹ Stopped line — no label, no attempt
+#              pause  agent:paused until the engine's resume time — no attempt and no
+#                     🤖❌ comment (Suspend-ForUsageLimit)
+#              fail   the round ends on agent:failed at once, no retry
+#              retry  an attempt is counted; a retry within MaxRetries
+#   Advice   for 'fail': what the orchestrator's 🤖❌ comment tells the owner to do. None
+#            when the stage already told the owner (its own 🤖❌ comment), so the
+#            orchestrator posts nothing more.
+#
+# A normal return carries the name on the returned object (.Outcome); an abnormal
+# end raises it with Stop-Stage, on the error's Data — Outcome, AttemptRecorded (the
+# stage already wrote the attempt to the carrier) and ResumeAt (usage_limit). An
+# error without Data.Outcome is 'failed', not recorded.
+$StageOutcomes = [ordered]@{
+    done        = @{ Follows = 'next' }
+    no_change   = @{ Follows = 'close' }
+    shipped     = @{ Follows = 'stop' }
+    usage_limit = @{ Follows = 'pause' }
+    turns_spent = @{ Follows = 'fail'
+                     Advice  = 'To unblock: raise ``MaxTurns_Review_Cap`` in ``.github/orchestrator/lib/Config.ps1``, or split the PR into fewer changed files.' }
+    blocked     = @{ Follows = 'fail' }
+    failed      = @{ Follows = 'retry' }
+}
+
+# Ends a stage abnormally with -Outcome, a name from $StageOutcomes. -Message is for
+# people (logs, comments, the attempt's reason); no code reads it to decide.
+function Stop-Stage {
+    param(
+        [Parameter(Mandatory)][string]$Outcome,
+        [Parameter(Mandatory)][string]$Message,
+        [switch]$AttemptRecorded,
+        $ResumeAt = $null
+    )
+    if (-not $StageOutcomes.Contains($Outcome)) {
+        throw "Stop-Stage: '$Outcome' is not a stage outcome — the list is `$StageOutcomes in lib/Config.ps1."
+    }
+    $ex = [System.Exception]::new($Message)
+    $ex.Data['Outcome']         = $Outcome
+    $ex.Data['AttemptRecorded'] = [bool]$AttemptRecorded
+    $ex.Data['ResumeAt']        = $ResumeAt
+    throw $ex
+}
+
+# Ends the stage on usage_limit when the engine call -Run met a spent allowance: the
+# engine's own Outcome, with the time it said work may resume. Every model call a
+# stage makes passes its run through here first.
+function Stop-StageOnUsageLimit {
+    param([Parameter(Mandatory)]$Run, [Parameter(Mandatory)][string]$Label)
+    if ("$($Run.Outcome)" -ne 'usage_limit') { return }
+    Stop-Stage -Outcome usage_limit -ResumeAt $Run.ResumeAt -Message "$Label met the engine's usage limit: $($Run.Cause)"
+}
+
+# How a stage ended, read from the error it raised (-ErrorRecord) or from the
+# outcome name it returned (-Outcome): { Outcome; Follows; Advice; AttemptRecorded;
+# ResumeAt; Reason }. Reason is the error's message, for people.
+function Get-StageOutcome {
+    param($ErrorRecord = $null, [string]$Outcome = '')
+    $recorded = $false
+    $resumeAt = $null
+    $reason   = ''
+    if ($ErrorRecord) {
+        $ex     = if ($ErrorRecord -is [System.Management.Automation.ErrorRecord]) { $ErrorRecord.Exception } else { $ErrorRecord }
+        $reason = "$($ex.Message)"
+        $Outcome = 'failed'
+        # The field may sit on an exception PowerShell wrapped around the stage's own.
+        for ($e = $ex; $e; $e = $e.InnerException) {
+            if ($e.Data -and $e.Data.Contains('Outcome')) {
+                $Outcome  = "$($e.Data['Outcome'])"
+                $recorded = [bool]$e.Data['AttemptRecorded']
+                $resumeAt = $e.Data['ResumeAt']
+                $reason   = "$($e.Message)"
+                break
+            }
+        }
+    }
+    if (-not $StageOutcomes.Contains($Outcome)) {
+        throw "Get-StageOutcome: '$Outcome' is not a stage outcome — the list is `$StageOutcomes in lib/Config.ps1."
+    }
+    $entry = $StageOutcomes[$Outcome]
+    return [pscustomobject]@{
+        Outcome         = $Outcome
+        Follows         = $entry.Follows
+        Advice          = $entry['Advice']
+        AttemptRecorded = $recorded
+        ResumeAt        = $resumeAt
+        Reason          = $reason
+    }
+}
+
+# Resolve the repo slug WITHOUT a GraphQL call. `gh repo view` hits the GraphQL
+# API, which throttles independently of REST (5000 pts/hr each). When GraphQL is
+# exhausted this returned an empty string, silently breaking every downstream
+# `gh ... --repo ''` call. Prefer the GHA env var, then the git remote of the current
+# location; fall back to gh repo view only if both are absent, to spare the shared
+# GraphQL budget. Read when called: the run context calls it on every read, so a
+# Command that points GITHUB_REPOSITORY at another repository (start.ps1) is followed.
+function Resolve-RepoSlug {
+    $slug = $env:GITHUB_REPOSITORY
+    if (-not $slug) {
+        $originUrl = git remote get-url origin 2>$null
+        if ($originUrl -match '([^/:]+/[^/]+?)(\.git)?$') {
+            $slug = $Matches[1]
+        } else {
+            $slug = gh repo view --json nameWithOwner --jq '.nameWithOwner' 2>$null   # last resort — one GraphQL call
+        }
+    }
+    if (-not $slug) {
+        throw "Cannot resolve the repository slug — set GITHUB_REPOSITORY, add a git 'origin' remote, or check 'gh auth status'."
+    }
+    return "$slug".Trim()
+}
+
+# Resolve the default branch WITHOUT a GraphQL call, cheapest first:
+#   1. GITHUB_DEFAULT_BRANCH env (set by orchestrator.yml from the GHA event)
+#   2. local origin/HEAD symref (written by `git clone`)
+#   3. `git ls-remote --symref` (git protocol, NOT the GraphQL API)
+#   4. `gh repo view` (last resort, one GraphQL call)
+# Read when called, like Resolve-RepoSlug.
+function Resolve-DefaultBranch {
+    $branch = $env:GITHUB_DEFAULT_BRANCH
+    if (-not $branch) {
+        $symref = git symbolic-ref --short refs/remotes/origin/HEAD 2>$null
+        if ($LASTEXITCODE -eq 0 -and $symref) {
+            $branch = ($symref -replace '^origin/', '').Trim()
+        }
+    }
+    if (-not $branch) {
+        $lsRemote = git ls-remote --symref origin HEAD 2>$null |
+            Select-String 'ref:\s+refs/heads/(\S+)\s+HEAD'
+        if ($lsRemote) {
+            $branch = $lsRemote.Matches[0].Groups[1].Value
+        }
+    }
+    if (-not $branch) {
+        $branch = gh repo view --json defaultBranchRef --jq '.defaultBranchRef.name' 2>$null
+    }
+    if (-not $branch) {
+        throw "Cannot resolve the default branch — set GITHUB_DEFAULT_BRANCH, configure an 'origin' remote, or check 'gh auth status'."
+    }
+    return "$branch".Trim()
+}
+
+# The repository and default branch of the run that imported the module: the stages
+# work on that one repository for the whole run. A Command reads the run context.
+$KanbanRepo          = Resolve-RepoSlug
+$KanbanDefaultBranch = Resolve-DefaultBranch
+
+# ── Run context — single source of truth for this run's key parameters ───────
+# Hydrated from environment variables: the ONLY transport stable across &-calls,
+# dot-sourcing, nested pwsh and subprocesses. Entry points (orchestrator.yml,
+# orchestrator.ps1) set KANBAN_ISSUE; everything downstream reads
+# it via Get-OrchestratorContext rather than fragile script-scope variables, which a
+# dot-sourced param() block can silently clobber. Add a new per-run key
+# in one place here → every script gets it. Built on every call, never cached:
+# the environment it is read from is the one source.
+
+# Read an integer from the environment, falling back cleanly (with a logged
+# warning) when the variable is missing or not a valid integer.
+function Get-EnvInt {
+    param([Parameter(Mandatory)][string]$Name, [int]$Default = 0)
+    $raw = [Environment]::GetEnvironmentVariable($Name)
+    if ([string]::IsNullOrWhiteSpace($raw)) { return $Default }
+    $parsed = 0
+    if ([int]::TryParse($raw.Trim(), [ref]$parsed)) { return $parsed }
+    Write-Log "  ⚠️ Env $Name='$raw' is not an integer — falling back to $Default." -Color Yellow
+    return $Default
+}
+
+function Get-OrchestratorContext {
+    return [pscustomobject]@{
+        IssueNumber    = Get-EnvInt 'KANBAN_ISSUE' -Default 0
+        Repo           = Resolve-RepoSlug
+        DefaultBranch  = Resolve-DefaultBranch
+        ProjectNumber  = (Get-BoardSettings).ProjectNumber
+        Runtime        = Get-RuntimeName
+        Engine         = $OrchestratorConfig.Engine
+        RequiredChecks = @($OrchestratorConfig.RequiredChecks)
+    }
+}
+
+# ── Model + turn-budget selectors ────────────────────────────────────────────
+
+function Get-IssueEstimate {
+    param([int]$IssueNumber)
+    $fields = Get-ProjectFieldValues -IssueNumber $IssueNumber
+    if ($fields -and $null -ne $fields.estimate -and "$($fields.estimate)" -ne '') {
+        try { return [int]$fields.estimate } catch {}
+    }
+    return 0
+}
+
+# Which model does this task run on? The one answer to that question: the task's
+# tier from TaskTiers, then that tier's model in the engine's Engines row. A
+# missing value stops the run with the key to fill — never a fallback model, which
+# once ran a mistyped phase on the smallest model without a word.
+function Get-TaskModel {
+    param(
+        [Parameter(Mandatory)][string]$Task,
+        [string]$Engine = $OrchestratorConfig.Engine
+    )
+    $cfg = 'lib/Config.ps1 $OrchestratorConfig'
+    $row = $OrchestratorConfig.Engines[$Engine]
+    if (-not $row) {
+        throw "Get-TaskModel: task '$Task' runs on engine '$Engine', which has no row — fill Engines.$Engine in $cfg."
+    }
+    $tier = $OrchestratorConfig.TaskTiers[$Task]
+    if (-not $tier) {
+        throw "Get-TaskModel: task '$Task' has no tier — fill TaskTiers.$Task in $cfg."
+    }
+    $model = $row[$tier]
+    if (-not $model) {
+        throw "Get-TaskModel: task '$Task' is tier '$tier', and engine '$Engine' has no model for it — fill Engines.$Engine.$tier in $cfg."
+    }
+    return $model
+}
+
+# Implement is two tasks, split by the estimate: ImplementLarge from
+# ImplementLargeFrom story points up, ImplementSmall below it and with no estimate (0).
+function Get-ImplementTask {
+    param([int]$Estimate)
+    if ($Estimate -ge $OrchestratorConfig.ImplementLargeFrom) { return 'ImplementLarge' }
+    return 'ImplementSmall'
+}
+
+# The turn budget of the estimate's row in $EstimatePoints; an estimate between two
+# rows takes the next one up. No estimate, or one past the largest, takes the unknown budget.
+function Get-ImplementMaxTurns {
+    param([int]$Estimate)
+    if ($Estimate -gt 0) {
+        $row = $EstimatePoints | Where-Object { $_.Points -ge $Estimate } | Select-Object -First 1
+        if ($row) { return $row.MaxTurns }
+    }
+    return $OrchestratorConfig.MaxTurns_Implement_Unknown
+}
