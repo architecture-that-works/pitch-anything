@@ -1,0 +1,20 @@
+{#---
+name: chapter
+summary: Act card that opens a new part of the story, title wiped in with a growing rule.
+when: Between acts in decks longer than about eight slides. Never two in a row.
+bg: deep
+params:
+  part: {type: str}
+  title: {type: str, required: true}
+  line: {type: str}
+example:
+  part: Part two
+  title: Patterns do the layout so you can do the story
+  line: Every layout has one job and a contract
+---#}
+<div class="chapter" data-box="text">
+  {% if s.part %}<p class="kicker r" data-i="0">{{ s.part|md }}</p>{% endif %}
+  <h2 class="t-mega r wipe" data-i="1">{{ s.title|md }}</h2>
+  <span class="rule r wipe" data-i="3" aria-hidden="true"></span>
+  {% if s.line %}<p class="lead r" data-i="4">{{ s.line|md }}</p>{% endif %}
+</div>

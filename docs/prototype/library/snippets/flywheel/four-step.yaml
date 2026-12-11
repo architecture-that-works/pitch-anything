@@ -1,0 +1,27 @@
+# Snippet · pull with: library.py add flywheel/four-step --into <deck.yaml>
+meta:
+  concept: flywheel
+  variant: four-step
+  title: Flywheel with a travelling highlight
+  audience:
+  - peers
+  - executives
+  minutes: 1.0
+  data_needs: none
+  evidence: see concept
+  source: catalog slide 9
+  added: '2026-12-06'
+
+slides:
+
+- pattern: cycle
+  kicker: Why it gets better
+  title: Every review feeds the library
+  center: Flywheel
+  nodes:
+  - {name: Build, detail: A deck is built from patterns.}
+  - {name: Check, detail: Scripts catch what breaks.}
+  - {name: Review, detail: A fresh agent spots what scripts miss.}
+  - {name: Improve, detail: Fixes go back into the patterns and the rubric.}
+  notes: Pattern cycle. A flywheel of three to six steps on a turning ring. The highlight travels round, tap a step
+    for its detail. Use when feedback loops, flywheels, anything that feeds itself.

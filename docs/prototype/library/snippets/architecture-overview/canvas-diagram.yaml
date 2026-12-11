@@ -1,0 +1,36 @@
+# Snippet · pull with: library.py add architecture-overview/canvas-diagram --into <deck.yaml>
+meta:
+  concept: architecture-overview
+  variant: canvas-diagram
+  title: Freeform diagram from shapes and arrows
+  audience:
+  - peers
+  - executives
+  minutes: 1.5
+  data_needs: none
+  evidence: see concept
+  source: catalog slide 4
+  added: '2026-12-06'
+
+slides:
+
+- pattern: canvas
+  title: Shapes, arrows and placeholders
+  elements:
+  - {type: text, style: kicker, text: Canvas pattern, box: {x: 7, y: 9, w: 40, h: 5}}
+  - {type: text, style: h2, text: Arrange anything by hand, box: {x: 7, y: 14, w: 60, h: 10}}
+  - {type: shape, shape: round, fill: raise, stroke: line, label: deck.yaml, box: {x: 7, y: 42, w: 22, h: 20}}
+  - {type: shape, shape: arrow, stroke: accent, box: {x: 30.5, y: 49, w: 9, h: 6}, reveal: step}
+  - type: shape
+    shape: round
+    fill: soft
+    stroke: accent
+    label: Deck Studio
+    box: {x: 41, y: 42, w: 22, h: 20}
+    reveal: step
+  - {type: shape, shape: arrow, stroke: accent, box: {x: 64.5, y: 49, w: 9, h: 6}, reveal: step}
+  - {type: shape, shape: ellipse, fill: accent, label: PDF and HTML, box: {x: 75, y: 40, w: 18, h: 24}, reveal: step}
+  - {type: placeholder, role: body, prompt: Click to add a caption, box: {x: 7, y: 72, w: 86, h: 10}}
+  notes: Pattern canvas. Freeform slide like PowerPoint. Text, shapes, arrows, placeholders, images and the mark,
+    each placed by a box in percent of the slide. Use when diagrams built from shapes, layouts no other pattern
+    covers, slides you want to arrange by hand in deck studio. start from a layout preset.

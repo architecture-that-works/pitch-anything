@@ -1,0 +1,28 @@
+/* theme: studio · neutral, for decks outside the Architecture that Works brand
+   fonts: https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@500;700;800&family=IBM+Plex+Mono:wght@400;500&display=swap */
+:root{
+  color-scheme:light;
+  --bg:#FFFFFF;
+  --bg-deep:#F1EFEA;
+  --bg-raise:#F7F6F2;
+  --term-bg:#16181D;
+  --ink:#16181D;
+  --muted:#454A55;
+  --faint:#6F7582;
+  --accent:#C84C28;
+  --accent-text:#B83A16;
+  --accent-soft:rgba(228,87,46,.12);
+  --accent-ink:#FFFFFF;
+  --line:rgba(22,24,29,.12);
+  --line-strong:rgba(22,24,29,.28);
+  --grid-line:rgba(22,24,29,.05);
+  --glow:rgba(228,87,46,.14);
+  --vignette:rgba(0,0,0,.08);
+  --grain:.03;
+  --font-display:"Schibsted Grotesk",ui-sans-serif,system-ui,sans-serif;
+  --font-body:"Schibsted Grotesk",ui-sans-serif,system-ui,sans-serif;
+  --font-mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+  --radius:6px;
+  --status-warn:#B37A00;
+}
+.term{--ink:#F1EFEA;--muted:#B9BDC6;--faint:#8A909C;--accent-text:#FF8A65;--line:rgba(255,255,255,.12)}

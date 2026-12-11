@@ -1,0 +1,10 @@
+<section class="slide" id="{{ sid }}" data-pattern="{{ pattern }}" data-title="{{ title }}" data-bg="{{ bg }}" data-profile="{{ profile }}"{% if purpose %} data-purpose="{{ purpose }}"{% endif %}{% if dense %} data-dense{% endif %} aria-roledescription="slide" aria-label="Slide {{ i }} of {{ n }}">
+{% if boxes %}  <style>@container slide (min-width:761px){ {% for name, b in boxes.items() %}#{{ sid }} [data-box="{{ name }}"]{position:absolute;left:{{ b.x }}%;top:{{ b.y }}%;width:{{ b.w }}%;{% if b.h %}height:{{ b.h }}%;{% endif %}margin:0;max-width:none;max-height:none;transform:none} {% endfor %}}</style>
+{% endif %}  <div class="bg" aria-hidden="true"></div>
+  <div class="frame">
+{{ inner|safe }}
+{% if source %}    <p class="source">{{ source|source }}</p>
+{% endif %}  </div>
+{% if footer %}  <footer class="slide-foot">{{ footer|md }}</footer>
+{% endif %}{% if notes %}  <aside class="notes">{{ notes|paras }}</aside>
+{% endif %}</section>

@@ -1,0 +1,69 @@
+{#---
+name: c4
+summary: Architecture at executive level in C4 style. Context view (your system in the centre, people and external systems around) or container view (inside a trust boundary, with tech tags). Every arrow says what flows; numbered request steps arrive on clicks.
+when: Showing boundaries, trust zones and ownership to executives, security and architecture boards. Four to eight boxes; one abstraction level per slide; trace one real request.
+concept: architecture-overview
+bg: grid
+params:
+  kicker: {type: str}
+  title: {type: str, required: true}
+  view: {type: str, enum: [context, container], default: context}
+  nodes: {type: list, required: true, min: 2, max: 10, chunk: 8, keys: [id, name, kind, desc, tech, focus, ring, at, row, col, x, y, w, h, cx, cy], required_keys: [id, name]}
+  edges: {type: list, max: 12, keys: [from, to, label, step, line], required_keys: [from, to, label]}
+  boundary: {type: map, keys: [id, name, nodes], use: "id: the box this boundary zooms out of on the previous slide"}
+  takeaways: {type: list, max: 3, chunk: 3}
+  legend: {type: bool, default: true}
+  morph: {type: bool, default: true, use: "boxes with the same id morph from the previous c4 slide (zoom from context into containers)"}
+  model: {type: map, keys: [likec4, view, focus, kinds, link], use: "take nodes, edges and boundary from a LikeC4 view (scripts/likec4.py)"}
+example:
+  kicker: System context
+  title: One gateway sits between every team and every model provider
+  view: context
+  nodes:
+    - {id: eng, name: Product teams, kind: person, desc: build AI features, at: top}
+    - {id: sec, name: Security office, kind: person, desc: sets data policy, at: top}
+    - {id: gw, name: AI gateway, kind: system, desc: "routes, redacts, logs", focus: true}
+    - {id: idp, name: Identity provider, kind: external, desc: single sign-on, at: left}
+    - {id: llm, name: Model providers, kind: external, desc: hosted LLM endpoints, at: right}
+    - {id: siem, name: Audit store, kind: external, desc: immutable logs, at: bottom}
+  edges:
+    - {from: eng, to: gw, label: sends prompts, step: 1}
+    - {from: gw, to: idp, label: checks identity, step: 2}
+    - {from: gw, to: llm, label: forwards redacted prompts, step: 3}
+    - {from: gw, to: siem, label: writes audit trail, step: 4}
+    - {from: sec, to: gw, label: sets policy}
+  takeaways: [Scope · one entry point for every model, "Security · nothing leaves unredacted", Cost · one contract per provider]
+---#}
+{% from "_macros.html" import head %}
+{% set L = c4_layout(s.nodes, s.edges, s.view or 'context') %}
+{% set RING = {'adopt': ('Adopt', '✓'), 'trial': ('Trial', '◐'), 'assess': ('Assess', '?'), 'hold': ('Hold', '⊘')} %}
+{% set KIND = {'person': 'Person', 'system': 'Software system', 'external': 'External system', 'container': 'Container', 'store': 'Data store'} %}
+<div class="c4block{% if s.takeaways %} has-take{% endif %}">
+  {{ head(s, 't-h2', box='head') }}
+  <div class="c4-row">
+    <figure class="c4 c4-{{ s.view or 'context' }}"{% if s.morph != false %} data-morph{% endif %} data-box="diagram" role="img" aria-label="{{ s.title|plain }}">
+      <div class="c4-stage">
+        {% if s.boundary and s.boundary.nodes %}{% set bn = L.nodes|selectattr('id', 'in', s.boundary.nodes)|list %}{% if bn %}
+          {% set x0 = bn|map(attribute='px')|min - 2.5 %}{% set y0 = bn|map(attribute='py')|min - 6 %}
+          {% set ns = namespace(x1=0, y1=0) %}{% for n in bn %}{% if n.px + n.pw > ns.x1 %}{% set ns.x1 = n.px + n.pw %}{% endif %}{% if n.py + n.ph > ns.y1 %}{% set ns.y1 = n.py + n.ph %}{% endif %}{% endfor %}
+          <div class="c4-boundary r fade" data-i="0"{% if s.boundary.id %} data-node="{{ s.boundary.id }}"{% endif %} style="left:{{ x0 }}%;top:{{ y0 }}%;width:{{ ns.x1 + 2.5 - x0 }}%;height:{{ ns.y1 + 3 - y0 }}%"><span>{{ s.boundary.name|md }}</span></div>
+        {% endif %}{% endif %}
+        <svg class="c4-wires" viewBox="0 0 {{ L.W }} {{ L.H }}" preserveAspectRatio="none" aria-hidden="true">
+          {% for e in L.edges %}<g class="{{ 'f' if e.step is not none and e.step is defined else '' }}"><line{% if e.line in ('dashed', 'dotted') %} class="ln-{{ e.line }}"{% endif %} x1="{{ e.x1 }}" y1="{{ e.y1 }}" x2="{{ e.x2 }}" y2="{{ e.y2 }}"/><polygon points="{{ e.head }}"/></g>{% endfor %}
+        </svg>
+        {% for n in L.nodes %}<div class="c4-node k-{{ n.kind or 'container' }}{% if n.focus %} focus{% endif %}{% if n.ring in RING %} ring-{{ n.ring }}{% endif %} r" data-node="{{ n.id }}" data-i="{{ 1 if n.focus else 2 }}" style="left:{{ n.px }}%;top:{{ n.py }}%;width:{{ n.pw }}%;height:{{ n.ph }}%">
+          {% if n.ring in RING %}<i class="c4-ring" title="Adoption ring">{{ RING[n.ring][1] }} {{ RING[n.ring][0] }}</i>{% endif %}<b>{{ n.name|md }}</b>
+          <small>{% if s.view == 'container' and n.tech and n.kind in ('container', None) %}{{ n.tech }}{% else %}{{ KIND.get(n.kind or 'container') }}{% if n.tech %} · {{ n.tech }}{% endif %}{% endif %}</small>
+          {% if n.desc %}<span>{{ n.desc|md }}</span>{% endif %}
+        </div>{% endfor %}
+        {% for e in L.edges %}<p class="c4-label {{ 'f' if e.step is not none and e.step is defined else 'r fade' }}" style="left:{{ e.mx }}%;top:{{ e.my }}%;max-width:{{ e.lw }}%" data-i="3">{% if e.step is not none and e.step is defined %}<em>{{ e.step }}</em>{% endif %}{{ e.label|md }}</p>{% endfor %}
+      </div>
+      {% if s.legend != false or s.source %}<figcaption class="c4-legend">{% if s.legend != false %}Boxes · people, systems{{ ', containers' if s.view == 'container' }} · arrows say what flows{% if L.nodes|selectattr('ring')|list %} · ring: ✓ adopt, ◐ trial, ? assess, ⊘ hold{% endif %}{% if L.edges|selectattr('line', 'equalto', 'dotted')|list %} · dotted: not allowed{% endif %}{% if L.edges|selectattr('step')|list %} · numbers follow one request{% endif %}{% endif %}{% if s.source %}{% if s.legend != false %}<br>{% endif %}<span class="c4-source">{{ s.source|source }}</span>{% endif %}</figcaption>{% endif %}
+    </figure>
+    {% if s.takeaways %}<ul class="c4-take" data-box="takeaways">{% for tk in s.takeaways %}<li class="r" data-i="{{ loop.index + 3 }}">{{ tk|md }}</li>{% endfor %}</ul>{% endif %}
+  </div>
+  <ol class="c4-list" aria-hidden="true">
+    {% for n in L.nodes %}<li class="c4-li{% if n.focus %} focus{% endif %}"><b>{{ n.name|md }}</b> <small>{{ KIND.get(n.kind or 'container') }}{% if n.ring in RING %} · {{ RING[n.ring][0] }}{% endif %}</small>{% if n.desc %} · {{ n.desc|md }}{% endif %}</li>{% endfor %}
+    {% for e in L.edges %}<li class="c4-flow">{% if e.step %}<em>{{ e.step }}</em>{% endif %}{{ (L.nodes|selectattr('id', 'equalto', e['from'])|first).name }} → {{ (L.nodes|selectattr('id', 'equalto', e.to)|first).name }} · {{ e.label }}</li>{% endfor %}
+  </ol>
+</div>

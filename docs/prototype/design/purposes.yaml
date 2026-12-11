@@ -1,0 +1,16 @@
+# Purposes: why a slide (or a whole deck) exists, and how much text that justifies.
+# Set meta.purpose for the deck and purpose: on a slide to override it. The purpose sets the word budget,
+# the chunk cap (items on one slide) and whether the slide renders complete on entry (dense, no stagger).
+# Without a purpose, the profile decides: stage-keynote 12 words, exec-brief lint.max_words (70).
+# Change a budget here and every deck, snippet and the catalog are re-checked against it in CI.
+version: 1
+purposes:
+  hook:            {max_words: 12,  chunk: 3, dense: false, use: "an opening or a turn that must land in one glance"}
+  keynote:         {max_words: 12,  chunk: 3, dense: false, use: "billboard slides behind a speaker; the words are in the notes"}
+  story:           {max_words: 35,  chunk: 4, dense: false, use: "narrative beats, situation and complication, a single idea"}
+  briefing:        {max_words: 70,  chunk: 4, dense: false, use: "the default for executive briefings; answer first, one exhibit"}
+  decision:        {max_words: 80,  chunk: 4, dense: true,  use: "the ask, options and the recommendation"}
+  comparison:      {max_words: 130, chunk: 6, dense: true,  use: "options side by side, criteria matrices, before and after"}
+  analysis:        {max_words: 150, chunk: 6, dense: true,  use: "findings with their evidence, root causes, data with annotations"}
+  project-summary: {max_words: 170, chunk: 7, dense: true,  use: "status, scope, milestones, risks and asks on one page"}
+  reference:       {max_words: 250, chunk: 8, dense: true,  use: "appendix and read-ahead pages that are read, not presented"}

@@ -1,0 +1,18 @@
+{#---
+name: question
+summary: A hook question that lands at once; the answer line waits for the presenters click.
+when: Opening hook right after the cover, or the final call to reflect.
+bg: deep
+params:
+  kicker: {type: str}
+  question: {type: str, required: true}
+  sub: {type: str}
+example:
+  question: Can a slide feel like the opening shot of a film?
+  sub: Type, pause, reveal. Pacing is half the story.
+---#}
+<div class="question" data-box="text">
+  {% if s.kicker %}<p class="kicker r" data-i="0">{{ s.kicker|md }}</p>{% endif %}
+  <h2 class="t-mega r blur" data-i="1">{{ s.question|md }}</h2>
+  {% if s.sub %}<p class="lead f">{{ s.sub|md }}</p>{% endif %}
+</div>

@@ -1,0 +1,38 @@
+# Snippet · pull with: library.py add options-tradeoffs/criteria-matrix --into <deck.yaml>
+meta:
+  concept: options-tradeoffs
+  variant: criteria-matrix
+  title: Options against criteria, recommendation lifts on click, trade-off stated
+  audience:
+  - executives
+  - finance
+  minutes: 2.0
+  data_needs: 3 options, 4 to 5 criteria, comparable numbers
+  evidence: see concept
+  source: catalog slide 13
+  added: '2026-12-06'
+
+slides:
+
+- pattern: options
+  kicker: Options
+  title: A shared gateway delivers most of the control at half the build time
+  options:
+  - {name: Keep direct calls, note: status quo}
+  - {name: Shared gateway, note: buy and configure, recommended: true}
+  - {name: Build our own, note: full custom}
+  criteria:
+  - name: Time to production
+    cells: [good · now, good · 2 months, poor · 9 months]
+  - name: Audit and redaction
+    cells: [poor · none, good · built in, good · built in]
+  - name: Vendor lock-in
+    cells: [poor · per team, fair · one contract, good · none]
+  - name: Run cost per year
+    cells: [fair · hidden, fair · €120k, poor · 3 FTE]
+  trade_off: We give up full control of routing logic; custom stays possible behind the same interface.
+  source: sample figures for the pattern catalog
+  notes: Pattern options. Options scored against explicit criteria. Scores carry a symbol and a label, never colour
+    alone. The recommended column lifts on the presenter's click, and its trade-off is stated. Use when architecture,
+    vendor and build-or-buy decisions, right before the ask. three options and four or five criteria; always include
+    doing little or nothing.

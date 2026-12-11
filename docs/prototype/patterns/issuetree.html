@@ -1,0 +1,36 @@
+{#---
+name: issuetree
+summary: A root question split into two to four branches with their sub-issues; the branch where the cause sits is lit.
+when: Problem analysis and root cause. Branches should be mutually exclusive and together complete (MECE).
+concept: problem-analysis
+bg: grid
+params:
+  kicker: {type: str}
+  title: {type: str}
+  root: {type: str, required: true}
+  branches: {type: list, required: true, min: 2, max: 4, chunk: 4, keys: [name, leaves, focus], required_keys: [name]}
+  steps: {type: bool, default: true}
+example:
+  kicker: Problem analysis
+  title: The drift came from structure, not from any single change
+  root: Why did a reviewed repo drift?
+  branches:
+    - {name: Code, leaves: [Unused variables, Scripts nothing calls]}
+    - {name: Naming, leaves: [One component with five names]}
+    - {name: Configuration, leaves: [Silent fallbacks to defaults, Checks that barely check], focus: true}
+    - {name: Process, leaves: ["Reviews see the change, not the system"]}
+---#}
+{% from "_macros.html" import head %}
+<div class="issuetree">
+  {% if s.title or s.kicker %}{{ head(s, 't-h2', box='head') }}{% endif %}
+  <div class="it-tree" data-box="tree">
+    <div class="it-root r zoom" data-i="2"><p>{{ s.root|md }}</p></div>
+    <ul class="it-branches">
+      {% for b in s.branches %}<li class="it-branch {{ 'f' if s.steps != false else 'r' }}{% if b.focus %} focus{% endif %}"{% if s.steps == false %} data-i="{{ loop.index + 2 }}"{% endif %}>
+        <p class="it-node">{{ b.name|md }}</p>
+        {% if b.leaves %}<ul class="it-leaves">{% for l in b.leaves %}<li>{{ l|md }}</li>{% endfor %}</ul>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+</div>

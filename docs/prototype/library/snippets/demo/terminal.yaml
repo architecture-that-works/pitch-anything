@@ -1,0 +1,29 @@
+# Snippet · pull with: library.py add demo/terminal --into <deck.yaml>
+meta:
+  concept: demo
+  variant: terminal
+  title: Show it running in a terminal
+  audience:
+  - peers
+  - executives
+  minutes: 1.0
+  data_needs: none
+  evidence: see concept
+  source: catalog slide 17
+  added: '2026-12-06'
+
+slides:
+
+- pattern: terminal
+  kicker: One command each
+  title: Build, check, render
+  window: cinematic-deck
+  lines:
+  - {cmd: python scripts/build.py talk/deck.yaml}
+  - {out: built talk/build/deck.html · 12 slides · 58 KB}
+  - {cmd: python scripts/check.py talk/deck.yaml}
+  - {out: 0 errors · 0 warnings}
+  - {cmd: python scripts/render.py talk/build/deck.html}
+  - {out: wrote shots/sheet-desktop.png and shots/sheet-phone.png}
+  notes: Pattern terminal. A terminal window that types the commands and prints their output, line by line. Use
+    when show it running. commands, clis, the real thing instead of a screenshot.

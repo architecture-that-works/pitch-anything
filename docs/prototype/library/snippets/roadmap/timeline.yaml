@@ -1,0 +1,25 @@
+# Snippet · pull with: library.py add roadmap/timeline --into <deck.yaml>
+meta:
+  concept: roadmap
+  variant: timeline
+  title: Three to six moments on a line
+  audience:
+  - peers
+  - executives
+  minutes: 1.0
+  data_needs: none
+  evidence: see concept
+  source: catalog slide 18
+  added: '2026-12-06'
+
+slides:
+
+- pattern: timeline
+  kicker: Changelog
+  title: Start small, then expand
+  events:
+  - {when: '0.1', title: First slice, body: 'Engine, eight patterns, build and check.'}
+  - {when: '0.2', title: Full library, body: 'Nineteen patterns, catalog, review loop.'}
+  - {when: next, title: Your patterns, body: Every new slide type earns its place here.}
+  notes: Pattern timeline. Three to six moments on a line, revealed in order. Use when history, roadmaps, how something
+    evolved.

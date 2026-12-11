@@ -1,0 +1,28 @@
+# Snippet · pull with: library.py add situation-trigger-action/three-panels --into <deck.yaml>
+meta:
+  concept: situation-trigger-action
+  variant: three-panels
+  title: Why now in three panels
+  audience:
+  - peers
+  - executives
+  minutes: 1.0
+  data_needs: none
+  evidence: see concept
+  source: catalog slide 17
+  added: '2026-12-06'
+
+slides:
+
+- pattern: scr
+  kicker: Why now
+  title: Agents already write our code, so understanding it becomes the job
+  situation: {head: Agentic flows ship pull requests daily, body: 'Hundreds of merged changes, each one reviewed
+      and fine on its own.'}
+  trigger: {head: Drift crept in anyway, body: 'Unused scripts, five names for one component, silent defaults nobody
+      chose.'}
+  action:
+    head: Pass the whiteboard test before shipping
+    body: Step back on a schedule, explain the system end to end, clean up what you cannot explain.
+  notes: Pattern scr. Situation, trigger, action in three panels that build in order, under one action title. Use
+    when early in a proposal or strategy talk, to say why now and what we do about it (scr, scqa). one per deck.

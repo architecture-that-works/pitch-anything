@@ -1,0 +1,13 @@
+{#---
+name: raw
+summary: Escape hatch for a one-off slide in hand-written HTML. Uses engine classes (.r, .f, .head, tokens).
+when: Only when no pattern fits. If you need it twice, propose a new pattern instead.
+bg: grid
+params:
+  title: {type: str, required: true}
+  html: {type: str, required: true}
+example:
+  title: Raw slide
+  html: "<div class='head'><p class='kicker r'>Escape hatch</p><h2 class='t-h1 r' data-i='1'>Hand-written HTML with engine classes</h2></div>"
+---#}
+{{ s.html|safe }}

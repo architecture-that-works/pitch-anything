@@ -1,0 +1,188 @@
+# Storyline: STRONG in 20 minutes, recalibrated for an internal architecture decision.
+# Klaff's cadence (set the frame, tell the story, reveal the intrigue, offer the prize, nail the hookpoint, get a
+# decision) and his 5, 10, 2, 3 minute budget, with the parts that do not survive the evidence replaced:
+# no "croc brain", no power-busting, no false scarcity, no evaporating the analysts. Answer first (Minto),
+# a real incident instead of a thriller, refutational two-sided arguments, autonomy kept (reactance), and a
+# Now, Next, Later roadmap instead of dates you cannot keep. Evidence and sources: references/storytelling.md.
+#
+#   python scripts/new_deck.py talks/bricks --title "…" --storyline strong-20
+#
+# Every TODO is a check error. Read the titles alone with `python scripts/ghost.py`: they must argue the case.
+name: strong-20
+summary: Twenty minutes, one decision, a mixed room (executives, engineering, security, finance, procurement)
+minutes: 20
+meta:
+  profile: exec-brief
+  purpose: briefing
+slides:
+  - pattern: execsummary
+    tags: [S, "phase 1", "0:00"]
+    title: TODO the answer in one sentence, what changes and by how much
+    situation: TODO what everyone in the room already agrees on
+    complication: TODO what goes wrong if nothing changes
+    proofs:
+      - {label: Why now, value: TODO, text: TODO the trigger}
+      - {label: How, value: TODO, text: TODO the mechanism in one line}
+      - {label: Cost and risk, value: TODO, text: TODO what it takes and the main risk}
+    ask: TODO the one decision you will ask for at minute 18
+    notes: |
+      Move · set a shared time box and give the answer first. "We have 20 minutes before Q&A. I'll start with the answer,
+      show the architecture and the numbers in ten, and ask for one decision at minute 18."
+      Timing 0:00 to 1:30. TODO your words.
+
+  - pattern: compare
+    tags: [T, "phase 1", "1:30"]
+    purpose: comparison
+    kicker: What is, what could be
+    title: TODO the cost of today's way in one sentence
+    left_label: Today
+    right_label: With the change
+    rows:
+      - {left: TODO today's pain one, right: TODO the better state one}
+      - {left: TODO today's pain two, right: TODO the better state two}
+      - {left: TODO today's pain three, right: TODO the better state three}
+    notes: |
+      Move · contrast what is with what could be (Duarte). Name the bottleneck, never blame a team.
+      Timing 1:30 to 3:15. TODO your words.
+
+  - pattern: hook
+    tags: [R, "phase 1", "3:15"]
+    variant: split
+    kicker: A real case
+    headline: TODO the incident, anonymised, in one sentence
+    sub: TODO what it cost, and why the people involved were not careless
+    metric: {value: TODO, label: TODO what the number counts, compare: TODO against what}
+    notes: |
+      Move · a real near miss from your own floor, 90 seconds. It keeps the analysts engaged on the real problem instead of
+      bypassing them. End on "we hadn't given them a paved road."
+      Timing 3:15 to 5:00. TODO your words. Check the facts with the people involved before you use them.
+
+  - pattern: bricks
+    tags: ["pre-training", "phase 2", "5:00"]
+    kicker: The vocabulary
+    title: TODO how many building blocks cover how much of the demand
+    bricks:
+      - {name: TODO block one, ring: adopt, tech: TODO, use: TODO, limit: TODO}
+      - {name: TODO block two, ring: adopt, tech: TODO, use: TODO, limit: TODO}
+      - {name: TODO block three, ring: adopt, tech: TODO, use: TODO, limit: TODO}
+      - {name: TODO block four, ring: trial, tech: TODO, use: TODO, limit: TODO}
+    notes: |
+      Move · give the room the vocabulary before the diagram (pre-training), four or five blocks. Better: replace the list
+      with model: {likec4: <export>} so the slide comes from the architecture model.
+      Timing 5:00 to 6:45. TODO your words.
+
+  - pattern: c4
+    tags: ["L1", "phase 2", "6:45"]
+    view: context
+    kicker: System context
+    title: TODO the one thing the context shows, in a sentence
+    nodes:
+      - {id: users, name: TODO who uses it, kind: person, at: top}
+      - {id: core, name: TODO your system, kind: system, focus: true}
+      - {id: ext, name: TODO an outside system, kind: external, at: right}
+    edges:
+      - {from: users, to: core, label: TODO what flows}
+      - {from: core, to: ext, label: TODO what flows}
+    notes: |
+      Move · one abstraction level. Better: model: {likec4: <export>, view: slide_l1_context}. The next slide zooms
+      into the focus box: give its boundary the same id (core) so it morphs.
+      Timing 6:45 to 7:30. TODO your words.
+
+  - pattern: c4
+    tags: ["L2", "phase 2", "7:30"]
+    view: container
+    kicker: Inside
+    title: TODO what happens inside, in a sentence
+    nodes:
+      - {id: in, name: TODO entry point, kind: container, row: 0, col: 0}
+      - {id: policy, name: TODO the control, kind: container, row: 0, col: 1, focus: true}
+      - {id: out, name: TODO the outside system, kind: external, row: 1, col: 2}
+    edges:
+      - {from: in, to: policy, label: TODO what flows, step: 1}
+      - {from: policy, to: out, label: TODO what flows, step: 2}
+    boundary: {id: core, name: TODO your system, nodes: [in, policy]}
+    notes: |
+      Move · "Watch what happens as we zoom in." Pause while it morphs (temporal contiguity), then walk the numbered steps.
+      Timing 7:30 to 8:30. TODO your words.
+
+  - pattern: terminal
+    tags: [N, "phase 2", "8:30"]
+    kicker: It runs
+    title: TODO the proof that this is code, not a drawing
+    lines:
+      - {cmd: TODO the command, out: TODO what it prints}
+    notes: |
+      Move · show it running: the model validating, a policy catching a violation, or a template scaffolding a service.
+      "This diagram compiled from the model this morning."
+      Timing 8:30 to 12:30 (with the next slide). TODO your words.
+
+  - pattern: stats
+    tags: ["budget", "phase 2", "12:30"]
+    kicker: The numbers
+    title: TODO what it costs and what it saves, in a sentence
+    stats:
+      - {value: 0, label: TODO the cost}
+      - {value: 0, label: TODO the saving}
+      - {value: 0, label: TODO the risk avoided}
+    source: TODO where the numbers come from
+    notes: |
+      Move · for finance and procurement: unit economics, reused contracts, run-rate caps. Ranges, not false precision.
+      Timing 12:30 to 15:00. TODO your words.
+
+  - pattern: compare
+    tags: [O, "phase 3", "15:00"]
+    purpose: comparison
+    kicker: The offer
+    title: TODO the paved road is optional and faster, in a sentence
+    left_label: Paved road
+    right_label: Your own way
+    rows:
+      - {left: TODO what teams get for free, right: TODO what they own instead}
+      - {left: TODO how fast, right: TODO still allowed at their own cost}
+    notes: |
+      Move · the paved road is the prize, and nobody is forced onto it. Avoid "must" and "mandatory": controlling language
+      raises reactance, especially among engineers who already choose their own stack.
+      Timing 15:00 to 16:00. TODO your words.
+
+  - pattern: objections
+    tags: ["two-sided", "phase 3", "16:00"]
+    kicker: Two fair challenges
+    title: TODO the trade-off you chose and what it buys
+    items:
+      - {objection: TODO the toughest real objection, answer: TODO what you did about it, evidence: TODO the measured proof}
+      - {objection: TODO the second objection, answer: TODO what you did about it, evidence: TODO the measured proof}
+    accepted: TODO the cost you accepted on purpose
+    notes: |
+      Move · raise the objections yourself, support then refute. Never concede without the answer.
+      Timing 16:00 to 17:00. TODO your words.
+
+  - pattern: roadmap
+    tags: ["confidence horizons", "phase 4", "17:00"]
+    kicker: Now, next, later
+    title: TODO dates only for what is staffed now
+    lanes:
+      - {name: Now, when: committed}
+      - {name: Next, when: validating}
+      - {name: Later, when: exploring}
+    items:
+      - {lane: Now, title: TODO staffed and shipping}
+      - {lane: Next, title: TODO piloting with two teams}
+      - {lane: Later, title: TODO problems we are still learning about}
+    notes: |
+      Move · commit dates only for Now. Next and Later are confidence horizons, not promises.
+      Timing 17:00 to 18:30. TODO your words.
+
+  - pattern: decision
+    tags: [G, "phase 4", "18:30"]
+    kicker: The decision
+    ask: TODO the one decision, in plain words
+    from: TODO who decides
+    by: TODO by when
+    options:
+      - {name: TODO the recommended option, detail: TODO what it means, recommended: true}
+      - {name: TODO the alternative, detail: TODO what it means}
+    if_yes: TODO what happens next week
+    if_no: TODO what stays as it is
+    notes: |
+      Move · ask for the decision, then open Q&A with the live model one click away.
+      Timing 18:30 to 20:00. TODO your words.

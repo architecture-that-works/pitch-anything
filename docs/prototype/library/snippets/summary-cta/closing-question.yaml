@@ -1,0 +1,22 @@
+# Snippet · pull with: library.py add summary-cta/closing-question --into <deck.yaml>
+meta:
+  concept: summary-cta
+  variant: closing-question
+  title: Close on a question, with signature
+  audience:
+  - peers
+  - executives
+  minutes: 0.5
+  data_needs: none
+  evidence: see concept
+  source: drift-talk slide 10
+  added: '2026-12-06'
+
+slides:
+
+- pattern: closing
+  title: When did you last read your own repo with fresh eyes?
+  sub: I'm cleaning mine up until it passes the whiteboard test. Then the template goes public.
+  byline: Yannic · Architecture that Works · Hands-on architecture you can run, not just admire on a slide.
+  notes: |
+    End on the question, not on thank you. Invite people to try the template once it is public.

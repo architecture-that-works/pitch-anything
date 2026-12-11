@@ -1,0 +1,31 @@
+{#---
+name: timeline
+summary: Three to six moments on a line, revealed in order.
+when: History, roadmaps, how something evolved.
+bg: grid
+params:
+  kicker: {type: str}
+  title: {type: str, required: true}
+  events: {type: list, required: true, min: 3, max: 6, chunk: 5, keys: [when, title, body], required_keys: [when, title]}
+  steps: {type: bool, default: true}
+example:
+  kicker: Changelog
+  title: Start small, then expand
+  events:
+    - {when: "0.1", title: First slice, body: "Engine, eight patterns, build and check."}
+    - {when: "0.2", title: Full library, body: "Nineteen patterns, catalog, review loop."}
+    - {when: next, title: Your patterns, body: "Every new slide type earns its place here."}
+---#}
+{% from "_macros.html" import head %}
+<div class="timeblock">
+  {{ head(s, 't-h2', box='head') }}
+  <ol data-box="timeline" class="timeline" style="--n:{{ s.events|length }}">
+    {% for e in s.events %}<li class="tl {{ 'r' if s.steps == false else 'f' }}"{% if s.steps == false %} data-i="{{ loop.index + 2 }}"{% endif %}>
+      <span class="dot" aria-hidden="true"></span>
+      <p class="when">{{ e.when|md }}</p>
+      <h3>{{ e.title|md }}</h3>
+      {% if e.body %}<p class="tl-body">{{ e.body|md }}</p>{% endif %}
+    </li>
+    {% endfor %}
+  </ol>
+</div>

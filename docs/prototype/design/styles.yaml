@@ -1,0 +1,22 @@
+# Styles: the looks one deck can switch between in the browser (HUD buttons, keys M and S, ?style=&mode=).
+# Every slide layout works in every style, because layouts only use contract tokens (design/contract.yaml).
+#
+# A style is a family with a dark and a light theme. A theme is either
+#   a built-in theme file          themes/<name>.css (copy themes/_template.css), or
+#   a theme from the design system the deck points at (meta.design_system), by name.
+# Add a style: add a row here. Add a theme: see docs/EXTENDING.md. `make check` proves both.
+version: 1
+default: [atw, neutral]          # styles a deck gets unless meta.styles says otherwise
+styles:
+  atw:
+    label: Architecture that Works
+    dark: atw-night
+    light: atw-chartroom
+    design_system: {dark: deep-water, light: chart-room}   # used instead when the deck's design system offers them
+  neutral:
+    label: Neutral
+    dark: neutral-dark
+    light: neutral-light
+  studio:
+    label: Studio
+    light: studio

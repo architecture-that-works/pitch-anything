@@ -1,0 +1,27 @@
+# Snippet · pull with: library.py add hook/split-thesis-metric --into <deck.yaml>
+meta:
+  concept: hook
+  variant: split-thesis-metric
+  title: Thesis beside one tension number
+  audience:
+  - peers
+  - executives
+  minutes: 0.5
+  data_needs: none
+  evidence: untested
+  source: catalog slide 13
+  added: '2026-12-06'
+
+slides:
+
+- pattern: hook
+  variant: split
+  kicker: Why this matters now
+  headline: Every proposal we lose, we lose on slide one
+  sub: Executives decide in the first minute whether a deck deserves the next nine.
+  metric: {value: 1 min, label: to earn the next nine, compare: most decks spend it on an agenda}
+  byline: Yannic · Architecture that Works
+  notes: Pattern hook. The opening shot in three variants. full-bleed (one strong visual with a scrim and the hook
+    line), split (a thesis beside one tension number), artifact (the thesis above a live terminal or demo, so the
+    audience sees it run within ten seconds). Use when slide 1 or 2. full-bleed for stage openings, split for executive
+    pitches, artifact for architecture that works talks. never open with an agenda, a logo wall or a string of statistics.

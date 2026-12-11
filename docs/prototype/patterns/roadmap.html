@@ -1,0 +1,44 @@
+{#---
+name: roadmap
+summary: Now, next and later lanes, optionally split by workstream, with milestones. Builds one horizon at a time.
+when: Phasing a plan or a platform. Three to four horizons, up to four workstreams, two or three items per cell.
+concept: roadmap
+bg: grid
+params:
+  kicker: {type: str}
+  title: {type: str, required: true}
+  lanes: {type: list, min: 2, max: 4, keys: [name, when], required_keys: [name]}
+  streams: {type: list, max: 4}
+  items: {type: list, required: true, min: 2, max: 16, keys: [lane, stream, title, note, milestone], required_keys: [lane, title]}
+  steps: {type: bool, default: true}
+example:
+  kicker: Roadmap
+  title: From one engine to a library the whole team can pull from
+  lanes: [{name: Now, when: December}, {name: Next, when: Q1}, {name: Later, when: Q2 and on}]
+  streams: [Library, Design system, Studio]
+  items:
+    - {lane: Now, stream: Library, title: Research intake}
+    - {lane: Now, stream: Design system, title: Token contract v1, milestone: true}
+    - {lane: Now, stream: Studio, title: Pull slides from the library}
+    - {lane: Next, stream: Library, title: Budget and risk patterns}
+    - {lane: Next, stream: Design system, title: Consume the brand repo by tag}
+    - {lane: Next, stream: Studio, title: Inline text editing}
+    - {lane: Later, stream: Library, title: Shared team library, milestone: true}
+---#}
+{% from "_macros.html" import head %}
+{% set lanes = s.lanes or [{'name': 'Now'}, {'name': 'Next'}, {'name': 'Later'}] %}
+{% set streams = s.streams or [none] %}
+<div class="roadmap{% if s.streams %} has-streams{% endif %}">
+  {{ head(s, 't-h2', box='head') }}
+  <div class="rm-grid" data-box="grid" style="--lanes:{{ lanes|length }};--rows:{{ streams|length }}">
+    {% if s.streams %}{% for st in streams %}<div class="rm-stream r" data-i="2" style="grid-row:{{ loop.index + 1 }}">{{ st|md }}</div>{% endfor %}{% endif %}
+    {% for ln in lanes %}{% set c = loop.index + (1 if s.streams else 0) %}{% set li = loop.index0 %}
+    <div class="rm-lane r{% if li == 0 %} now{% endif %}" data-i="{{ loop.index + 2 }}" style="grid-column:{{ c }};grid-row:1"><b>{{ ln.name|md }}</b>{% if ln.when %}<span>{{ ln.when|md }}</span>{% endif %}</div>
+      {% for st in streams %}{% set cell = s['items']|selectattr('lane', 'equalto', ln.name)|list %}{% if s.streams %}{% set cell = cell|selectattr('stream', 'equalto', st)|list %}{% endif %}
+      <div class="rm-cell {{ 'f' if s.steps != false else '' }}{% if li == 0 %} now{% endif %}{% if not cell %} empty{% endif %}" style="grid-column:{{ c }};grid-row:{{ loop.index + 1 }}">
+        {% for it in cell %}<div class="rm-item{% if it.milestone %} ms{% endif %}"><p>{{ it.title|md }}</p>{% if it.note %}<small>{{ it.note|md }}</small>{% endif %}</div>{% endfor %}
+      </div>
+      {% endfor %}
+    {% endfor %}
+  </div>
+</div>

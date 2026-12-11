@@ -1,0 +1,22 @@
+/* pattern: objections · support, then refute: the challenge first, the evidence on click */
+.obj{display:flex;flex-direction:column;gap:calc(var(--gap)*.9);flex:1;min-height:0;justify-content:center}
+.obj-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:calc(var(--u)*3);
+  font:500 var(--t-small)/1 var(--font-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--faint)}
+.obj-list{list-style:none;margin:0;padding:0;display:grid;gap:calc(var(--gap)*.8)}
+.obj-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:calc(var(--u)*3);align-items:start;
+  padding-top:calc(var(--gap)*.8);border-top:1px solid var(--line)}
+.obj-q{margin:0;display:flex;gap:.7em;font:500 var(--t-lead)/1.3 var(--font-display);color:var(--ink)}
+.obj-n{flex:none;display:inline-grid;place-items:center;width:1.6em;height:1.6em;border-radius:50%;border:1.5px solid var(--line-strong);
+  font:600 .7em/1 var(--font-mono);color:var(--muted)}
+.obj-a{padding-left:calc(var(--u)*1.6);border-left:2px solid var(--accent)}
+.obj-a p{margin:0;font-size:var(--t-body);line-height:1.4;color:var(--ink)}
+.obj-a small{display:block;margin-top:.5em;font:400 var(--t-small)/1.35 var(--font-mono);color:var(--muted)}
+.obj-a a{color:var(--accent-text);text-decoration-color:var(--line-strong)}
+.obj-accepted{margin:0;display:flex;gap:1em;align-items:baseline;padding:calc(var(--u)*1) calc(var(--u)*1.6);border-radius:var(--radius);
+  background:var(--accent-soft);font-size:var(--t-body);color:var(--ink)}
+.obj-accepted b{flex:none;font:600 var(--t-small)/1 var(--font-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--accent-text)}
+@container slide (max-width:760px){
+  .obj-cols{display:none}
+  .obj-row{grid-template-columns:minmax(0,1fr);gap:10px}
+  .obj-accepted{flex-direction:column;gap:6px}
+}

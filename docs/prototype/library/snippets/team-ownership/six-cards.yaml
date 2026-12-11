@@ -1,0 +1,29 @@
+# Snippet · pull with: library.py add team-ownership/six-cards --into <deck.yaml>
+meta:
+  concept: team-ownership
+  variant: six-cards
+  title: Building blocks as cards
+  audience:
+  - peers
+  - executives
+  minutes: 1.0
+  data_needs: none
+  evidence: see concept
+  source: catalog slide 5
+  added: '2026-12-06'
+
+slides:
+
+- pattern: cards
+  kicker: The package
+  title: Five folders, one skill
+  columns: 3
+  cards:
+  - {tag: engine, title: Runtime, body: 'Navigation, motion and live components in one CSS and one JS file.'}
+  - {tag: patterns, title: Layouts, body: Jinja templates with a parameter contract in their header.}
+  - {tag: themes, title: Tokens, body: Colours and fonts only. Swap one file to rebrand.}
+  - {tag: scripts, title: Build and check, body: 'YAML in, checked HTML and screenshots out.'}
+  - {tag: references, title: Know-how, body: 'Design rules, engine API, review rubric.'}
+  - {tag: agents, title: Reviewer, body: A fresh pair of eyes for every round.}
+  notes: Pattern cards. Two to six cards in a grid, each a tag, a title and a line. Use when options, principles,
+    building blocks of equal weight. set steps to deal them one by one.

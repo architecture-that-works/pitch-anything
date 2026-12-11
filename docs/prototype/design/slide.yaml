@@ -1,0 +1,54 @@
+# The YAML structure every deck follows. One central definition, enforced by scripts/check.py on every slide
+# of every deck, snippet and the catalog, and exported as JSON Schema (schema/deck.schema.json) so editors
+# validate while you type. A slide's own fields come from its layout's contract (the header of
+# patterns/<name>.html); the fields below are common to every slide.
+version: 2
+strict: true               # unknown fields are errors, so a renamed or removed field is caught on every slide
+meta:
+  title:          {type: str, required: true}
+  lang:           {type: str}
+  theme:          {type: str, use: "the style a deck opens in (a theme name, see design/styles.yaml)"}
+  styles:         {type: [list, bool, str], use: "styles the reader can switch between; default from design/styles.yaml; false for one fixed look"}
+  profile:        {type: str, enum: [exec-brief, stage-keynote], use: "delivery mode"}
+  purpose:        {type: str, enum_from: design/purposes.yaml, use: "why this deck exists; sets text budgets"}
+  footer:         {type: [str, bool]}
+  design:         {type: map, keys: [voice, idea, picture]}
+  design_system:  {type: str, use: "folder, git+<url>@<tag> or claude:<artifact-slug>"}
+  css:            {type: str, use: "extra CSS file or inline CSS for this deck"}
+  author:         {type: str}
+  date:           {type: str}
+  event:          {type: str}
+lint:
+  no_dashes:      {type: bool}
+  max_colons:     {type: int}
+  max_words:      {type: int}
+  require_notes:  {type: bool}
+slide:
+  # what the slide is
+  pattern:        {type: str, required: true, use: "the layout (patterns/<name>.html)"}
+  id:             {type: str, use: "stable id for links, Deck Studio and morphs"}
+  purpose:        {type: str, enum_from: design/purposes.yaml, use: "why this slide exists; sets its text budget and density (overrides meta.purpose)"}
+  takeaway:       {type: str, use: "the one sentence the audience must keep; ghost.py reads it, defaults to the title"}
+  # where its facts come from
+  source:         {type: [str, map], keys: [text, url, date], use: "shown in the source band; a string or {text, url, date}; required on numeric exhibits in exec-brief"}
+  # who owns it and how ready it is
+  status:         {type: str, enum: [draft, review, final], use: "check.py lists drafts; a final deck should have none"}
+  owner:          {type: str, use: "who answers for the content"}
+  updated:        {type: str, use: "date the content was last checked (YYYY-MM-DD)"}
+  tags:           {type: list, use: "free tags for search and reuse"}
+  # how it is shown
+  notes:          {type: str, use: "speaker notes, never on screen"}
+  profile:        {type: str, enum: [exec-brief, stage-keynote], use: "delivery mode for this slide (overrides meta.profile)"}
+  bg:             {type: str, use: "background treatment"}
+  footer:         {type: bool, use: "false hides the signature line"}
+  boxes:          {type: map, use: "Deck Studio positions in percent of the slide"}
+# library snippets carry these extra meta fields (library/snippets/<concept>/<variant>.yaml)
+snippet:
+  concept:        {type: str, required: true}
+  variant:        {type: str, required: true}
+  audience:       {type: [list, str]}
+  evidence:       {type: str}
+  minutes:        {type: [int, float, str]}
+  data_needs:     {type: [list, str]}
+  source:         {type: str}
+  added:          {type: str}

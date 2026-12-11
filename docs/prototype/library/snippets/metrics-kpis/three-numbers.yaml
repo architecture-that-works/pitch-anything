@@ -1,0 +1,25 @@
+# Snippet · pull with: library.py add metrics-kpis/three-numbers --into <deck.yaml>
+meta:
+  concept: metrics-kpis
+  variant: three-numbers
+  title: Three numbers with a source line
+  audience:
+  - peers
+  - executives
+  minutes: 0.7
+  data_needs: two to four real numbers
+  evidence: see concept
+  source: catalog slide 15
+  added: '2026-12-06'
+
+slides:
+
+- pattern: stats
+  kicker: Built so far
+  title: Small library, strict checks
+  stats:
+  - {value: 19, label: slide patterns with documented parameters}
+  - {value: 3, label: viewports checked for overflow on every build}
+  - {value: 0, label: errors allowed before a deck ships, accent: true}
+  notes: Pattern stats. Two to four numbers that count up on entry, one optionally in the accent. Use when proof
+    points and scale. numbers must be real and sourced in the notes.

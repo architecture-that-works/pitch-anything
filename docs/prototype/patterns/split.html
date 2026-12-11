@@ -1,0 +1,38 @@
+{#---
+name: split
+summary: Message on one side, a visual on the other (code, a stat, the brand mark, an image or raw SVG).
+when: Explaining one concept with one supporting artefact. Set steps to build the bullets one by one.
+bg: grid
+params:
+  kicker: {type: str}
+  title: {type: str, required: true}
+  body: {type: str}
+  bullets: {type: list, of: str, max: 5, chunk: 4}
+  steps: {type: bool, default: false}
+  flip: {type: bool, default: false}
+  visual: {type: map, keys: [kind, code, caption, value, suffix, label, html, src, alt], kind: [code, stat, mark, html, image]}
+example:
+  kicker: The engine
+  title: Write YAML, get a deck that moves
+  bullets: [Pick a pattern for every slide, Fill in its parameters, "Build, check and review with one script each"]
+  steps: true
+  visual:
+    kind: code
+    code: "- pattern: statement\n  text: One idea per slide.\n  notes: Pause here."
+    caption: deck.yaml
+---#}
+{% from "_macros.html" import head, bullets, helm %}
+{% set v = s.visual %}
+<div class="split{% if s.flip %} flip{% endif %}">
+  <div class="split-text" data-box="text">
+    {{ head(s, 't-h2' if (s.bullets|length > 2 or (s.title|length) > 44) else 't-h1') }}
+    {% if s.bullets %}{{ bullets(s.bullets, s.steps) }}{% endif %}
+  </div>
+  <div data-box="visual" class="split-visual r {{ 'zoom' if v.kind == 'mark' else 'left' }}" data-i="2">
+    {% if v.kind == 'code' %}<div class="visual"><pre class="code"><code>{{ v.code }}</code></pre>{% if v.caption %}<p class="caption">{{ v.caption|md }}</p>{% endif %}</div>
+    {% elif v.kind == 'stat' %}<div class="visual vstat"><p class="num" data-count="{{ v.value }}" data-suffix="{{ v.suffix or '' }}">{{ v.value }}{{ v.suffix or '' }}</p><p class="label">{{ v.label|md }}</p></div>
+    {% elif v.kind == 'html' %}<div class="visual-raw">{{ v.html|safe }}</div>
+    {% elif v.kind == 'image' %}<figure class="visual vimg"><img src="{{ v.src }}" alt="{{ v.alt or '' }}">{% if v.caption %}<figcaption class="caption">{{ v.caption|md }}</figcaption>{% endif %}</figure>
+    {% else %}<div class="vmark">{{ helm(sid, true) }}</div>{% endif %}
+  </div>
+</div>

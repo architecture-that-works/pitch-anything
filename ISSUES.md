@@ -83,3 +83,54 @@ Default new issues to **P3** (new work) or **P4** (improvement). Escalation to P
 ---
 
 <!-- ISSUES -->
+
+ISSUE: Build a deck.yaml with a cover slide into one self-contained HTML file
+ESTIMATE: 5
+PRIORITY: P3
+**Goal**: I can write a short YAML outline and open the result as one HTML file that presents in a browser without a network.
+**Description**: First slice of rebuilding the prototype (`docs/prototype/README.md`). The prototype loads a deck and renders it through Jinja templates in `docs/prototype/scripts/build.py` and `docs/prototype/scripts/_lib.py` (`load_deck`, `render`, `make_env`), with the page shell in `docs/prototype/engine/_shell.html` and `docs/prototype/engine/_slide.html`, navigation in `docs/prototype/engine/deck.js` and the cover layout in `docs/prototype/patterns/cover.html`. Keep the behaviour, question the structure: `_lib.py` is 470 lines and mixes loading, rendering, layout maths and saving. Formats follow ADR-003. This creates the `src/deck/` domain.
+**Requirements**:
+1. A command builds `deck.yaml` into one HTML file with styles, scripts and the slide inlined, so it opens offline.
+2. The deck holds `meta.title` and a list of slides; this slice supports the `cover` layout with its title, kicker, subtitle and byline.
+3. The page moves between slides with the arrow keys, Page Up/Down, space, Home and End, and shows progress.
+4. Loading and rendering are separate modules under `src/deck/`, each under 300 lines, I/O behind an interface.
+5. Add the Module Map row for `src/deck/`.
+**Acceptance Criteria**:
+- [ ] Building a two-slide fixture deck writes one HTML file that references no outside URL.
+- [ ] The HTML shows each slide's title text, and a missing `meta.title` fails the build with a clear message.
+- [ ] Navigation keys are present in the page script (unit test on the rendered output).
+- [ ] `pwsh -NoProfile -File .github/orchestrator/test.ps1` and every `ci.yml` job pass.
+END_ISSUE
+
+ISSUE: Enforce one deck structure on every slide
+ESTIMATE: 5
+PRIORITY: P3
+**Goal**: When I rename or add a slide field once, every deck is checked against it and editors can validate my YAML while I type.
+**Description**: ADR-006. The prototype defines the common fields once in `docs/prototype/design/slide.yaml` (purpose, takeaway, source, status, owner, updated, tags, notes and more), reads each layout's own fields from its contract header (`docs/prototype/patterns/cover.html`), checks them strictly in `docs/prototype/scripts/schema.py` (`check_fields`, `type_ok`) and generates `docs/prototype/schema/deck.schema.json`. The static checks in `docs/prototype/scripts/check.py` (364 lines) mix structure, budgets, contrast and browser checks. Keep strictness, question the shape: whether YAML definitions or typed Python models should be the one definition is a choice to raise in refine. Builds on the cover-slide issue.
+**Requirements**:
+1. One definition of deck meta fields and common slide fields, with types, allowed values and a short use text.
+2. Each layout declares its own fields once; a slide is checked against common plus layout fields.
+3. An unknown field, a missing required field or a wrong type is an error naming the slide, the field and the expected type.
+4. A command writes a JSON Schema for decks from the same definition.
+**Acceptance Criteria**:
+- [ ] A fixture slide with an unknown field fails the check with the slide number and field name.
+- [ ] A fixture with a wrong type or a value outside the allowed list fails; a valid fixture passes.
+- [ ] The generated JSON Schema validates the valid fixture and rejects the invalid ones.
+- [ ] `pwsh -NoProfile -File .github/orchestrator/test.ps1` and every `ci.yml` job pass.
+END_ISSUE
+
+ISSUE: Check slide text against the word budget of its purpose
+ESTIMATE: 3
+PRIORITY: P3
+**Goal**: A keynote slide with too many words is flagged, while a comparison or analysis slide may carry more text.
+**Description**: ADR-004. The prototype defines purposes once in `docs/prototype/design/purposes.yaml` (hook, keynote, story, briefing, decision, comparison, analysis, project-summary, reference), each with a word budget, a chunk cap and a dense flag. `meta.purpose` sets the deck default and `purpose:` on a slide overrides it; visible words are counted in `docs/prototype/scripts/check.py` (`visible_words`, `walk_text`). Speaker notes never count. Builds on the deck-structure issue.
+**Requirements**:
+1. Purposes are defined once, with word budget, chunk cap and dense flag.
+2. Each slide's purpose is its own `purpose:`, else the deck's, else a documented default.
+3. The check counts the words a reader sees, leaving out notes and other hidden fields, and reports slides over budget.
+4. An unknown purpose is a structure error.
+**Acceptance Criteria**:
+- [ ] A keynote fixture slide over 12 visible words is reported with its count and budget; the same text with purpose `analysis` passes.
+- [ ] Words in `notes` do not count.
+- [ ] `pwsh -NoProfile -File .github/orchestrator/test.ps1` and every `ci.yml` job pass.
+END_ISSUE

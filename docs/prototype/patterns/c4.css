@@ -1,0 +1,50 @@
+/* pattern: c4 · one abstraction level, labelled arrows, focal system in the accent, external systems quiet */
+.c4block{display:flex;flex-direction:column;gap:calc(var(--gap)*.8);flex:1;min-height:0}
+.c4-row{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr);gap:calc(var(--u)*3);align-items:center}
+.has-take .c4-row{grid-template-columns:minmax(0,2.1fr) minmax(0,.9fr)}
+.c4{margin:0;display:flex;flex-direction:column;gap:calc(var(--u)*.8);min-height:0}
+.c4-stage{position:relative;width:min(100%,calc(var(--u)*86),calc(62cqh * 1.6));aspect-ratio:16/10;margin-inline:auto}
+.c4-wires{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.c4-wires line{stroke:var(--line-strong);stroke-width:2;vector-effect:non-scaling-stroke}
+.c4-wires polygon{fill:var(--muted)}
+.c4-node{position:absolute;display:flex;flex-direction:column;justify-content:safe center;gap:.15em;padding:.5em .7em;border-radius:var(--radius);
+  border:1.5px solid var(--line-strong);background:var(--bg-raise);overflow:hidden}
+.c4-node b{font:600 max(13px,calc(var(--u)*1.25))/1.15 var(--font-display);color:var(--ink)}
+.c4-node small{font:500 max(11px,calc(var(--u)*.82))/1.2 var(--font-mono);color:var(--faint)}
+.c4-node span{font-size:max(12px,calc(var(--u)*.9));line-height:1.2;color:var(--muted)}
+.c4-node.k-person{border-radius:calc(var(--radius) * 3)}
+.c4-node.k-external{border-style:dashed;background:transparent}
+.c4-node.k-store{border-radius:var(--radius) var(--radius) calc(var(--radius) * 3) calc(var(--radius) * 3)}
+.c4-node.focus{border:2px solid var(--accent);background:var(--accent-soft)}
+.c4-node b{hyphens:auto}
+.c4-label{position:absolute;translate:-50% -50%;   /* translate, not transform: step animations own transform */
+  display:inline-flex;align-items:center;gap:.4em;width:max-content;padding:.15em .55em;border-radius:10px;
+  background:var(--bg);border:1px solid var(--line);font-size:max(12px,calc(var(--u)*.9));line-height:1.2;color:var(--ink);text-align:center}
+.c4-label em{display:inline-grid;place-items:center;min-width:1.5em;height:1.5em;border-radius:50%;background:var(--accent);color:var(--accent-ink);font:600 .85em/1 var(--font-mono);font-style:normal}
+.c4-boundary{position:absolute;border:1.5px dashed var(--accent);border-radius:calc(var(--radius) * 1.5)}
+.c4-boundary span{position:absolute;left:.6em;top:.3em;font:500 max(11px,calc(var(--u)*.85))/1 var(--font-mono);color:var(--accent-text)}
+.c4-legend{font:400 max(12px,calc(var(--u)*.9))/1.3 var(--font-mono);color:var(--faint);text-align:center}
+.c4-take{list-style:none;padding:0;margin:0;display:grid;gap:calc(var(--gap)*.7)}
+.c4-take li{padding-left:calc(var(--u)*1.6);border-left:2px solid var(--accent);font-size:var(--t-body);line-height:1.35;color:var(--ink)}
+.c4-list{display:none}
+@container slide (max-width:760px){
+  .c4-row,.has-take .c4-row{grid-template-columns:minmax(0,1fr)}
+  .c4{display:none}
+  .c4-list{display:grid;gap:8px;list-style:none;padding:0;margin:0;font-size:var(--t-small);color:var(--muted)}
+  .c4-li{padding:8px 10px;border:1px solid var(--line);border-radius:var(--radius);background:var(--bg-raise)}
+  .c4-li.focus{border-color:var(--accent)}
+  .c4-li b{color:var(--ink)}
+  .c4-flow em{font-style:normal;color:var(--accent-text);margin-right:6px}
+}
+.c4-source a{color:inherit;text-decoration-color:var(--line-strong)}
+.c4:has(.c4-source) .c4-stage,figure:has(.c4-source) .c4-stage{width:min(100%,calc(var(--u)*80),calc(57cqh * 1.6))}
+/* adoption rings (Tech Radar): shape of the border, a glyph and a word, so colour is never the only signal */
+.c4-ring{align-self:flex-start;font:600 max(13px,calc(var(--u)*.78))/1 var(--font-mono);font-style:normal;letter-spacing:.04em;text-transform:uppercase;
+  padding:.25em .5em;border-radius:99px;border:1.5px solid currentColor;color:var(--ink)}
+.c4-node.ring-adopt{border-color:var(--status-pos)}.c4-node.ring-adopt .c4-ring{border-color:var(--status-pos)}
+.c4-node.ring-trial{border-style:dashed;border-color:var(--accent)}.c4-node.ring-trial .c4-ring{border-color:var(--accent)}
+.c4-node.ring-assess{border-style:dashed;border-color:var(--status-warn)}.c4-node.ring-assess .c4-ring{border-color:var(--status-warn)}
+.c4-node.ring-hold{border-style:dotted;border-width:2.5px;border-color:var(--status-danger)}.c4-node.ring-hold .c4-ring{border-color:var(--status-danger)}
+.c4-node.ring-hold b{text-decoration:line-through;text-decoration-thickness:1.5px;text-decoration-color:var(--status-danger)}
+.c4-wires line.ln-dashed{stroke-dasharray:6 4}
+.c4-wires line.ln-dotted{stroke-dasharray:1.5 4;stroke-linecap:round;stroke:var(--status-danger)}

@@ -1,0 +1,29 @@
+{#---
+name: bignum
+summary: One huge number that counts up, with what it means beside it.
+when: A single figure carries the slide. For two to four figures use stats.
+bg: glow
+params:
+  kicker: {type: str}
+  value: {type: number, required: true}
+  prefix: {type: str}
+  suffix: {type: str}
+  decimals: {type: int}
+  label: {type: str, required: true}
+  context: {type: str}
+  source: {type: [str, map], keys: [text, url, date]}
+example:
+  value: 3
+  label: viewports every deck is checked at
+  context: Desktop, laptop and phone, with every fragment shown, before a human ever sees it.
+  source: scripts/check.py, December 2026
+---#}
+<div class="bignum">
+  <p class="num r zoom" data-box="num" data-i="0" data-count="{{ s.value }}" data-prefix="{{ s.prefix or '' }}" data-suffix="{{ s.suffix or '' }}" data-decimals="{{ s.decimals or 0 }}">{{ s.prefix or '' }}{{ s.value }}{{ s.suffix or '' }}</p>
+  <div class="bignum-text" data-box="text">
+    {% if s.kicker %}<p class="kicker r" data-i="1">{{ s.kicker|md }}</p>{% endif %}
+    <p class="display t-h2 r" data-i="2">{{ s.label|md }}</p>
+    {% if s.context %}<p class="body r" data-i="3">{{ s.context|md }}</p>{% endif %}
+    {% if s.source %}<p class="source r fade" data-i="4">{{ s.source|source }}</p>{% endif %}
+  </div>
+</div>

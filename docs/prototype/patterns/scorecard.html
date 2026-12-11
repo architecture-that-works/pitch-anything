@@ -1,0 +1,40 @@
+{#---
+name: scorecard
+summary: Three or four KPI cards (plain name, big number, delta against target with a shape and a label, sparkline) and a strip explaining the one metric that is off track.
+when: Quarterly and operational reviews. Every metric has a baseline or target and a timeframe; define acronyms; one source line.
+concept: metrics-kpis
+bg: grid
+dense: true
+params:
+  kicker: {type: str}
+  title: {type: str, required: true}
+  metrics: {type: list, required: true, min: 2, max: 4, chunk: 4, keys: [name, value, delta, direction, good, target, spark], required_keys: [name, value]}
+  focus: {type: map, keys: [metric, text, owner]}
+  source: {type: [str, map], keys: [text, url, date]}
+example:
+  kicker: Q3 health
+  title: Three of four platform KPIs are on target; latency needs one fix
+  metrics:
+    - {name: Teams on the gateway, value: "18", delta: +5 this quarter, direction: up, good: true, target: target 16, spark: [4, 6, 9, 13, 18]}
+    - {name: Requests with PII redacted, value: 99.6%, delta: +0.4 pts, direction: up, good: true, target: target 99.5%, spark: [97.1, 98.2, 99.0, 99.2, 99.6]}
+    - {name: Cost per 1k requests, value: €0.42, delta: −12%, direction: down, good: true, target: target €0.45, spark: [0.61, 0.55, 0.50, 0.48, 0.42]}
+    - {name: p95 response time, value: 2.8 s, delta: +0.6 s, direction: up, good: false, target: target 2.0 s, spark: [2.1, 2.0, 2.2, 2.5, 2.8]}
+  focus: {metric: p95 response time, text: "Long prompts from one team drive the rise; streaming responses ship in October.", owner: Platform team}
+  source: sample figures for the pattern catalog
+---#}
+{% from "_macros.html" import head %}
+<div class="scorecard">
+  {{ head(s, 't-h2', box='head') }}
+  <ol class="sc-cards" data-box="cards" style="--n:{{ s.metrics|length }}">
+    {% for k in s.metrics %}<li class="sc-card r{% if k.good == false %} off{% endif %}" data-i="{{ loop.index + 1 }}">
+      <p class="sc-name">{{ k.name|md }}</p>
+      <p class="sc-value">{{ k.value|md }}</p>
+      {% if k.delta %}<p class="sc-delta {{ 'good' if k.good != false else 'bad' }}"><i class="tri {{ k.direction or 'up' }}" aria-hidden="true"></i>{{ k.delta|md }}<span class="sr">{{ 'on track' if k.good != false else 'off track' }}</span></p>{% endif %}
+      {% if k.target %}<p class="sc-target">{{ k.target|md }}</p>{% endif %}
+      {% if k.spark %}<span class="spark" data-spark="{{ k.spark|tojson }}"></span>{% endif %}
+    </li>
+    {% endfor %}
+  </ol>
+  {% if s.focus %}<p class="sc-focus f" data-box="focus"><i>Off track · {{ (s.focus.metric or '')|md }}</i>{{ s.focus.text|md }}{% if s.focus.owner %}<span class="sc-owner">{{ s.focus.owner|md }}</span>{% endif %}</p>{% endif %}
+  {% if s.source %}<p class="source">{{ s.source|source }}</p>{% endif %}
+</div>

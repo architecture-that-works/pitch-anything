@@ -1,0 +1,33 @@
+{#---
+name: scr
+summary: Situation, trigger, action in three panels that build in order, under one action title.
+when: Early in a proposal or strategy talk, to say why now and what we do about it (SCR, SCQA). One per deck.
+concept: situation-trigger-action
+bg: grid
+params:
+  kicker: {type: str}
+  title: {type: str, required: true}
+  situation: {type: map, required: true, keys: [label, head, body]}
+  trigger: {type: map, required: true, keys: [label, head, body]}
+  action: {type: map, required: true, keys: [label, head, body]}
+  steps: {type: bool, default: true}
+example:
+  kicker: Why now
+  title: Agents already write our code, so understanding it becomes the job
+  situation: {head: Agentic flows ship pull requests daily, body: "Hundreds of merged changes, each one reviewed and fine on its own."}
+  trigger: {head: Drift crept in anyway, body: "Unused scripts, five names for one component, silent defaults nobody chose."}
+  action: {head: Pass the whiteboard test before shipping, body: "Step back on a schedule, explain the system end to end, clean up what you cannot explain."}
+---#}
+{% from "_macros.html" import head %}
+{% set parts = [('situation', s.situation, 'Situation'), ('trigger', s.trigger, 'Trigger'), ('action', s.action, 'Action')] %}
+<div class="scr">
+  {{ head(s, 't-h2', box='head') }}
+  <ol class="scr-row" data-box="panels">
+    {% for key, p, label in parts %}{% set step = s.steps != false and not loop.first %}<li class="scr-p scr-{{ key }} {{ 'f' if step else 'r' }}"{% if not step %} data-i="{{ loop.index + 2 }}"{% endif %}>
+      <p class="scr-label">{{ (p.label or label)|md }}</p>
+      <h3>{{ p.head|md }}</h3>
+      {% if p.body %}<p class="scr-body">{{ p.body|md }}</p>{% endif %}
+    </li>
+    {% endfor %}
+  </ol>
+</div>

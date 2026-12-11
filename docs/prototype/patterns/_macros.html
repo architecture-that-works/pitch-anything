@@ -1,0 +1,43 @@
+{# Shared building blocks for patterns. Import what you need:
+   {% from "_macros.html" import head, bullets, helm %} #}
+
+{% macro head(s, size='t-h1', i0=0, box=none) -%}
+<div class="head"{% if box %} data-box="{{ box }}"{% endif %}>
+  {%- if s.kicker %}<p class="kicker r" data-i="{{ i0 }}">{{ s.kicker|md }}</p>{% endif %}
+  {%- if s.title %}<h2 class="{{ size }} r" data-i="{{ i0 + 1 }}">{{ s.title|md }}</h2>{% endif %}
+  {%- if s.body %}<p class="body r" data-i="{{ i0 + 2 }}">{{ s.body|md }}</p>{% endif %}
+</div>
+{%- endmacro %}
+
+{% macro bullets(list, steps=false, i0=3) -%}
+<ul class="list">
+  {%- for b in list %}<li class="{{ 'f' if steps else 'r' }}"{% if not steps %} data-i="{{ i0 + loop.index0 }}"{% endif %}>{{ b|md }}</li>{% endfor -%}
+</ul>
+{%- endmacro %}
+
+{# Helm mark · placeholder of the Architecture that Works logo (helm, no hub dot,
+   accent spoke at 45° to starboard, comet sweep from nine o'clock).
+   Swap for the official SVG when it is final. #}
+{% macro helm(uid='h', spin=false) -%}
+<svg class="helm{% if spin %} helm-spin{% endif %}" viewBox="-60 -60 120 120" role="img" aria-label="Helm mark">
+  <defs><linearGradient id="comet-{{ uid }}" gradientUnits="userSpaceOnUse" x1="-38" y1="0" x2="19" y2="-33"><stop offset="0" style="stop-color:var(--accent);stop-opacity:0"/><stop offset="1" style="stop-color:var(--accent);stop-opacity:1"/></linearGradient></defs>
+  <circle cx="0" cy="0" r="38" stroke-width="5"/>
+  <circle cx="0" cy="0" r="11" stroke-width="4"/>
+  {%- for a in [0, 45, 90, 135, 180, 225, 270, 315] %}
+  {%- set p1 = polar(13, a) %}{% set p2 = polar(36, a) %}{% set p3 = polar(42, a) %}{% set p4 = polar(52, a) %}
+  <line class="{{ 'acc' if a == 315 else '' }}" x1="{{ p1[0] }}" y1="{{ p1[1] }}" x2="{{ p2[0] }}" y2="{{ p2[1] }}" stroke-width="4"/>
+  <line class="{{ 'acc' if a == 315 else '' }}" x1="{{ p3[0] }}" y1="{{ p3[1] }}" x2="{{ p4[0] }}" y2="{{ p4[1] }}" stroke-width="7.5"/>
+  {%- endfor %}
+  <path class="comet" d="M -38 0 A 38 38 0 0 1 19 -32.91" stroke="url(#comet-{{ uid }})"/>
+</svg>
+{%- endmacro %}
+
+{#- agent_mark · the agent-that-works mark (the Needle): a bearing whose teal point steers up and to the right at the
+    king spoke's 45°. Drawn from theme tokens, so it follows every style. cut: large (64px and up), small (40px and
+    below, the default), circle (for round crops). The design system is the source of the mark's files. -#}
+{% macro agent_mark(size=40, cut='small', label='agent-that-works') -%}
+<svg class="agent-mark" viewBox="0 0 32 32" width="{{ size }}" height="{{ size }}" role="img" aria-label="{{ label }}">
+<rect width="32" height="32" rx="{{ 16 if cut == 'circle' else 6 }}" fill="var(--bg)"/>
+{%- if cut == 'large' %}<circle cx="16" cy="16" r="10" fill="none" stroke="var(--ink)" stroke-width="1.75"/><path d="M21.78 10.22 L14.27 14.27 L17.73 17.73 Z" fill="var(--accent)"/><path d="M10.22 21.78 L17.73 17.73 L14.27 14.27 Z" fill="var(--ink)"/>{% elif cut == 'circle' %}<circle cx="16" cy="16" r="14.318" fill="none" stroke="var(--ink)" stroke-width="2.864"/><path d="M24.05 7.95 L12.96 12.96 L19.04 19.04 Z" fill="var(--accent)"/><path d="M7.95 24.05 L19.04 19.04 L12.96 12.96 Z" fill="var(--ink)"/>{% else %}<circle cx="16" cy="16" r="12" fill="none" stroke="var(--ink)" stroke-width="2.4"/><path d="M22.75 9.25 L13.45 13.45 L18.55 18.55 Z" fill="var(--accent)"/><path d="M9.25 22.75 L18.55 18.55 L13.45 13.45 Z" fill="var(--ink)"/>{% endif -%}
+</svg>
+{%- endmacro %}

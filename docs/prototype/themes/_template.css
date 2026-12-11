@@ -1,0 +1,14 @@
+/* theme: <name> · one line on when to use it
+   fonts: <Google Fonts css2 URL, or remove this line to use system fonts>
+   Themes set tokens only. Every token below is required; the engine never hard-codes colour.
+   Keep the accent to about 10% of a surface. --accent-text must reach 4.5:1 on --bg. */
+:root{
+  color-scheme:dark;            /* or light */
+  --bg:; --bg-deep:; --bg-raise:; --term-bg:;
+  --ink:; --muted:; --faint:;
+  --accent:; --accent-text:; --accent-soft:; --accent-ink:;
+  --line:; --line-strong:; --grid-line:;
+  --glow:; --vignette:; --grain:.05;
+  --font-display:; --font-body:; --font-mono:;
+  --radius:8px;
+}

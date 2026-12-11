@@ -1,0 +1,37 @@
+{#---
+name: terminal
+summary: A terminal window that types the commands and prints their output, line by line.
+when: Show it running. Commands, CLIs, the real thing instead of a screenshot.
+bg: grid
+params:
+  kicker: {type: str}
+  title: {type: str, required: true}
+  body: {type: str}
+  window: {type: str, default: terminal}
+  prompt: {type: str, default: "$"}
+  lines: {type: list, required: true, min: 1, max: 10, keys: [cmd, out, comment]}
+example:
+  kicker: One command each
+  title: Build, check, render
+  window: cinematic-deck
+  lines:
+    - {cmd: python scripts/build.py talk/deck.yaml}
+    - {out: built talk/build/deck.html · 12 slides · 58 KB}
+    - {cmd: python scripts/check.py talk/deck.yaml}
+    - {out: 0 errors · 0 warnings}
+    - {cmd: python scripts/render.py talk/build/deck.html}
+    - {out: wrote shots/sheet-desktop.png and shots/sheet-phone.png}
+---#}
+{% from "_macros.html" import head %}
+<div class="termblock">
+  {{ head(s, 't-h2', box='head') }}
+  <div data-box="term" class="term r left" data-i="3">
+    <div class="term-bar" aria-hidden="true"><i></i><i></i><i></i><span>{{ s.window or 'terminal' }}</span></div>
+    <div class="term-body">
+      {% for ln in s.lines %}{% if ln.cmd is defined and ln.cmd %}<p class="ln cmd" data-type data-speed="30"{% if loop.last %} data-caret="keep"{% endif %}><span class="prompt">{{ s.prompt or '$' }}</span> {{ ln.cmd }}</p>
+      {% elif ln.comment is defined and ln.comment %}<p class="ln comment" data-seq># {{ ln.comment }}</p>
+      {% else %}<p class="ln out" data-seq>{{ ln.out }}</p>
+      {% endif %}{% endfor %}
+    </div>
+  </div>
+</div>

@@ -1,0 +1,28 @@
+{#---
+name: cover
+summary: Opening title with a slow cinematic build and the brand mark as the picture.
+when: First slide of every deck, exactly once.
+bg: glow
+footer: false
+params:
+  kicker: {type: str}
+  title: {type: str, required: true}
+  subtitle: {type: str}
+  byline: {type: str}
+  mark: {type: bool, default: true}
+example:
+  kicker: A pattern library for decks that move
+  title: Cinematic decks
+  subtitle: One engine, a library of slide patterns, and scripts that build and check every deck
+  byline: Yannic · Architecture that Works
+---#}
+{% from "_macros.html" import helm %}
+<div class="cover{% if s.mark == false %} no-mark{% endif %}">
+  <div class="cover-text" data-box="text">
+    {% if s.kicker %}<p class="kicker r" data-i="1">{{ s.kicker|md }}</p>{% endif %}
+    <h1 class="t-mega r blur" data-i="2">{{ s.title|md }}</h1>
+    {% if s.subtitle %}<p class="lead r" data-i="4">{{ s.subtitle|md }}</p>{% endif %}
+    {% if s.byline %}<p class="byline r fade" data-i="6">{{ s.byline|md }}</p>{% endif %}
+  </div>
+  {% if s.mark != false %}<div class="cover-mark r zoom" data-box="mark" data-i="0">{{ helm(sid, true) }}</div>{% endif %}
+</div>

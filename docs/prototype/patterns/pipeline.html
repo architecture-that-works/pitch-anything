@@ -1,0 +1,39 @@
+{#---
+name: pipeline
+summary: A flow of three to five stages. Each click moves the token to the next stage and shows its detail; completed stages stay visible.
+when: Processes, delivery flows, request lifecycles. Walk one real request through it. Attach cycle times where you have them.
+bg: grid
+one_at_a_time: {list: stages, keys: [detail]}
+params:
+  kicker: {type: str}
+  title: {type: str, required: true}
+  body: {type: str}
+  stages: {type: list, required: true, min: 3, max: 8, chunk: 5, keys: [name, detail], required_keys: [name, detail]}
+example:
+  kicker: The loop
+  title: How a deck gets made
+  stages:
+    - {name: Brief, detail: "Audience, the one message, and how long you have."}
+    - {name: Storyline, detail: "Acts and one idea per slide, written as deck.yaml."}
+    - {name: Build, detail: "Patterns plus theme plus engine become one HTML file."}
+    - {name: Check, detail: "Schema, voice and layout at three screen sizes."}
+    - {name: Review and ship, detail: "A fresh agent judges the rendered slides, then the deck is published."}
+---#}
+{% from "_macros.html" import head %}
+<div class="pipeblock">
+  {{ head(s, 't-h1', box='head') }}
+  <div class="pipeline r fade" data-box="pipeline" data-i="3" data-pipeline data-interactive style="--n:{{ s.stages|length }}">
+    <div class="pipe-track">
+      <div class="pipe-rail" aria-hidden="true"><i class="pipe-token"></i></div>
+      <ol class="stages">
+        {% for st in s.stages %}<li><button type="button" class="stage" aria-pressed="false"><span class="dot"></span><span class="stage-name">{{ st.name|md }}</span></button></li>
+        {% endfor %}
+      </ol>
+      {% for st in s.stages[1:] %}<i class="f fstep" aria-hidden="true"></i>{% endfor %}
+    </div>
+    <div class="stage-details" aria-live="polite">
+      {% for st in s.stages %}<p class="stage-detail" hidden><strong>{{ st.name|md }}</strong><span>{{ st.detail|md }}</span></p>
+      {% endfor %}
+    </div>
+  </div>
+</div>

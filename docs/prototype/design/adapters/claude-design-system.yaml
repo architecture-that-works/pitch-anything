@@ -1,0 +1,59 @@
+# Adapter: a Claude Design System (claude.ai artifact, files exported as-is, or the same layout in a git repo)
+# → the pitch-anything token contract (design/contract.yaml).
+#
+# The design system keeps its own format: tokens.json with primitives (navy-900) and semantic tokens whose
+# value is either one colour or one per theme ({dark: "{navy-900}", light: "{paper-100}"}).
+# Each row below names the design system token that fills a contract role. A row can be
+#   a token name            ink
+#   per theme               {dark: grey-400, light: grey-500}
+#   alpha of a token        alpha(accent, 0.14)
+#   a family from type      family(display)
+# Nothing here is a colour value: change colours in the design system, never here.
+version: 1
+themes:                       # deck theme name → the design system's theme id, plus optional overrides
+  deep-water:  {id: dark,  scheme: dark}
+  chart-room:  {id: light, scheme: light}
+  night-watch:                # the stage pair from the palette: navy-950 ground, paper ink
+    id: dark
+    scheme: dark
+    override: {color.surface.default: navy-950, color.surface.deep: navy-950, color.surface.raised: navy-900}
+font_import: "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600;700&display=swap"
+map:
+  color.surface.default:   bg
+  color.surface.deep:      surface-sunken
+  color.surface.raised:    surface
+  color.surface.terminal:  code-bg
+  color.text.default:      ink
+  color.text.muted:        ink-muted
+  color.text.faint:        {dark: grey-400, light: grey-600}
+  # The design system's teal-500 fill reaches only 2.3:1 on paper, and the deck engine draws rules, markers and
+  # active states with the accent, which need 3:1 (WCAG 1.4.11). On Chart Room the deep teal takes that job and
+  # text on it is paper. Raised with the design system as PA-61.
+  color.accent.default:    {dark: accent, light: teal-700}
+  color.accent.text:       accent-ink
+  color.accent.soft:       callout-bg
+  color.accent.on:         {dark: on-accent, light: paper-50}
+  color.line.default:      line
+  color.line.strong:       line-strong
+  color.line.grid:         grid-line
+  effect.glow:             alpha(accent, 0.14)
+  effect.vignette:         {dark: "alpha(navy-950, 0.55)", light: "alpha(navy-900, 0.10)"}
+  font.family.display:     family(display)
+  font.family.body:        family(body)
+  font.family.mono:        family(mono)
+  radius.default:          radius-lg
+  color.terminal.text:     code-ink
+  color.terminal.muted:    code-muted
+  color.status.positive:   status-success
+  color.status.warning:    status-warning
+  color.status.danger:     status-error
+  color.focus.ring:        focus
+  # charts follow the slide manual: teal is the one highlight, horizon carries data, then brass, then anemone
+  color.chart.context.1:   {dark: grey-400, light: grey-500}
+  color.chart.context.2:   line-strong
+  color.chart.categorical.1: accent-ink
+  color.chart.categorical.2: status-info
+  color.chart.categorical.3: {dark: brass-400, light: brass-700}
+  color.chart.categorical.4: {dark: anemone-400, light: anemone-700}
+  color.chart.positive:    status-info
+  color.chart.negative:    status-error

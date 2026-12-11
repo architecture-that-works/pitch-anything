@@ -1,0 +1,37 @@
+{#---
+name: cards
+summary: Two to six cards in a grid, each a tag, a title and a line.
+when: Options, principles, building blocks of equal weight. Set steps to deal them one by one.
+bg: grid
+dense: true
+params:
+  kicker: {type: str}
+  title: {type: str, required: true}
+  body: {type: str}
+  cards: {type: list, required: true, min: 2, max: 6, chunk: 4, keys: [tag, title, body], required_keys: [title]}
+  columns: {type: int}
+  steps: {type: bool, default: false}
+example:
+  kicker: The package
+  title: Four parts, one skill
+  columns: 2
+  cards:
+    - {tag: engine, title: Runtime, body: "Navigation, motion and live components in one CSS and one JS file."}
+    - {tag: patterns, title: Layouts, body: Templates with a parameter contract and their own CSS.}
+    - {tag: library, title: Proven slides, body: "Snippets per concept, pulled into a deck and adjusted."}
+    - {tag: scripts, title: Build and check, body: "YAML in, checked HTML, PDF and screenshots out."}
+---#}
+{% from "_macros.html" import head %}
+{% set n = s.cards|length %}
+{% set cols = s.columns or (3 if n in [3, 5, 6] else 2 if n in [2, 4] else 3) %}
+<div class="cardsblock">
+  {{ head(s, 't-h2', box='head') }}
+  <div data-box="cards" class="cards" style="--cols:{{ cols }}">
+    {% for c in s.cards %}<article class="card {{ 'f' if s.steps else 'r' }}"{% if not s.steps %} data-i="{{ loop.index + 2 }}"{% endif %}>
+      {% if c.tag %}<p class="tag">{{ c.tag|md }}</p>{% endif %}
+      <h3>{{ c.title|md }}</h3>
+      {% if c.body %}<p>{{ c.body|md }}</p>{% endif %}
+    </article>
+    {% endfor %}
+  </div>
+</div>

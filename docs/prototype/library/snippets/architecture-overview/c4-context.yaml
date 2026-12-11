@@ -1,0 +1,42 @@
+# Snippet · pull with: library.py add architecture-overview/c4-context --into <deck.yaml>
+meta:
+  concept: architecture-overview
+  variant: c4-context
+  title: C4 context with labelled flows and one traced request
+  audience:
+  - executives
+  - peers
+  - security
+  minutes: 2.0
+  data_needs: 4 to 8 systems and people, what flows between them
+  evidence: untested
+  source: catalog slide 4
+  added: '2026-12-06'
+
+slides:
+
+- pattern: c4
+  kicker: System context
+  title: One gateway sits between every team and every model provider
+  view: context
+  nodes:
+  - {id: eng, name: Product teams, kind: person, desc: build AI features, at: top}
+  - {id: sec, name: Security office, kind: person, desc: sets data policy, at: top}
+  - {id: gw, name: AI gateway, kind: system, desc: 'routes, redacts, logs', focus: true}
+  - {id: idp, name: Identity provider, kind: external, desc: single sign-on, at: left}
+  - {id: llm, name: Model providers, kind: external, desc: hosted LLM endpoints, at: right}
+  - {id: siem, name: Audit store, kind: external, desc: immutable logs, at: bottom}
+  edges:
+  - {from: eng, to: gw, label: sends prompts, step: 1}
+  - {from: gw, to: idp, label: checks identity, step: 2}
+  - {from: gw, to: llm, label: forwards redacted prompts, step: 3}
+  - {from: gw, to: siem, label: writes audit trail, step: 4}
+  - {from: sec, to: gw, label: sets policy}
+  takeaways:
+  - Scope · one entry point for every model
+  - Security · nothing leaves unredacted
+  - Cost · one contract per provider
+  notes: Pattern c4. Architecture at executive level in C4 style. Context view (your system in the centre, people
+    and external systems around) or container view (inside a trust boundary, with tech tags). Every arrow says what
+    flows; numbered request steps arrive on clicks. Use when showing boundaries, trust zones and ownership to executives,
+    security and architecture boards. four to eight boxes; one abstraction level per slide; trace one real request.

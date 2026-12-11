@@ -1,0 +1,25 @@
+# Snippet · pull with: library.py add options-tradeoffs/tabs --into <deck.yaml>
+meta:
+  concept: options-tradeoffs
+  variant: tabs
+  title: Options behind tabs, walked on request
+  audience:
+  - peers
+  - executives
+  minutes: 1.5
+  data_needs: none
+  evidence: see concept
+  source: catalog slide 16
+  added: '2026-12-06'
+
+slides:
+
+- pattern: tabs
+  kicker: Themes
+  title: Same deck, three looks
+  tabs:
+  - {label: atw-night, title: Navy at night, body: The Architecture that Works default. Teal as the one accent.}
+  - {label: atw-chartroom, title: Chart room, body: 'The light variant on warm paper, for print and bright rooms.'}
+  - {label: studio, title: Studio, body: A neutral theme for decks outside the brand.}
+  notes: Pattern tabs. Two to five options behind tabs. The audience or presenter switches live. Use when alternatives
+    you want to walk through on request, q and a material, deep dives.

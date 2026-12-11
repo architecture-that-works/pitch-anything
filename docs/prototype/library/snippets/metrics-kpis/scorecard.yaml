@@ -1,0 +1,74 @@
+# Snippet · pull with: library.py add metrics-kpis/scorecard --into <deck.yaml>
+meta:
+  concept: metrics-kpis
+  variant: scorecard
+  title: Four KPI cards with sparklines and the off-track strip
+  audience:
+  - executives
+  - finance
+  minutes: 1.5
+  data_needs: 3 to 4 metrics with target and history
+  evidence: untested
+  source: catalog slide 21
+  added: '2026-12-06'
+
+slides:
+
+- pattern: scorecard
+  kicker: Q3 health
+  title: Three of four platform KPIs are on target; latency needs one fix
+  metrics:
+  - name: Teams on the gateway
+    value: '18'
+    delta: +5 this quarter
+    direction: up
+    good: true
+    target: target 16
+    spark:
+    - 4
+    - 6
+    - 9
+    - 13
+    - 18
+  - name: Requests with PII redacted
+    value: 99.6%
+    delta: +0.4 pts
+    direction: up
+    good: true
+    target: target 99.5%
+    spark:
+    - 97.1
+    - 98.2
+    - 99.0
+    - 99.2
+    - 99.6
+  - name: Cost per 1k requests
+    value: €0.42
+    delta: −12%
+    direction: down
+    good: true
+    target: target €0.45
+    spark:
+    - 0.61
+    - 0.55
+    - 0.5
+    - 0.48
+    - 0.42
+  - name: p95 response time
+    value: 2.8 s
+    delta: +0.6 s
+    direction: up
+    good: false
+    target: target 2.0 s
+    spark:
+    - 2.1
+    - 2.0
+    - 2.2
+    - 2.5
+    - 2.8
+  focus: {metric: p95 response time, text: Long prompts from one team drive the rise; streaming responses ship in
+      October., owner: Platform team}
+  source: sample figures for the pattern catalog
+  notes: Pattern scorecard. Three or four KPI cards (plain name, big number, delta against target with a shape and
+    a label, sparkline) and a strip explaining the one metric that is off track. Use when quarterly and operational
+    reviews. every metric has a baseline or target and a timeframe; define acronyms; one source line.

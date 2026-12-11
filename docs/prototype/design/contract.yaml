@@ -1,0 +1,76 @@
+# Token contract · what a design system must provide for pitch-anything decks.
+# Tokens use the W3C Design Tokens Community Group (DTCG) format, one file per theme:
+#   <design-system>/tokens/<theme>.tokens.json
+# Each entry maps a DTCG token path to the CSS custom property the engine reads.
+# required: missing → check error.  optional: missing → engine fallback.
+# Changing this file is a breaking change for design systems: bump the version and log it.
+# v2 (2026-12-06, from research/report.md §5): status, focus ring, CVD-safe chart palettes
+#   (context grey, focal, sequential, diverging) and motion tokens. All new tokens are optional with
+#   evidence-based defaults, so v1 design systems still pass.
+version: 2
+tokens:
+  # surfaces
+  color.surface.default:    {css: --bg,          type: color, required: true,  use: slide background}
+  color.surface.deep:       {css: --bg-deep,     type: color, required: true,  use: page behind slides, chapter and question slides}
+  color.surface.raised:     {css: --bg-raise,    type: color, required: true,  use: cards, panels, shapes}
+  color.surface.terminal:   {css: --term-bg,     type: color, required: true,  use: terminal and code windows}
+  # text
+  color.text.default:       {css: --ink,         type: color, required: true,  use: titles and body text}
+  color.text.muted:         {css: --muted,       type: color, required: true,  use: secondary text}
+  color.text.faint:         {css: --faint,       type: color, required: true,  use: captions, footers, labels}
+  # accent (one accent, about a tenth of a surface)
+  color.accent.default:     {css: --accent,      type: color, required: true,  use: fills, rules, active states}
+  color.accent.text:        {css: --accent-text, type: color, required: true,  use: accent text, must reach 4.5:1 on surface.default}
+  color.accent.soft:        {css: --accent-soft, type: color, required: true,  use: tinted fills}
+  color.accent.on:          {css: --accent-ink,  type: color, required: true,  use: text on a filled accent}
+  # lines
+  color.line.default:       {css: --line,        type: color, required: true,  use: hairlines}
+  color.line.strong:        {css: --line-strong, type: color, required: true,  use: borders, rails}
+  color.line.grid:          {css: --grid-line,   type: color, required: true,  use: blueprint grid}
+  # atmosphere
+  effect.glow:              {css: --glow,        type: color, required: true,  use: light behind the picture}
+  effect.vignette:          {css: --vignette,    type: color, required: true,  use: edge darkening}
+  effect.grain:             {css: --grain,       type: number, required: false, default: 0.05, use: film grain opacity}
+  # type
+  font.family.display:      {css: --font-display, type: fontFamily, required: true, use: titles}
+  font.family.body:         {css: --font-body,    type: fontFamily, required: true, use: body}
+  font.family.mono:         {css: --font-mono,    type: fontFamily, required: true, use: labels and code}
+  font.import:              {css: null,           type: string,     required: false, use: Google Fonts css2 URL loaded by the deck}
+  # shape
+  radius.default:           {css: --radius,      type: dimension, required: true, use: cards, panels, images}
+  # terminal stays readable in light themes
+  color.terminal.text:      {css: null, scope: .term, prop: --ink,   type: color, required: false, use: text inside terminals}
+  color.terminal.muted:     {css: null, scope: .term, prop: --muted, type: color, required: false, use: output inside terminals}
+  # status (always paired with a shape or a label, never colour alone)
+  color.status.positive:    {css: --status-pos,    type: color, required: false, default: "#009E73", use: on track, verified (Okabe-Ito bluish green)}
+  color.status.warning:     {css: --status-warn,   type: color, required: false, default: "#E69F00", use: at risk, in progress (Okabe-Ito orange)}
+  color.status.danger:      {css: --status-danger, type: color, required: false, default: "#D55E00", use: blocked, over budget (Okabe-Ito vermilion)}
+  color.focus.ring:         {css: --focus-ring,    type: color, required: false, default: "var(--accent)", use: keyboard focus (WCAG 2.4.13)}
+  # data visualisation · grey for context, one focal accent; never red against green
+  color.chart.context.1:    {css: --chart-context-1, type: color, required: false, default: "var(--faint)", use: primary non-focal series}
+  color.chart.context.2:    {css: --chart-context-2, type: color, required: false, default: "var(--line-strong)", use: secondary non-focal series}
+  color.chart.categorical.1: {css: --chart-1, type: color, required: false, default: "var(--accent)", use: focal series}
+  color.chart.categorical.2: {css: --chart-2, type: color, required: false, default: "#0072B2", use: series 2 (Okabe-Ito blue)}
+  color.chart.categorical.3: {css: --chart-3, type: color, required: false, default: "#E69F00", use: series 3 (Okabe-Ito orange)}
+  color.chart.categorical.4: {css: --chart-4, type: color, required: false, default: "#CC79A7", use: series 4 (Okabe-Ito reddish purple)}
+  color.chart.categorical.5: {css: --chart-5, type: color, required: false, default: "#56B4E9", use: series 5 (Okabe-Ito sky blue)}
+  color.chart.categorical.6: {css: --chart-6, type: color, required: false, default: "#D55E00", use: series 6 (Okabe-Ito vermilion)}
+  color.chart.positive:      {css: --chart-pos, type: color, required: false, default: "#0072B2", use: gains and savings (blue, not green)}
+  color.chart.negative:      {css: --chart-neg, type: color, required: false, default: "#D55E00", use: costs and losses (vermilion, not red)}
+  color.chart.sequential.1:  {css: --chart-seq-1, type: color, required: false, default: "#E8F0FE", use: sequential scale, light}
+  color.chart.sequential.2:  {css: --chart-seq-2, type: color, required: false, default: "#AECBFA", use: sequential scale}
+  color.chart.sequential.3:  {css: --chart-seq-3, type: color, required: false, default: "#669DF6", use: sequential scale}
+  color.chart.sequential.4:  {css: --chart-seq-4, type: color, required: false, default: "#1A73E8", use: sequential scale}
+  color.chart.sequential.5:  {css: --chart-seq-5, type: color, required: false, default: "#174EA6", use: sequential scale, dark}
+  color.chart.diverging.neg2: {css: --chart-div-neg-2, type: color, required: false, default: "#174EA6", use: diverging, strong negative}
+  color.chart.diverging.neg1: {css: --chart-div-neg-1, type: color, required: false, default: "#669DF6", use: diverging, negative}
+  color.chart.diverging.mid:  {css: --chart-div-mid,   type: color, required: false, default: "#E5E7EB", use: diverging midpoint, light grey not white}
+  color.chart.diverging.pos1: {css: --chart-div-pos-1, type: color, required: false, default: "#F59E0B", use: diverging, positive}
+  color.chart.diverging.pos2: {css: --chart-div-pos-2, type: color, required: false, default: "#D55E00", use: diverging, strong positive}
+  # motion (evidence: reveal ~280 ms, steps ~300 ms, morphs 300 to 450 ms, stagger at most 40 ms)
+  motion.duration.fast:      {css: --dur-fast,   type: duration, required: false, default: 150ms, use: cross-fades and highlights}
+  motion.duration.reveal:    {css: --dur-reveal, type: duration, required: false, default: 280ms, use: reveal on entry}
+  motion.duration.step:      {css: --dur-step,   type: duration, required: false, default: 300ms, use: fragment steps}
+  motion.duration.slow:      {css: --dur-slow,   type: duration, required: false, default: 450ms, use: morphs between slides}
+  motion.duration.stagger:   {css: --stagger,    type: duration, required: false, default: 40ms,  use: stagger per item, hard cap}
+  motion.easing.standard:    {css: --ease,       type: cubicBezier, required: false, default: "cubic-bezier(0.2,0.8,0.2,1)", use: default easing}

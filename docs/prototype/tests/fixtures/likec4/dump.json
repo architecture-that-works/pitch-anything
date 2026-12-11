@@ -1,0 +1,366 @@
+{
+  "_note": "Hand-written stand-in for `likec4 export json` on examples/likec4/model.c4, in the shape scripts/likec4.py reads. Replace with a real export (PA-62).",
+  "elements": {
+    "teams": {
+      "id": "teams",
+      "kind": "actor",
+      "title": "Product teams",
+      "description": "build AI features"
+    },
+    "security": {
+      "id": "security",
+      "kind": "actor",
+      "title": "Security office",
+      "description": "sets data policy"
+    },
+    "gateway": {
+      "id": "gateway",
+      "kind": "system",
+      "title": "AI gateway",
+      "description": "routes, redacts, logs",
+      "tags": [
+        "adopt"
+      ],
+      "metadata": {
+        "brickId": "SB-GW-01",
+        "radarRing": "Adopt",
+        "useCases": [
+          "rag",
+          "agents",
+          "batch"
+        ],
+        "allowedDataTiers": [
+          "public",
+          "internal",
+          "confidential"
+        ]
+      }
+    },
+    "gateway.api": {
+      "id": "gateway.api",
+      "kind": "container",
+      "title": "API gateway",
+      "technology": "Envoy",
+      "description": "auth and rate limits"
+    },
+    "gateway.redactor": {
+      "id": "gateway.redactor",
+      "kind": "container",
+      "title": "Redactor",
+      "technology": "Python",
+      "description": "strips PII",
+      "tags": [
+        "adopt"
+      ],
+      "metadata": {
+        "brickId": "SB-RED-01",
+        "useCases": [
+          "rag",
+          "agents"
+        ],
+        "allowedDataTiers": [
+          "public",
+          "internal",
+          "confidential"
+        ]
+      }
+    },
+    "gateway.router": {
+      "id": "gateway.router",
+      "kind": "container",
+      "title": "Router",
+      "technology": "Go",
+      "description": "picks the model",
+      "metadata": {
+        "radarRing": "Trial",
+        "brickId": "SB-RT-01",
+        "useCases": [
+          "rag",
+          "agents",
+          "batch"
+        ]
+      }
+    },
+    "gateway.audit": {
+      "id": "gateway.audit",
+      "kind": "store",
+      "title": "Audit log",
+      "technology": "Postgres",
+      "description": "hash of every call"
+    },
+    "idp": {
+      "id": "idp",
+      "kind": "system",
+      "title": "Identity provider",
+      "tags": [
+        "external"
+      ],
+      "description": "single sign-on"
+    },
+    "llm": {
+      "id": "llm",
+      "kind": "system",
+      "title": "Model providers",
+      "tags": [
+        "external"
+      ],
+      "description": "hosted LLM endpoints"
+    },
+    "shadow": {
+      "id": "shadow",
+      "kind": "system",
+      "title": "Unmanaged public LLM API",
+      "tags": [
+        "external",
+        "hold"
+      ],
+      "description": "no data retention terms",
+      "metadata": {
+        "brickId": "SB-OLD-99",
+        "radarRing": "Hold"
+      }
+    }
+  },
+  "views": {
+    "slide_exec_context": {
+      "id": "slide_exec_context",
+      "title": "AI gateway \u00b7 context",
+      "nodes": [
+        {
+          "id": "teams",
+          "kind": "actor",
+          "title": "Product teams",
+          "position": [
+            0,
+            0
+          ],
+          "width": 320,
+          "height": 180
+        },
+        {
+          "id": "security",
+          "kind": "actor",
+          "title": "Security office",
+          "position": [
+            420,
+            0
+          ],
+          "width": 320,
+          "height": 180
+        },
+        {
+          "id": "gateway",
+          "kind": "system",
+          "title": "AI gateway",
+          "position": [
+            210,
+            300
+          ],
+          "width": 320,
+          "height": 180
+        },
+        {
+          "id": "idp",
+          "kind": "system",
+          "title": "Identity provider",
+          "tags": [
+            "external"
+          ],
+          "position": [
+            -260,
+            300
+          ],
+          "width": 320,
+          "height": 180
+        },
+        {
+          "id": "llm",
+          "kind": "system",
+          "title": "Model providers",
+          "tags": [
+            "external"
+          ],
+          "position": [
+            680,
+            300
+          ],
+          "width": 320,
+          "height": 180
+        },
+        {
+          "id": "shadow",
+          "kind": "system",
+          "title": "Unmanaged public LLM API",
+          "tags": [
+            "external",
+            "hold"
+          ],
+          "position": [
+            -560,
+            0
+          ],
+          "width": 320,
+          "height": 180
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "source": "teams",
+          "target": "gateway",
+          "label": "sends prompts"
+        },
+        {
+          "id": "e2",
+          "source": "security",
+          "target": "gateway",
+          "label": "sets policy"
+        },
+        {
+          "id": "e3",
+          "source": "gateway",
+          "target": "idp",
+          "label": "checks identity"
+        },
+        {
+          "id": "e4",
+          "source": "gateway",
+          "target": "llm",
+          "label": "HTTPS"
+        },
+        {
+          "id": "e9",
+          "source": "teams",
+          "target": "shadow",
+          "label": "bypasses the gateway",
+          "tags": [
+            "hold"
+          ]
+        }
+      ]
+    },
+    "slide_trust_boundary": {
+      "id": "slide_trust_boundary",
+      "title": "AI gateway \u00b7 trust boundary",
+      "viewOf": "gateway",
+      "nodes": [
+        {
+          "id": "gateway",
+          "kind": "system",
+          "title": "AI gateway",
+          "children": [
+            "gateway.api",
+            "gateway.redactor",
+            "gateway.router",
+            "gateway.audit"
+          ]
+        },
+        {
+          "id": "gateway.api",
+          "parent": "gateway"
+        },
+        {
+          "id": "gateway.redactor",
+          "parent": "gateway"
+        },
+        {
+          "id": "gateway.router",
+          "parent": "gateway"
+        },
+        {
+          "id": "gateway.audit",
+          "parent": "gateway"
+        },
+        {
+          "id": "llm",
+          "kind": "system",
+          "title": "Model providers",
+          "tags": [
+            "external"
+          ]
+        }
+      ],
+      "edges": [
+        {
+          "id": "e5",
+          "source": "gateway.api",
+          "target": "gateway.redactor",
+          "label": "raw prompt"
+        },
+        {
+          "id": "e6",
+          "source": "gateway.redactor",
+          "target": "gateway.router",
+          "label": "redacted prompt"
+        },
+        {
+          "id": "e7",
+          "source": "gateway.redactor",
+          "target": "gateway.audit",
+          "label": "hashes"
+        },
+        {
+          "id": "e8",
+          "source": "gateway.router",
+          "target": "llm",
+          "label": "HTTPS"
+        }
+      ]
+    },
+    "slide_request_flow": {
+      "id": "slide_request_flow",
+      "title": "One request, step by step",
+      "dynamic": true,
+      "viewOf": "gateway",
+      "nodes": [
+        {
+          "id": "gateway",
+          "kind": "system",
+          "title": "AI gateway",
+          "children": [
+            "gateway.api",
+            "gateway.redactor",
+            "gateway.router"
+          ]
+        },
+        {
+          "id": "gateway.api",
+          "parent": "gateway"
+        },
+        {
+          "id": "gateway.redactor",
+          "parent": "gateway"
+        },
+        {
+          "id": "gateway.router",
+          "parent": "gateway"
+        },
+        {
+          "id": "llm",
+          "kind": "system",
+          "title": "Model providers",
+          "tags": [
+            "external"
+          ]
+        }
+      ],
+      "edges": [
+        {
+          "source": "gateway.api",
+          "target": "gateway.redactor",
+          "label": "1. raw prompt"
+        },
+        {
+          "source": "gateway.redactor",
+          "target": "gateway.router",
+          "label": "2. redacted prompt"
+        },
+        {
+          "source": "gateway.router",
+          "target": "llm",
+          "label": "3. HTTPS"
+        }
+      ]
+    }
+  }
+}

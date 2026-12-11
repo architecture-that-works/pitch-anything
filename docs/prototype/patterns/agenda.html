@@ -1,0 +1,24 @@
+{#---
+name: agenda
+summary: The road ahead as large lines, with the current part lit.
+when: After the hook in longer talks, and again between acts with current set.
+bg: deep
+params:
+  kicker: {type: str}
+  title: {type: str}
+  points: {type: list, required: true, min: 2, max: 6, chunk: 4, of: str}
+  current: {type: int}
+example:
+  kicker: Today
+  title: Where we are going
+  points: [The engine, The pattern library, The build and review loop, Your first deck]
+  current: 2
+---#}
+{% from "_macros.html" import head %}
+<div class="agendablock">
+  {% if s.title or s.kicker %}{{ head(s, 't-h2', box='head') }}{% endif %}
+  <ol data-box="list" class="agenda">
+    {% for p in s.points %}<li class="r{% if s.current and loop.index == s.current %} now{% elif s.current and loop.index < s.current %} done{% endif %}" data-i="{{ loop.index + 1 }}">{{ p|md }}</li>
+    {% endfor %}
+  </ol>
+</div>

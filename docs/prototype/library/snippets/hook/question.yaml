@@ -1,0 +1,20 @@
+# Snippet · pull with: library.py add hook/question --into <deck.yaml>
+meta:
+  concept: hook
+  variant: question
+  title: Hook question the room recognises
+  audience:
+  - peers
+  - executives
+  minutes: 0.5
+  data_needs: none
+  evidence: see concept
+  source: drift-talk slide 2
+  added: '2026-12-06'
+
+slides:
+
+- pattern: question
+  question: Can drift sneak into a project you review every single day?
+  notes: |
+    Let the question type out. Ask the room for a show of hands. Wait a beat. Then the answer, out loud, spoiler, it can. Mine did.

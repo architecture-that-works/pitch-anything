@@ -1,0 +1,30 @@
+# Snippet · pull with: library.py add executive-summary/pyramid --into <deck.yaml>
+meta:
+  concept: executive-summary
+  variant: pyramid
+  title: Governing thought, context, three proofs, the decision
+  audience:
+  - executives
+  minutes: 2.0
+  data_needs: governing thought, three proofs with a number each, the ask
+  evidence: see concept
+  source: catalog slide 11
+  added: '2026-12-06'
+
+slides:
+
+- pattern: execsummary
+  title: A shared slide library gets every proposal to a decision faster
+  situation: Architects rebuild proposal slides for every board
+  complication: Quality drifts and the ask hides on slide 14
+  proofs:
+  - {label: Why now, value: '27', text: proven patterns cover the slides we need most}
+  - {label: How, value: '0', text: errors before any deck ships}
+  - {label: Cost and risk, value: 2 FTE, text: one quarter; adoption is the main risk}
+  ask: Approve two engineers for one quarter to run the library as a shared service
+  owner: AI Foundation leadership team
+  by: 15 January
+  source: sample figures for the pattern catalog
+  notes: Pattern execsummary. The whole argument on one page. Governing thought as the title, situation and complication,
+    three proofs with a number each, and the decision. Use when slide 2 of every exec-brief deck. write it last
+    so every number reconciles with the body. passes the test of the meeting ending here.

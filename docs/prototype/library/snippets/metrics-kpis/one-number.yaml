@@ -1,0 +1,24 @@
+# Snippet · pull with: library.py add metrics-kpis/one-number --into <deck.yaml>
+meta:
+  concept: metrics-kpis
+  variant: one-number
+  title: The one number with context
+  audience:
+  - peers
+  - executives
+  minutes: 0.5
+  data_needs: one real number with its source
+  evidence: see concept
+  source: drift-talk slide 6
+  added: '2026-12-06'
+
+slides:
+
+- pattern: bignum
+  value: 1
+  label: minute of reading with fresh eyes
+  context: after 333 commits and 169 merged pull requests on main, April to November 2026
+  notes: |
+    I'm thinking of making the project public, so I spent one minute reading it like a stranger would. For scale, 333 commits and 169 merged pull requests on main between April and November 2026, every one of them reviewed by me. Pause before the one.
+
+    Source, counted on my repo on 21 November 2026. Commits on main from 18 April to 20 November, merged pull requests up to number 337.

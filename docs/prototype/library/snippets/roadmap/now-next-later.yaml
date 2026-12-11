@@ -1,0 +1,36 @@
+# Snippet · pull with: library.py add roadmap/now-next-later --into <deck.yaml>
+meta:
+  concept: roadmap
+  variant: now-next-later
+  title: Now, next, later by workstream
+  audience:
+  - peers
+  - executives
+  minutes: 1.5
+  data_needs: items per horizon and workstream
+  evidence: see concept
+  source: catalog slide 16
+  added: '2026-12-06'
+
+slides:
+
+- pattern: roadmap
+  kicker: Roadmap
+  title: From one engine to a library the whole team can pull from
+  lanes:
+  - {name: Now, when: December}
+  - {name: Next, when: Q1}
+  - {name: Later, when: Q2 and on}
+  streams: [Library, Design system, Studio]
+  items:
+  - {lane: Now, stream: Library, title: Research intake}
+  - {lane: Now, stream: Design system, title: Token contract v1, milestone: true}
+  - {lane: Now, stream: Studio, title: Pull slides from the library}
+  - {lane: Next, stream: Library, title: Budget and risk patterns}
+  - {lane: Next, stream: Design system, title: Consume the brand repo by tag}
+  - {lane: Next, stream: Studio, title: Inline text editing}
+  - {lane: Later, stream: Library, title: Shared team library, milestone: true}
+  - {lane: Later, stream: Studio, title: Hosted studio}
+  notes: Pattern roadmap. Now, next and later lanes, optionally split by workstream, with milestones. Builds one
+    horizon at a time. Use when phasing a plan or a platform. three to four horizons, up to four workstreams, two
+    or three items per cell.

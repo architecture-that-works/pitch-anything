@@ -1,0 +1,31 @@
+# yaml-language-server: $schema=../../../schema/deck.schema.json
+# Regression deck: c4 slides generated from LikeC4 views (tests/fixtures/likec4/dump.json, a stand-in export of
+# examples/likec4/model.c4). Slides 1 to 2 zoom: the gateway box morphs into the trust boundary.
+meta:
+  title: LikeC4 views as slides
+  purpose: briefing
+lint: {require_notes: false}
+slides:
+  - pattern: c4
+    kicker: System context
+    title: One gateway sits between every team and every model provider
+    model: {likec4: ../../fixtures/likec4/dump.json, view: slide_exec_context, link: "https://example.com/arch/view/slide_exec_context"}
+  - pattern: c4
+    kicker: Inside the gateway
+    title: Redaction happens before anything crosses the trust boundary
+    model: {likec4: ../../fixtures/likec4/dump.json, view: slide_trust_boundary, focus: redactor}
+  - pattern: c4
+    kicker: One request
+    title: Every prompt is redacted before it is routed to a model
+    model: {likec4: ../../fixtures/likec4/dump.json, view: slide_request_flow}
+  - pattern: bricks
+    kicker: The vocabulary
+    title: Four building blocks come from the same model as the diagrams
+    model: {likec4: ../../fixtures/likec4/dump.json}
+  - pattern: objections
+    kicker: Two fair challenges
+    title: We accepted one extra network hop to remove a whole class of data leaks
+    items:
+      - {objection: "Doesn't a central gateway add latency?", answer: Stateless proxies run in every zone., evidence: sample figure for the test deck}
+      - {objection: "Does this lock us into one model vendor?", answer: Swapping a model behind the gateway is a configuration change.}
+    accepted: One more hop on every call, in exchange for one place to enforce data rules.

@@ -1,0 +1,23 @@
+# Snippet · pull with: library.py add agenda/road-ahead --into <deck.yaml>
+meta:
+  concept: agenda
+  variant: road-ahead
+  title: Agenda with the current part lit
+  audience:
+  - peers
+  - executives
+  minutes: 0.3
+  data_needs: none
+  evidence: see concept
+  source: catalog slide 2
+  added: '2026-12-06'
+
+slides:
+
+- pattern: agenda
+  kicker: Today
+  title: Where we are going
+  points: [The engine, The pattern library, The build and review loop, Your first deck]
+  current: 2
+  notes: Pattern agenda. The road ahead as large lines, with the current part lit. Use when after the hook in longer
+    talks, and again between acts with current set.

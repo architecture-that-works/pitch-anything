@@ -1,0 +1,44 @@
+{#---
+name: bricks
+summary: A catalogue of approved building blocks (solution bricks), each with its adoption ring (adopt, trial, assess, hold) shown as border, glyph and word, its technology, the use cases it serves and its limits. Can be generated from a LikeC4 model so the slide never drifts from the architecture.
+when: Pre-training before the architecture, to give the room the vocabulary first (four to six blocks), or as the paved-road offer. Not a full portfolio; the appendix or the live model is for that.
+concept: building-blocks
+bg: grid
+dense: true
+max_words: 120
+params:
+  kicker: {type: str}
+  title: {type: str, required: true}
+  bricks: {type: list, required: true, min: 2, max: 8, chunk: 6, keys: [id, name, ring, tech, use, limit, link], required_keys: [name]}
+  model: {type: map, keys: [likec4, ids, tag, rings, brick_key, link], use: "take bricks from a LikeC4 model (scripts/likec4.py); ids, tag or rings filter the elements"}
+  columns: {type: int}
+  source: {type: [str, map], keys: [text, url, date]}
+example:
+  kicker: The vocabulary
+  title: Four approved building blocks cover most AI use cases out of the box
+  bricks:
+    - {id: SB-GW-01, name: AI gateway, ring: adopt, tech: Envoy policy proxy, use: "RAG · agents · batch", limit: every data tier}
+    - {id: SB-VEC-01, name: Permission-aware vector store, ring: adopt, tech: Postgres pgvector, use: "RAG · agents", limit: keeps document permissions}
+    - {id: SB-LLM-02, name: EU model endpoint, ring: adopt, tech: Managed API with zero retention, use: "RAG · agents · batch", limit: up to confidential}
+    - {id: SB-AGT-01, name: Governed agent runtime, ring: trial, tech: Durable workflows with tool guard, use: agents, limit: human approval on writes}
+    - {id: SB-OLD-99, name: Unmanaged public LLM API, ring: hold, tech: Consumer API, use: none for new work, limit: no retention terms}
+  source: sample building blocks for the pattern catalog
+---#}
+{% from "_macros.html" import head %}
+{% set RING = {'adopt': ('Adopt', '✓'), 'trial': ('Trial', '◐'), 'assess': ('Assess', '?'), 'hold': ('Hold', '⊘')} %}
+{% set n = s.bricks|length %}
+<div class="bricks">
+  {{ head(s, 't-h2', box='head') }}
+  <ul class="br-grid" data-box="bricks" style="--cols:{{ s.columns or (3 if n > 4 else n) }}">
+    {% for b in s.bricks %}{% set r = (b.ring or '')|lower %}
+    <li class="br r{% if r in RING %} ring-{{ r }}{% endif %}" data-i="{{ loop.index }}"{% if b.id %} data-node="{{ b.id }}"{% endif %}>
+      <div class="br-top">{% if r in RING %}<i class="br-ring">{{ RING[r][1] }} {{ RING[r][0] }}</i>{% endif %}{% if b.id %}<small>{{ b.id }}</small>{% endif %}</div>
+      <b>{% if b.link %}<a href="{{ b.link }}" target="_blank" rel="noopener">{{ b.name|md }}</a>{% else %}{{ b.name|md }}{% endif %}</b>
+      {% if b.tech %}<span class="br-tech">{{ b.tech|md }}</span>{% endif %}
+      {% if b.use %}<span class="br-use"><em>For</em> {{ b.use|md }}</span>{% endif %}
+      {% if b.limit %}<span class="br-limit"><em>Limit</em> {{ b.limit|md }}</span>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  <p class="br-legend">Ring · ✓ adopt: the paved road · ◐ trial: bounded pilots · ? assess: sandbox only · ⊘ hold: no new work{% if s.source %}<br>{{ s.source|source }}{% endif %}</p>
+</div>
