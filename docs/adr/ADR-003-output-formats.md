@@ -25,6 +25,6 @@ Chosen option: one HTML deck as the source and exports derived from it, because 
 
 ### Confirmation
 
-* The HTML works offline from one file
+* The HTML works offline from one file, except for a demo clip referenced on purpose: a local clip over the embed limit (25 MB), which must sit next to the HTML, or an http(s) link, which needs a network connection. A clip up to the limit is embedded. The poster is always embedded, so the slide still reads offline, and the build prints one line naming every slide whose clip is referenced (issue #24)
 * PDF and PowerPoint come from the rendered HTML
 * The phone reader is a later issue, not a constraint on today's layouts

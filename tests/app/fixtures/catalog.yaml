@@ -65,6 +65,18 @@ slides:
       - {when: Q1, title: Pilot, body: One team tries it.}
       - {when: Q2, title: Review, body: Keep what worked.}
       - {when: Q3, title: Rollout}
+  - pattern: demo
+    kicker: Watch it run
+    title: One deck, built in a minute
+    poster: poster.svg
+    duration: "1:42"
+    clip_location: Team drive, demos/build-run.mp4
+    points:
+      - {label: The check, line: A broken slide stops the build.}
+      - {label: The build, line: One HTML file comes out.}
+      - {label: The switch, line: One key changes the style.}
+      - {label: The notes, line: What to say stays off the screen.}
+    notes: Talk over the first ten seconds, then let it run.
   - pattern: closing
     kicker: Your turn
     title: What will your next deck say?

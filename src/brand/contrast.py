@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 
-from src.brand.contract import CONTRAST_PAIRS, Style
+from src.brand.contract import CONTRAST_PAIRS, SCRIM, Scrim, Style
 
 
 @dataclass(frozen=True)
@@ -40,4 +40,33 @@ def check_contrast(style: Style) -> list[ContrastFailure]:
         ratio = contrast_ratio(style.tokens[fg], style.tokens[bg])
         if ratio < required:
             failures.append(ContrastFailure(fg, bg, ratio, required))
+    return failures
+
+
+def over(backing: str, alpha: float, below: str) -> str:
+    """``backing`` at opacity ``alpha`` composited onto ``below``, as ``#rrggbb``."""
+    top, under = ([int(c[i : i + 2], 16) for i in (1, 3, 5)] for c in (backing, below))
+    mixed = (
+        round(alpha * t + (1 - alpha) * u) for t, u in zip(top, under, strict=True)
+    )
+    return "#" + "".join(f"{c:02X}" for c in mixed)
+
+
+# (what lies on the scrim, required ratio): the play mark is a mark, duration and note text.
+_SCRIM_PARTS = (("play mark", 3.0), ("scrim text", 4.5))
+
+
+def check_scrim(
+    scrim: Scrim = SCRIM, posters: tuple[str, ...] = ("#FFFFFF", "#000000")
+) -> list[ContrastFailure]:
+    """Every mark on ``scrim`` that falls below its ratio on any of the ``posters``."""
+    failures = []
+    for poster in posters:
+        backing = over(scrim.backing, scrim.alpha, poster)
+        ratio = contrast_ratio(scrim.mark, backing)
+        for part, required in _SCRIM_PARTS:
+            if ratio < required:
+                failures.append(
+                    ContrastFailure(part, f"the scrim on {poster}", ratio, required)
+                )
     return failures
