@@ -46,7 +46,7 @@ def render(
     assets: EngineAssets,
     styles: StyleRegistry,
     start: str,
-    media: Mapping[int, SlideMedia] | None = None,
+    media: Mapping[int, SlideMedia],
 ) -> str:
     """One HTML5 document: every style, the engine CSS, the CSS of each layout the deck uses
     (and of the partials those include), script and every slide inlined, all deck text
@@ -77,7 +77,7 @@ def render(
     return env.get_template(_SHELL).render(
         deck=deck,
         start=start,
-        media=media or {},
+        media=media,
         css=Markup("\n".join(css)),
         js=Markup(assets.js),
         style_css=Markup(style_css(styles)),

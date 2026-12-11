@@ -4,13 +4,14 @@ data the page script reads. Both are read from the one registry. Pure."""
 import json
 
 from src.brand.contract import SCRIM, StyleRegistry
+from src.brand.contrast import rgb
 
 
 def style_css(registry: StyleRegistry) -> str:
     """One ``:root[data-style="<name>"]`` block per style, setting every contract token, after
     one ``:root`` block setting the engine scrim."""
     alpha = f"{SCRIM.alpha:g}"
-    r, g, b = (int(SCRIM.backing[i : i + 2], 16) for i in (1, 3, 5))
+    r, g, b = rgb(SCRIM.backing)
     blocks = [
         f":root {{ --scrim: rgb({r} {g} {b} / {alpha}); --scrim-mark: {SCRIM.mark}; }}"
     ]

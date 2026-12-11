@@ -23,8 +23,14 @@ def _channel(value: int) -> float:
     return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
 
 
-def luminance(hex_colour: str) -> float:
+def rgb(hex_colour: str) -> tuple[int, int, int]:
+    """The red, green and blue channels (0-255) of a ``#rrggbb`` colour."""
     r, g, b = (int(hex_colour[i : i + 2], 16) for i in (1, 3, 5))
+    return r, g, b
+
+
+def luminance(hex_colour: str) -> float:
+    r, g, b = rgb(hex_colour)
     return 0.2126 * _channel(r) + 0.7152 * _channel(g) + 0.0722 * _channel(b)
 
 
@@ -45,7 +51,7 @@ def check_contrast(style: Style) -> list[ContrastFailure]:
 
 def over(backing: str, alpha: float, below: str) -> str:
     """``backing`` at opacity ``alpha`` composited onto ``below``, as ``#rrggbb``."""
-    top, under = ([int(c[i : i + 2], 16) for i in (1, 3, 5)] for c in (backing, below))
+    top, under = rgb(backing), rgb(below)
     mixed = (
         round(alpha * t + (1 - alpha) * u) for t, u in zip(top, under, strict=True)
     )

@@ -125,12 +125,35 @@ def test_a_clip_over_the_limit_is_linked_beside_the_html_and_named(
     assert out[1:] == ["slide 1 (demo): clip linked; keep long.mp4 next to the HTML"]
 
 
+def test_a_large_clip_on_another_drive_is_linked_by_an_absolute_file_url(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    clip = DECK.parent / "long.mp4"
+    deck = yaml.safe_dump({"meta": {"title": "T"}, "slides": [demo(clip="long.mp4")]})
+    files = FakeFiles({DECK: deck, DECK.parent / "poster.svg": POSTER})
+    files.sizes[clip] = EMBED_LIMIT + 1
+
+    def other_drive(path: object, start: object = None) -> str:
+        raise ValueError("path is on mount 'D:', start on mount 'C:'")
+
+    # On Windows, relpath raises when the clip and the output sit on different drives.
+    monkeypatch.setattr("src.deck.media.os.path.relpath", other_drive)
+    code = main([str(DECK)], files)
+
+    assert code == 0
+    url = clip.resolve().as_uri()
+    assert f'data-clip="{url}"' in frame(files.writes[OUT])
+    out = capsys.readouterr().out.splitlines()
+    assert out[1:] == [f"slide 1 (demo): clip linked; keep {url} next to the HTML"]
+
+
 @pytest.mark.parametrize(
     "url",
     [
         "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
         "https://youtu.be/dQw4w9WgXcQ?t=3",
         "https://youtube.com/shorts/dQw4w9WgXcQ",
+        "http://www.youtube.com/watch?v=dQw4w9WgXcQ",
     ],
 )
 def test_a_youtube_clip_plays_through_the_embed_and_needs_a_network(

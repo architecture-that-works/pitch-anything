@@ -17,7 +17,7 @@ from src.deck.structure import Deck, DeckError
 EMBED_LIMIT = 25 * 1024 * 1024
 _ONLINE = ("http://", "https://")
 _YOUTUBE = re.compile(
-    r"^https://(?:www\.|m\.)?(?:youtube\.com/(?:watch\?(?:.*&)?v=|shorts/|embed/)"
+    r"^https?://(?:www\.|m\.)?(?:youtube\.com/(?:watch\?(?:.*&)?v=|shorts/|embed/)"
     r"|youtu\.be/)(?P<id>[A-Za-z0-9_-]{11})(?:[?&#].*)?$"
 )
 
@@ -75,7 +75,10 @@ def _clip(
         raise DeckError(f"{where}: 'clip' cannot be read ({err.strerror})") from err
     if size <= EMBED_LIMIT:
         return _inline(files, path, where, "clip"), "video", None
-    rel = Path(os.path.relpath(path, out_path.parent)).as_posix()
+    try:
+        rel = Path(os.path.relpath(path, out_path.parent)).as_posix()
+    except ValueError:  # another drive (Windows): no relative path exists
+        rel = path.resolve().as_uri()
     notice = f"{slide}: clip linked; keep {rel} next to the HTML"
     return rel, "video", notice
 
