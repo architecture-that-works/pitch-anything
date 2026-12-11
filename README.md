@@ -35,3 +35,4 @@ it and take a newer template is in [the orchestrator guide](.github/orchestrator
 
 Rebuilding the v0.9.1 prototype capability by capability through issues. The prototype is kept as
 reference in [`docs/prototype/`](docs/prototype/README.md) until the last capability lands.
+The order of the rebuild waves and the remaining backlog is in [`docs/ROADMAP.md`](docs/ROADMAP.md).
