@@ -80,7 +80,6 @@ Purpose = Literal[
 ]
 Status = Literal["draft", "review", "final"]
 Profile = Literal["exec-brief", "stage-keynote"]
-Theme = Literal["dark", "light"]
 
 # The type names a layout contract may use, each mapped to the shared type it means.
 # Per-item checks on lists are out of scope, so a `list` holds any items.
@@ -119,12 +118,10 @@ class DeckMeta(BaseModel):
     event: Text | None = Field(None, description="where the deck is given")
     purpose: Purpose | None = Field(None, description="why this deck exists")
     profile: Profile | None = Field(None, description="delivery mode")
-    # The build narrows `style` to the style families that exist (src/deck/themes.py).
-    style: str = Field("neutral", description="the style family the deck is shown in")
-    theme: Theme = Field(
-        "dark",
-        validate_default=True,
-        description="the light or dark theme of the style",
+    style: Text | None = Field(
+        None,
+        description="the starting style, a style name from src/brand/styles.yaml "
+        "(default: the registry's default)",
     )
 
 

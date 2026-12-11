@@ -7,10 +7,11 @@ from pathlib import Path
 from jinja2 import DictLoader, Environment, StrictUndefined, meta
 from markupsafe import Markup
 
+from src.brand.contract import StyleRegistry
+from src.brand.page import style_css, switch_data
 from src.deck.contract import Pattern, Template, load_partials
 from src.deck.files import Reader
 from src.deck.structure import Deck
-from src.deck.themes import Themes
 
 _HERE = Path(__file__).parent
 _SHELL = "shell"
@@ -18,35 +19,31 @@ _SHELL = "shell"
 
 @dataclass(frozen=True)
 class EngineAssets:
-    """The engine's page shell, CSS and script, every layout and partial template by name,
-    and the themes a deck chooses from."""
+    """The engine's page shell, CSS and script, and every layout and partial template by
+    name."""
 
     shell: str
     css: str
     js: str
     templates: Mapping[str, Template]
-    themes: Themes
 
 
-def load_assets(
-    reader: Reader, patterns: Mapping[str, Pattern], themes: Themes
-) -> EngineAssets:
+def load_assets(reader: Reader, patterns: Mapping[str, Pattern]) -> EngineAssets:
     """The engine's own files and partials, read through ``reader``, with the loaded
-    layouts and themes."""
+    layouts."""
     engine = _HERE / "engine"
     return EngineAssets(
         shell=reader.read_text(engine / "shell.html"),
         css=reader.read_text(engine / "deck.css"),
         js=reader.read_text(engine / "deck.js"),
         templates={**load_partials(reader), **patterns},
-        themes=themes,
     )
 
 
-def render(deck: Deck, assets: EngineAssets) -> str:
-    """One HTML5 document: the chosen theme's tokens, the engine CSS, the CSS of each layout
-    the deck uses (and of the partials those include), script and every slide inlined, all
-    deck text escaped."""
+def render(deck: Deck, assets: EngineAssets, styles: StyleRegistry, start: str) -> str:
+    """One HTML5 document: every style, the engine CSS, the CSS of each layout the deck uses
+    (and of the partials those include), script and every slide inlined, all deck text
+    escaped. The root starts in style ``start``; the page script switches it."""
     bodies = {name: t.body for name, t in assets.templates.items()}
     env = Environment(
         loader=DictLoader({_SHELL: assets.shell, **bodies}),
@@ -67,10 +64,13 @@ def render(deck: Deck, assets: EngineAssets) -> str:
     css = [assets.css] + [
         assets.templates[name].css for name in dict.fromkeys(included + used)
     ]
-    # The engine's own CSS and JS are trusted and inlined as they are; deck text is not.
+    # The engine's own CSS and JS, the layouts' CSS and the checked style registry are
+    # trusted and inlined as they are; deck text is not.
     return env.get_template(_SHELL).render(
         deck=deck,
-        tokens=Markup(assets.themes.stylesheet(deck.meta)),
+        start=start,
         css=Markup("\n".join(css)),
         js=Markup(assets.js),
+        style_css=Markup(style_css(styles)),
+        switch_data=Markup(switch_data(styles, start)),
     )
