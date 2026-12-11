@@ -15,6 +15,7 @@ from pydantic import (
     StrictBool,
     StrictInt,
     WithJsonSchema,
+    field_validator,
 )
 
 
@@ -106,6 +107,52 @@ class Source(BaseModel):
     date: Text | None = Field(None, description="when it was published or read")
 
 
+TrackerState = Literal["passed", "current", "upcoming"]
+
+
+class Station(BaseModel):
+    """One station of the talk's journey."""
+
+    model_config = _STRICT
+
+    name: RequiredText = Field(
+        description="the station's name; a slide's `station` names it"
+    )
+    line: Text | None = Field(None, description="one line about the station")
+
+
+class Journey(BaseModel):
+    """The talk's stations in order and the picture that draws them (overview and tracker)."""
+
+    model_config = _STRICT
+
+    stations: Annotated[list[Station], Field(min_length=3, max_length=6)] = Field(
+        description="the stations, from the widest context to the listener"
+    )
+    picture: Literal["nested", "line"] = Field(
+        description="frames inside frames, or a line such as a route or a timeline"
+    )
+
+    @field_validator("stations")
+    @classmethod
+    def _unique(cls, stations: list[Station]) -> list[Station]:
+        if len({s.name for s in stations}) != len(stations):
+            raise ValueError("unique by name")
+        return stations
+
+    @property
+    def names(self) -> list[str]:
+        return [s.name for s in self.stations]
+
+    def states(self, current: str) -> list[tuple[Station, TrackerState]]:
+        """Each station with its tracker state on a slide of station ``current``."""
+        at = self.names.index(current)
+        return [
+            (s, "passed" if i < at else "current" if i == at else "upcoming")
+            for i, s in enumerate(self.stations)
+        ]
+
+
 class DeckMeta(BaseModel):
     """The deck's own fields, under `meta`."""
 
@@ -122,6 +169,10 @@ class DeckMeta(BaseModel):
         None,
         description="the starting style, a style name from src/brand/styles.yaml "
         "(default: the registry's default)",
+    )
+    journey: Journey | None = Field(
+        None,
+        description="the talk's stations and picture, for the overview and tracker",
     )
 
 
@@ -150,6 +201,9 @@ class SlideBase(BaseModel):
     notes: Text | None = Field(None, description="speaker notes, never on screen")
     profile: Profile | None = Field(
         None, description="delivery mode for this slide (overrides meta.profile)"
+    )
+    station: Text | None = Field(
+        None, description="the journey station this slide belongs to (meta.journey)"
     )
 
 

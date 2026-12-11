@@ -1,5 +1,14 @@
 /* Layout only: every colour and font is a contract token (src/brand/contract.py), set per
    style by the scoped blocks before this sheet. No raw colour or font name belongs here. */
+/* The tracker tokens: the only colours the journey tracker reads, each set from a contract
+   token here so every style has them; a style family overrides them in this one place. */
+:root {
+  --tracker-passed-fill: var(--muted);
+  --tracker-current-fill: var(--accent);
+  --tracker-current-outline: var(--text);
+  --tracker-upcoming-outline: var(--muted);
+  --tracker-label: var(--muted);
+}
 *, *::before, *::after { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
 body {
@@ -55,4 +64,45 @@ h1, h2, h3 { font-family: var(--font-display); }
   font-variant-numeric: tabular-nums;
   color: var(--muted);
 }
+/* The journey tracker: page furniture on every slide with a station. Its three states differ
+   by fill and by outline, never by colour alone: upcoming has no fill at all. */
+.tracker {
+  position: fixed;
+  left: 1.5rem;
+  bottom: 1rem;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  font: 0.8rem var(--font-mono);
+  color: var(--tracker-label);
+}
+.tracker__station {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0.7rem;
+  min-height: 0.7rem;
+}
+.tracker--line .tracker__station { border-radius: 50%; }
+.tracker--nested .tracker__station { border-radius: 0.2rem; padding: 0.2rem; }
+.tracker__station--passed {
+  background: var(--tracker-passed-fill);
+  border: 1px solid var(--tracker-passed-fill);
+}
+.tracker__station--current {
+  background: var(--tracker-current-fill);
+  border: 3px solid var(--tracker-current-outline);
+}
+.tracker__station--upcoming {
+  border: 1px dashed var(--tracker-upcoming-outline);
+}
+.tracker__name {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.tracker__label { margin-left: 0.4rem; }
 @media (prefers-reduced-motion: reduce) { #hud-bar { transition: none; } }

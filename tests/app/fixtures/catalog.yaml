@@ -3,6 +3,12 @@
 meta:
   title: The layout catalog
   purpose: reference
+  journey:
+    picture: nested
+    stations:
+      - {name: The field, line: Where every deck starts}
+      - {name: The team, line: Who builds it}
+      - {name: You, line: What you take home}
 slides:
   - pattern: cover
     kicker: A field guide
@@ -46,7 +52,7 @@ slides:
     kicker: So far
     title: Small numbers, strict checks
     stats:
-      - {value: 11, label: layouts in the catalog}
+      - {value: 12, label: layouts in the catalog}
       - {value: 2.5, prefix: "~", suffix: s, label: to build a deck}
       - {value: 0, label: errors allowed before a deck ships, accent: true}
     note: Invented figures for the catalog.
@@ -73,3 +79,10 @@ slides:
     links:
       - {label: example.org/decks, url: "https://example.org/decks"}
       - {label: Write to us, url: "mailto:team@example.org"}
+  - pattern: journey
+    title: What each step taught us
+    mirror: true
+    lessons:
+      The field: Start wide, then narrow down.
+      The team: Name one owner per step.
+      You: Keep one lesson, not ten.

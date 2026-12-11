@@ -78,7 +78,7 @@ def test_the_catalog_holds_exactly_one_slide_per_known_layout() -> None:
     names = [s["pattern"] for s in catalog()["slides"]]
 
     assert sorted(names) == KNOWN
-    assert len(KNOWN) == 11
+    assert len(KNOWN) == 12
 
 
 def test_a_slide_without_a_title_has_no_title_attribute(tmp_path: Path) -> None:
@@ -204,11 +204,19 @@ def test_no_layout_or_engine_rule_holds_a_raw_colour(path: Path) -> None:
     assert RAW_COLOUR.findall(path.read_text(encoding="utf-8")) == []
 
 
+# The tracker tokens the engine stylesheet defines once, each from a contract token.
+TRACKER_TOKENS = set(
+    re.findall(
+        r"^\s*(--tracker-[\w-]+):", ENGINE_CSS.read_text(encoding="utf-8"), re.MULTILINE
+    )
+)
+
+
 @pytest.mark.parametrize("path", [*LAYOUT_FILES, ENGINE_CSS], ids=lambda p: p.name)
-def test_every_token_a_layout_reads_is_a_contract_token(path: Path) -> None:
+def test_every_token_a_layout_reads_is_a_contract_or_tracker_token(path: Path) -> None:
     used = set(re.findall(r"var\((--[\w-]+)", path.read_text(encoding="utf-8")))
 
-    assert used <= set(TOKENS)
+    assert used <= set(TOKENS) | TRACKER_TOKENS
 
 
 def test_only_the_layouts_a_deck_uses_ship_their_css(tmp_path: Path) -> None:
