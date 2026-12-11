@@ -10,8 +10,11 @@ import yaml
 from src.brand.contract import (
     COLOR,
     MODES,
+    OPACITY,
+    OPTIONAL_TOKENS,
     TOKENS,
     Family,
+    Gradient,
     Reader,
     Style,
     StyleError,
@@ -97,7 +100,9 @@ def _families(data: dict[Any, Any], styles: dict[Any, Any]) -> tuple[Family, ...
 def _style(name: str, data: Any) -> Style:
     if not isinstance(data, dict):
         raise StyleError(f"{name}: must be a mapping of tokens")
-    unknown = sorted(str(k) for k in data if k not in TOKENS)
+    unknown = sorted(
+        str(k) for k in data if k not in TOKENS and k not in OPTIONAL_TOKENS
+    )
     if unknown:
         raise StyleError(f"{name}: token {unknown[0]} is not in the contract")
     for token, kind in TOKENS.items():
@@ -108,4 +113,43 @@ def _style(name: str, data: Any) -> Style:
         if not isinstance(value, str) or not pattern.fullmatch(value.strip()):
             expected = "a #rrggbb colour" if kind == COLOR else "a font-family stack"
             raise StyleError(f"{name}: token {token} must be {expected}, got {value!r}")
-    return Style(name, {token: data[token].strip() for token in TOKENS})
+    optional = {
+        token: _optional(name, token, kind, data[token])
+        for token, kind in OPTIONAL_TOKENS.items()
+        if token in data
+    }
+    return Style(name, {token: data[token].strip() for token in TOKENS}, optional)
+
+
+def _optional(name: str, token: str, kind: str, value: Any) -> str | float | Gradient:
+    """An optional token's value, checked strictly by its kind (ADR-006)."""
+    where = f"{name}: token {token}"
+    if kind == COLOR:
+        return _colour(value, where)
+    if kind == OPACITY:
+        return _number(value, 1, f"{where} must be a number from 0 to 1, got {value!r}")
+    if not isinstance(value, dict) or set(value) != {"stops", "angle"}:
+        raise StyleError(f"{where} must be a mapping of exactly stops and angle")
+    stops = value["stops"]
+    if not isinstance(stops, list) or len(stops) < 2:
+        raise StyleError(f"{where}: stops must be a list of two or more colours")
+    angle = value["angle"]
+    message = f"{where}: angle must be a number from 0 to 360, got {angle!r}"
+    return Gradient(
+        tuple(_colour(stop, f"{where}: stop") for stop in stops),
+        _number(angle, 360, message),
+    )
+
+
+def _colour(value: Any, where: str) -> str:
+    if not isinstance(value, str) or not _HEX.fullmatch(value.strip()):
+        raise StyleError(f"{where} must be a #rrggbb colour, got {value!r}")
+    return value.strip()
+
+
+def _number(value: Any, high: float, message: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise StyleError(message)
+    if not 0 <= value <= high:
+        raise StyleError(message)
+    return float(value)

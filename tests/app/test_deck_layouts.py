@@ -11,7 +11,7 @@ import pytest
 import yaml
 from markupsafe import escape
 
-from src.brand.contract import TOKENS
+from src.brand.contract import OPTIONAL_TOKENS, TOKENS
 from src.deck.build import main
 from src.deck.contract import PATTERNS_DIR, load_patterns, models
 from src.deck.files import FileSystem
@@ -208,7 +208,7 @@ def test_no_layout_or_engine_rule_holds_a_raw_colour(path: Path) -> None:
 def test_every_token_a_layout_reads_is_a_contract_token(path: Path) -> None:
     used = set(re.findall(r"var\((--[\w-]+)", path.read_text(encoding="utf-8")))
 
-    assert used <= set(TOKENS)
+    assert used <= set(TOKENS) | set(OPTIONAL_TOKENS)
 
 
 def test_only_the_layouts_a_deck_uses_ship_their_css(tmp_path: Path) -> None:

@@ -8,7 +8,7 @@ body {
   font-family: var(--font-body);
   overflow: hidden;
 }
-h1, h2, h3 { font-family: var(--font-display); }
+h1, h2, h3 { font-family: var(--font-display); color: var(--title); }
 #deck { height: 100vh; }
 .slide {
   display: none;
@@ -16,7 +16,7 @@ h1, h2, h3 { font-family: var(--font-display); }
   padding: 8vh 8vw;
   flex-direction: column;
   justify-content: center;
-  background: var(--bg);
+  background: var(--bg-gradient);
 }
 .slide.is-active { display: flex; }
 .kicker {
@@ -44,7 +44,7 @@ h1, h2, h3 { font-family: var(--font-display); }
   display: block;
   height: 100%;
   width: 0;
-  background: var(--accent);
+  background: var(--bar-gradient);
   transition: width 0.2s ease;
 }
 .hud-count {
