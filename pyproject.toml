@@ -4,9 +4,11 @@ description = "Turn a YAML outline into a single-file HTML pitch deck: slide pat
 version = "0.2.0"
 requires-python = "==3.14.*"
 dependencies = [
+    "jinja2>=3.1.6",
     "msgpack>=1.2.4",
     "pip>=26.3",
     "pydantic-settings>=2.16.4",
+    "pyyaml>=6.0.3",
 ]
 
 [dependency-groups]
@@ -17,6 +19,7 @@ dev = [
     "pytest-cov>=7.1.0",
     "pip-audit>=2.10.1",
     "pre-commit>=4.7.0",
+    "types-pyyaml>=6.0.12.20261206",
 ]
 
 [tool.pytest.ini_options]
