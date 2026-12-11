@@ -1,0 +1,61 @@
+# The style registry (ADR-005): every style a built deck carries, each in exactly one family as
+# its light or dark variant, each setting every token of the contract in src/brand/contract.py.
+# The deck's `meta.style` names its starting style; `S` cycles family, `M` toggles light/dark,
+# and `?style=<family>&mode=<light|dark>` picks the starting look.
+#
+# The Architecture that Works values below stand in for its design system (ADR-001) until the
+# by-reference adapter exists; that adapter fills this same shape (style name -> token values).
+# Fonts name the brand font first and fall back to system fonts; no web fonts are loaded.
+default: atw-night
+
+families:
+  atw:
+    label: Architecture that Works
+    light: atw-chartroom
+    dark: atw-night
+  neutral:
+    label: Neutral
+    light: neutral-light
+    dark: neutral-dark
+
+styles:
+  atw-night:
+    --bg: "#0B1F3A"
+    --surface: "#071528"
+    --text: "#F7F5F0"
+    --muted: "#B4BFCE"
+    --accent: "#14B8A6"
+    --accent-text: "#2DD4BF"
+    --track: "#273950"
+    --font-display: '"Space Grotesk", ui-sans-serif, system-ui, sans-serif'
+    --font-body: "Inter, ui-sans-serif, system-ui, sans-serif"
+  atw-chartroom:
+    --bg: "#F7F5F0"
+    --surface: "#ECE8DF"
+    --text: "#0B1F3A"
+    --muted: "#3E5170"
+    --accent: "#0F766E" # teal-700, not teal-500: 3:1 as a mark on paper (ADR-008)
+    --accent-text: "#0B7A6E"
+    --track: "#DBDBDA"
+    --font-display: '"Space Grotesk", ui-sans-serif, system-ui, sans-serif'
+    --font-body: "Inter, ui-sans-serif, system-ui, sans-serif"
+  neutral-dark:
+    --bg: "#18181B"
+    --surface: "#0F0F11"
+    --text: "#F4F4F5"
+    --muted: "#D4D4D8"
+    --accent: "#60A5FA"
+    --accent-text: "#93C5FD"
+    --track: "#2E2E31"
+    --font-display: "Inter, ui-sans-serif, system-ui, sans-serif"
+    --font-body: "Inter, ui-sans-serif, system-ui, sans-serif"
+  neutral-light:
+    --bg: "#FFFFFF"
+    --surface: "#F3F4F6"
+    --text: "#111827"
+    --muted: "#374151"
+    --accent: "#2563EB"
+    --accent-text: "#1D4ED8"
+    --track: "#E7E8E9"
+    --font-display: "Inter, ui-sans-serif, system-ui, sans-serif"
+    --font-body: "Inter, ui-sans-serif, system-ui, sans-serif"

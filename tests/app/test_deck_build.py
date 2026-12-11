@@ -1,9 +1,12 @@
 """Building a deck.yaml into one self-contained HTML file (src/deck/), by what the build does."""
 
+import json
+import re
 from pathlib import Path
 
 import pytest
 
+from src.brand.contract import TOKENS
 from src.deck.build import main
 from src.deck.files import FileSystem
 
@@ -57,7 +60,7 @@ def test_a_two_slide_deck_builds_into_one_offline_html_file(
     assert list(files.writes) == [OUT]
     page = files.writes[OUT]
     assert page.startswith("<!doctype html>")
-    assert '<html lang="en">' in page
+    assert '<html lang="en" data-style="atw-night">' in page
     assert "<title>Quarterly pitch</title>" in page
     assert "Opening act" in page and "Closing act" in page
     assert "<style>" in page and "<script>" in page
@@ -170,6 +173,17 @@ SLIDE = "  - pattern: cover\n    title: A\n"
         ("meta:\n  title: T\nslides:\n  - cover\n", "slide 1: 'slide' must be map"),
         ("- a\n- b\n", "deck: 'deck' must be map"),
         ("meta: [unclosed\n", "not valid YAML"),
+        (
+            "meta:\n  title: T\n  style: x\nslides:\n" + SLIDE,
+            (
+                "deck.yaml: meta.style 'x' is unknown; known styles: "
+                "atw-chartroom, atw-night, neutral-dark, neutral-light"
+            ),
+        ),
+        (
+            "meta:\n  title: T\n  style: [x]\nslides:\n" + SLIDE,
+            "meta: 'style' must be string",
+        ),
     ],
     ids=[
         "empty title",
@@ -190,6 +204,8 @@ SLIDE = "  - pattern: cover\n    title: A\n"
         "slide not a mapping",
         "deck not a mapping",
         "invalid yaml",
+        "unknown style",
+        "style not a string",
     ],
 )
 def test_an_invalid_deck_fails_naming_the_field_and_writes_nothing(
@@ -242,3 +258,104 @@ def test_the_output_path_can_be_chosen(tmp_path: Path) -> None:
 
     assert main([str(DECK), "-o", str(out)], files) == 0
     assert list(files.writes) == [out]
+
+
+COVER = """\
+meta:
+  title: Styled pitch
+  style: {style}
+slides:
+  - pattern: cover
+    title: One look, four styles
+    kicker: Brand
+    byline: The team
+"""
+
+
+def styled(style: str) -> str:
+    code, files = build(COVER.format(style=style))
+    assert code == 0
+    return files.writes[OUT]
+
+
+def test_a_built_deck_holds_every_style_and_starts_in_meta_style() -> None:
+    page = styled("neutral-light")
+
+    assert '<html lang="en" data-style="neutral-light">' in page
+    blocks = dict(re.findall(r':root\[data-style="([a-z-]+)"\] \{([^}]*)\}', page))
+    assert sorted(blocks) == [
+        "atw-chartroom",
+        "atw-night",
+        "neutral-dark",
+        "neutral-light",
+    ]
+    for body in blocks.values():
+        for token in TOKENS:
+            assert f"{token}: " in body
+    data = re.search(
+        r'<script type="application/json" id="deck-styles">(.*?)</script>', page
+    )
+    assert data is not None
+    looks = json.loads(data.group(1))
+    assert [(f["name"], f["light"], f["dark"]) for f in looks["families"]] == [
+        ("atw", "atw-chartroom", "atw-night"),
+        ("neutral", "neutral-light", "neutral-dark"),
+    ]
+    assert looks["start"] == {"family": "neutral", "mode": "light"}
+
+
+def test_the_engine_css_uses_contract_tokens_only() -> None:
+    css = (Path(__file__).parents[2] / "src/deck/engine/deck.css").read_text(
+        encoding="utf-8"
+    )
+
+    assert re.search(r"#[0-9A-Fa-f]{3,8}\b", css) is None
+    assert "rgb" not in css and "hsl" not in css
+    for prop in ("color", "background", "font-family"):
+        for value in re.findall(rf"(?<![-\w]){prop}: ([^;]+);", css):
+            assert value.startswith("var(--"), (prop, value)
+
+
+def test_the_page_script_switches_family_mode_and_url_parameter() -> None:
+    page = styled("atw-night")
+    script = page.split("<script>")[1]
+
+    assert "s: () => setStyle(nextFamily(), mode)" in script
+    assert "m: () => setStyle(family, mode === 'dark' ? 'light' : 'dark')" in script
+    assert "e.key.toLowerCase()" in script
+    assert "new URLSearchParams(location.search)" in script
+    assert "params.get('style')" in script and "params.get('mode')" in script
+    assert "document.documentElement.dataset.style = f[m]" in script
+    assert "location.reload" not in script and "innerHTML" not in script
+    # The look keys sit behind the same guard as navigation: modifiers and typing.
+    guard = script.index("typing(e.target)) return;")
+    assert guard < script.index("looksKeys[e.key.toLowerCase()]")
+
+
+def test_slide_markup_is_identical_whichever_style_the_deck_starts_in() -> None:
+    def slides(page: str) -> str:
+        return page[page.index('<main id="deck">') : page.index("</main>")]
+
+    pages = [styled(s) for s in ("atw-night", "neutral-light", "neutral-dark")]
+
+    assert slides(pages[0]) == slides(pages[1]) == slides(pages[2])
+    assert "One look, four styles" in slides(pages[0])
+    assert (
+        styled("atw-night")
+        == build(COVER.replace("  style: {style}\n", ""))[1].writes[OUT]
+    )
+
+
+def test_a_bad_style_registry_fails_the_build_and_writes_nothing(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from src.brand.registry import STYLES_PATH
+
+    broken = STYLES_PATH.read_text(encoding="utf-8").replace(
+        '    --muted: "#374151"\n', ""
+    )
+    files = FakeFiles({DECK: TWO_COVERS, STYLES_PATH: broken})
+
+    assert main([str(DECK)], files) == 1
+    assert files.writes == {}
+    assert capsys.readouterr().err == "neutral-light: token --muted is missing\n"
