@@ -1,9 +1,12 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-style="{{ deck.meta.style }}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{{ deck.meta.title }}</title>
+<style>
+{{ style_css }}
+</style>
 <style>
 {{ css }}
 </style>
@@ -16,6 +19,7 @@
 </section>
 {% endfor %}</main>
 <span id="hud-count" class="hud-count" aria-live="polite">1 / {{ deck.slides|length }}</span>
+<script type="application/json" id="deck-styles">{{ switch_data }}</script>
 <script>
 {{ js }}
 </script>

@@ -1,13 +1,16 @@
 """The build command: ``uv run python -m src.deck.build <deck.yaml> [-o <out.html>]``.
 
-Loads the deck, renders it and writes one self-contained HTML file. A deck error prints one
-line naming the deck file and the failing field to stderr, writes nothing and exits 1.
+Loads the style registry and the deck, renders it and writes one self-contained HTML file
+carrying every style. A style or deck error prints one line naming what fails to stderr,
+writes nothing and exits 1.
 """
 
 import argparse
 import sys
 from pathlib import Path
 
+from src.brand.contract import StyleError
+from src.brand.registry import load_styles
 from src.deck.files import Files, FileSystem
 from src.deck.loader import load_deck
 from src.deck.render import load_assets, render
@@ -30,11 +33,12 @@ def main(argv: list[str] | None = None, files: Files | None = None) -> int:
     files = files or FileSystem()
     out: Path = args.out or args.deck.parent / "build" / "deck.html"
     try:
-        deck = load_deck(files, args.deck)
-    except DeckError as err:
+        styles = load_styles(files)
+        deck = load_deck(files, args.deck, styles)
+    except (StyleError, DeckError) as err:
         print(err, file=sys.stderr)
         return 1
-    files.write_text(out, render(deck, load_assets(files)))
+    files.write_text(out, render(deck, load_assets(files), styles))
     print(f"wrote {out} ({len(deck.slides)} slides)")
     return 0
 

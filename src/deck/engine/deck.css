@@ -1,9 +1,11 @@
+/* Layout only: every colour and font is a contract token (src/brand/contract.py), set per
+   style by the scoped blocks before this sheet. No raw colour or font name belongs here. */
 *, *::before, *::after { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
 body {
-  background: #0f1115;
-  color: #f2f2f0;
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-body);
   overflow: hidden;
 }
 #deck { height: 100vh; }
@@ -13,19 +15,20 @@ body {
   padding: 8vh 8vw;
   flex-direction: column;
   justify-content: center;
+  background: var(--bg);
 }
 .slide.is-active { display: flex; }
 .progress {
   position: fixed;
   inset: 0 0 auto 0;
   height: 4px;
-  background: rgba(255, 255, 255, 0.12);
+  background: var(--track);
 }
 #hud-bar {
   display: block;
   height: 100%;
   width: 0;
-  background: #f0b429;
+  background: var(--accent);
   transition: width 0.2s ease;
 }
 .hud-count {
@@ -34,11 +37,16 @@ body {
   bottom: 1rem;
   font-size: 0.9rem;
   font-variant-numeric: tabular-nums;
-  opacity: 0.7;
+  color: var(--muted);
 }
 .cover { max-width: 60rem; }
-.cover h1 { font-size: clamp(2.5rem, 7vw, 6rem); line-height: 1.05; margin: 0.2em 0; }
-.cover .kicker { text-transform: uppercase; letter-spacing: 0.12em; color: #f0b429; margin: 0; }
-.cover .lead { font-size: clamp(1.2rem, 2.4vw, 2rem); opacity: 0.85; margin: 0.4em 0 0; }
-.cover .byline { margin-top: 2em; opacity: 0.6; }
+.cover h1 {
+  font-family: var(--font-display);
+  font-size: clamp(2.5rem, 7vw, 6rem);
+  line-height: 1.05;
+  margin: 0.2em 0;
+}
+.cover .kicker { text-transform: uppercase; letter-spacing: 0.12em; color: var(--accent-text); margin: 0; }
+.cover .lead { font-size: clamp(1.2rem, 2.4vw, 2rem); margin: 0.4em 0 0; }
+.cover .byline { margin-top: 2em; color: var(--muted); }
 @media (prefers-reduced-motion: reduce) { #hud-bar { transition: none; } }

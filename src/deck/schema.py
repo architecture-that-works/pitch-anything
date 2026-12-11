@@ -20,7 +20,7 @@ class Fields:
 
 
 DECK_FIELDS = Fields(required=frozenset({"meta", "slides"}))
-META_FIELDS = Fields(required=frozenset({"title"}))
+META_FIELDS = Fields(required=frozenset({"title"}), optional=frozenset({"style"}))
 # Every field of a slide is a string except `pattern`, which selects one of these layouts.
 PATTERN_FIELDS: dict[str, Fields] = {
     "cover": Fields(
@@ -34,6 +34,7 @@ KNOWN_PATTERNS = tuple(sorted(PATTERN_FIELDS))
 @dataclass(frozen=True)
 class Meta:
     title: str
+    style: str  # the starting style, a name from the brand registry
 
 
 @dataclass(frozen=True)

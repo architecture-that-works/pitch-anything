@@ -5,6 +5,7 @@ from typing import Any
 
 import yaml
 
+from src.brand.contract import StyleRegistry
 from src.deck.files import DeckSource
 from src.deck.schema import (
     DECK_FIELDS,
@@ -23,8 +24,10 @@ class _Invalid(Exception):
     """A field that fails the schema; load_deck prefixes the deck's name."""
 
 
-def load_deck(source: DeckSource, path: Path) -> Deck:
-    """The typed deck at ``path``, or DeckError naming the file and the failing field."""
+def load_deck(source: DeckSource, path: Path, styles: StyleRegistry) -> Deck:
+    """The typed deck at ``path``, or DeckError naming the file and the failing field.
+
+    ``styles`` is the registry ``meta.style`` must name a style of."""
     try:
         data = yaml.safe_load(source.read_text(path))
     except OSError as err:
@@ -34,7 +37,7 @@ def load_deck(source: DeckSource, path: Path) -> Deck:
     except yaml.YAMLError as err:
         raise DeckError(f"{path.name}: not valid YAML ({_first_line(err)})") from err
     try:
-        return _deck(data)
+        return _deck(data, styles)
     except _Invalid as err:
         raise DeckError(f"{path.name}: {err}") from err
 
@@ -43,7 +46,7 @@ def _first_line(err: yaml.YAMLError) -> str:
     return str(err).strip().splitlines()[0]
 
 
-def _deck(data: Any) -> Deck:
+def _deck(data: Any, styles: StyleRegistry) -> Deck:
     if not isinstance(data, dict):
         raise _Invalid("the deck must be a mapping with meta and slides")
     _check_keys(data, DECK_FIELDS, "")
@@ -51,16 +54,20 @@ def _deck(data: Any) -> Deck:
     if not isinstance(slides, list):
         raise _Invalid("slides must be a list")
     return Deck(
-        meta=_meta(data["meta"]),
+        meta=_meta(data["meta"], styles),
         slides=tuple(_slide(s, f"slides[{i}]") for i, s in enumerate(slides, 1)),
     )
 
 
-def _meta(data: Any) -> Meta:
+def _meta(data: Any, styles: StyleRegistry) -> Meta:
     if not isinstance(data, dict):
         raise _Invalid("meta must be a mapping")
     _check_keys(data, META_FIELDS, "meta.")
-    return Meta(title=_text(data, "title", "meta."))
+    style = _text(data, "style", "meta.") if "style" in data else styles.default
+    if style not in styles.styles:
+        known = ", ".join(styles.names())
+        raise _Invalid(f"meta.style {style!r} is unknown; known styles: {known}")
+    return Meta(title=_text(data, "title", "meta."), style=style)
 
 
 def _slide(data: Any, where: str) -> CoverSlide:
