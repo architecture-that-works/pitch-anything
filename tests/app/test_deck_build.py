@@ -212,6 +212,17 @@ def test_a_deck_file_that_cannot_be_read_fails_with_one_line(
     assert list(tmp_path.iterdir()) == []
 
 
+def test_a_deck_file_that_is_not_utf8_fails_with_one_line(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    deck = tmp_path / "deck.yaml"
+    deck.write_bytes(b"meta:\n  title: Caf\xe9 pitch\nslides:\n" + SLIDE.encode())
+
+    assert main([str(deck)]) == 1
+    assert capsys.readouterr().err == "deck.yaml: is not UTF-8 text\n"
+    assert list(tmp_path.iterdir()) == [deck]
+
+
 def test_the_output_path_can_be_chosen(tmp_path: Path) -> None:
     files = FakeFiles({DECK: TWO_COVERS})
     out = tmp_path / "elsewhere.html"

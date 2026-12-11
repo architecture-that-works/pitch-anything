@@ -29,6 +29,8 @@ def load_deck(source: DeckSource, path: Path) -> Deck:
         data = yaml.safe_load(source.read_text(path))
     except OSError as err:
         raise DeckError(f"{path.name}: cannot be read ({err.strerror})") from err
+    except UnicodeDecodeError as err:
+        raise DeckError(f"{path.name}: is not UTF-8 text") from err
     except yaml.YAMLError as err:
         raise DeckError(f"{path.name}: not valid YAML ({_first_line(err)})") from err
     try:
