@@ -36,6 +36,9 @@ class FakeFiles:
             return self.files[path]
         return FileSystem().read_text(path)
 
+    def list_names(self, folder: Path, suffix: str) -> list[str]:
+        return FileSystem().list_names(folder, suffix)
+
     def write_text(self, path: Path, text: str) -> None:
         self.writes[path] = text
 
@@ -58,6 +61,7 @@ def test_a_two_slide_deck_builds_into_one_offline_html_file(
     assert "<title>Quarterly pitch</title>" in page
     assert "Opening act" in page and "Closing act" in page
     assert "<style>" in page and "<script>" in page
+    assert "<!-- contract" not in page
     assert "http://" not in page and "https://" not in page
     assert f"{OUT} (2 slides)" in capsys.readouterr().out
 
@@ -115,7 +119,7 @@ def test_a_deck_without_meta_title_fails_and_writes_nothing(
 
     assert code != 0
     assert files.writes == {}
-    assert "deck.yaml: meta.title is required" in capsys.readouterr().err
+    assert capsys.readouterr().err == "deck.yaml: meta: 'title' is required\n"
 
 
 SLIDE = "  - pattern: cover\n    title: A\n"
@@ -124,38 +128,47 @@ SLIDE = "  - pattern: cover\n    title: A\n"
 @pytest.mark.parametrize(
     ("deck_text", "message"),
     [
-        ("meta:\n  title: ''\nslides:\n" + SLIDE, "meta.title is required"),
-        ("slides:\n" + SLIDE, "meta is required"),
-        ("meta:\n  title: T\n", "slides is required"),
-        ("meta:\n  title: T\nslides: []\n", "slides is required"),
-        ("meta:\n  title: T\nslides: cover\n", "slides must be a list"),
-        ("meta:\n  title: T\nslides:\n" + SLIDE + "extra: 1\n", "unknown field extra"),
-        ("meta:\n  title: T\n  lang: nl\nslides:\n" + SLIDE, "unknown field meta.lang"),
+        ("meta:\n  title: ''\nslides:\n" + SLIDE, "meta: 'title' is required"),
+        ("slides:\n" + SLIDE, "deck: 'meta' is required"),
+        ("meta:\n  title: T\n", "deck: 'slides' is required"),
+        ("meta:\n  title: T\nslides: []\n", "deck: 'slides' is required"),
+        ("meta:\n  title: T\nslides: cover\n", "deck: 'slides' must be list"),
+        (
+            "meta:\n  title: T\nslides:\n" + SLIDE + "extra: 1\n",
+            "deck: unknown field 'extra'",
+        ),
+        (
+            "meta:\n  title: T\n  foo: nl\nslides:\n" + SLIDE,
+            "meta: unknown field 'foo'",
+        ),
         (
             "meta:\n  title: T\nslides:\n" + SLIDE + "    foo: x\n",
-            "unknown field slides[1].foo",
+            "slide 1 (cover): unknown field 'foo'",
         ),
         (
             "meta:\n  title: T\nslides:\n  - pattern: quote\n    title: A\n",
-            "slides[1].pattern 'quote' is unknown; known patterns: cover",
+            "slide 1: unknown pattern 'quote'; known patterns: cover",
         ),
-        ("meta:\n  title: T\nslides:\n  - title: A\n", "slides[1].pattern is required"),
+        (
+            "meta:\n  title: T\nslides:\n  - title: A\n",
+            "slide 1: 'pattern' is required",
+        ),
         (
             "meta:\n  title: T\nslides:\n  - pattern: [cover]\n    title: A\n",
             "known patterns: cover",
         ),
         (
             "meta:\n  title: T\nslides:\n  - pattern: cover\n",
-            "slides[1].title is required",
+            "slide 1 (cover): 'title' is required",
         ),
         (
-            "meta:\n  title: T\nslides:\n  - pattern: cover\n    title: 3\n",
-            "slides[1].title must be a string",
+            "meta:\n  title: T\nslides:\n  - pattern: cover\n    title: true\n",
+            "slide 1 (cover): 'title' must be string",
         ),
-        ("meta:\n  title: [T]\nslides:\n" + SLIDE, "meta.title must be a string"),
-        ("meta: T\nslides:\n" + SLIDE, "meta must be a mapping"),
-        ("meta:\n  title: T\nslides:\n  - cover\n", "slides[1] must be a mapping"),
-        ("- a\n- b\n", "the deck must be a mapping"),
+        ("meta:\n  title: [T]\nslides:\n" + SLIDE, "meta: 'title' must be string"),
+        ("meta: T\nslides:\n" + SLIDE, "deck: 'meta' must be map"),
+        ("meta:\n  title: T\nslides:\n  - cover\n", "slide 1: 'slide' must be map"),
+        ("- a\n- b\n", "deck: 'deck' must be map"),
         ("meta: [unclosed\n", "not valid YAML"),
     ],
     ids=[

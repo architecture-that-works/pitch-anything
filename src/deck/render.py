@@ -7,8 +7,9 @@ from pathlib import Path
 from jinja2 import DictLoader, Environment, StrictUndefined
 from markupsafe import Markup
 
+from src.deck.contract import Pattern
 from src.deck.files import Reader
-from src.deck.schema import KNOWN_PATTERNS, Deck
+from src.deck.structure import Deck
 
 _HERE = Path(__file__).parent
 _SHELL = "shell"
@@ -16,7 +17,7 @@ _SHELL = "shell"
 
 @dataclass(frozen=True)
 class EngineAssets:
-    """The engine's page shell, CSS and script, and one template per layout pattern."""
+    """The engine's page shell, CSS and script, and one template body per layout pattern."""
 
     shell: str
     css: str
@@ -24,17 +25,14 @@ class EngineAssets:
     patterns: Mapping[str, str]
 
 
-def load_assets(reader: Reader) -> EngineAssets:
-    """The engine's own files, read through ``reader``."""
+def load_assets(reader: Reader, patterns: Mapping[str, Pattern]) -> EngineAssets:
+    """The engine's own files, read through ``reader``, and the loaded layout templates."""
     engine = _HERE / "engine"
     return EngineAssets(
         shell=reader.read_text(engine / "shell.html"),
         css=reader.read_text(engine / "deck.css"),
         js=reader.read_text(engine / "deck.js"),
-        patterns={
-            p: reader.read_text(_HERE / "patterns" / f"{p}.html")
-            for p in KNOWN_PATTERNS
-        },
+        patterns={name: p.body for name, p in patterns.items()},
     )
 
 

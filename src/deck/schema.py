@@ -1,51 +1,53 @@
-"""The one definition of a deck (ADR-006): its fields per level, the typed model, its error."""
+"""The JSON Schema of a whole deck, built from the one structure definition. Pure: no I/O."""
 
-from dataclasses import dataclass
+from collections.abc import Mapping
+from typing import Any
 
+from pydantic import BaseModel
 
-class DeckError(Exception):
-    """A deck that cannot be built; the message names the deck file and the failing field."""
+from src.deck.structure import DeckMeta, SlideBase
 
-
-@dataclass(frozen=True)
-class Fields:
-    """The keys allowed at one level of the deck: those it must have and those it may have."""
-
-    required: frozenset[str]
-    optional: frozenset[str] = frozenset()
-
-    @property
-    def allowed(self) -> frozenset[str]:
-        return self.required | self.optional
+DIALECT = "https://json-schema.org/draft/2020-12/schema"
 
 
-DECK_FIELDS = Fields(required=frozenset({"meta", "slides"}))
-META_FIELDS = Fields(required=frozenset({"title"}))
-# Every field of a slide is a string except `pattern`, which selects one of these layouts.
-PATTERN_FIELDS: dict[str, Fields] = {
-    "cover": Fields(
-        required=frozenset({"title"}),
-        optional=frozenset({"kicker", "subtitle", "byline"}),
-    ),
-}
-KNOWN_PATTERNS = tuple(sorted(PATTERN_FIELDS))
+def build_deck_schema(patterns: Mapping[str, type[SlideBase]]) -> dict[str, Any]:
+    """A draft 2020-12 schema: ``meta`` from DeckMeta, and per pattern one if/then branch
+    holding the common plus layout fields, their required list and no other properties."""
+    defs: dict[str, Any] = {}
+    branches = [
+        {
+            "if": {"properties": {"pattern": {"const": name}}, "required": ["pattern"]},
+            "then": _object(model, defs),
+        }
+        for name, model in sorted(patterns.items())
+    ]
+    schema: dict[str, Any] = {
+        "$schema": DIALECT,
+        "title": "pitch-anything deck",
+        "type": "object",
+        "required": ["meta", "slides"],
+        "additionalProperties": False,
+        "properties": {
+            "meta": _object(DeckMeta, defs),
+            "slides": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                    "type": "object",
+                    "required": ["pattern"],
+                    "properties": {"pattern": {"enum": sorted(patterns)}},
+                    "allOf": branches,
+                },
+            },
+        },
+    }
+    if defs:
+        schema["$defs"] = defs
+    return schema
 
 
-@dataclass(frozen=True)
-class Meta:
-    title: str
-
-
-@dataclass(frozen=True)
-class CoverSlide:
-    title: str
-    kicker: str | None = None
-    subtitle: str | None = None
-    byline: str | None = None
-    pattern: str = "cover"
-
-
-@dataclass(frozen=True)
-class Deck:
-    meta: Meta
-    slides: tuple[CoverSlide, ...]
+def _object(model: type[BaseModel], defs: dict[str, Any]) -> dict[str, Any]:
+    """The model's own schema, its ``$defs`` moved to the root (refs already point there)."""
+    schema = model.model_json_schema()
+    defs.update(schema.pop("$defs", {}))
+    return schema

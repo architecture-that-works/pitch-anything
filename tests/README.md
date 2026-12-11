@@ -13,7 +13,7 @@ One folder per kind of test. Each folder of the repository, and where it is test
 
 | Folder of the repository | Tested in | How |
 |---|---|---|
-| `src/` (`main.py`, `config.py`), `src/utils/`, `src/deck/` | `tests/app/` | pytest, by what the code does: the HTTP server answers requests, the schema accepts and rejects states, a deck builds into one offline HTML file. Counted by the 80% coverage gate for `src/` |
+| `src/` (`main.py`, `config.py`), `src/utils/`, `src/deck/` | `tests/app/` | pytest, by what the code does: the HTTP server answers requests, the schema accepts and rejects states, a deck builds into one offline HTML file, a deck is checked strictly against its one structure definition and its JSON Schema (fixtures in `tests/app/fixtures/`). Counted by the 80% coverage gate for `src/` |
 | `docs/adr/`, `AGENTS.md`, `CONTEXT.md` and the other documents | `.github/checks/` | the checks job, not a test |
 | the PowerShell scripts as source: the Library/Runnable contract, the GraphQL budget, the engine boundary, the settings table | `.github/checks/` | the checks job, not a test |
 | the size of the Python code: a module under `src/`, and every function's complexity, arguments and statements | `.github/checks/`; the `[tool.ruff.lint]` section of `pyproject.toml` | the checks job and the lint job, not a test |

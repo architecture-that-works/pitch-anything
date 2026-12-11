@@ -1,3 +1,10 @@
+<!-- contract
+fields:
+  - {name: kicker, type: str, use: "a short line above the title"}
+  - {name: title, type: str, required: true, use: "the deck's opening title"}
+  - {name: subtitle, type: str, use: "one line under the title"}
+  - {name: byline, type: str, use: "who presents"}
+-->
 <div class="cover">
 {% if s.kicker %}  <p class="kicker">{{ s.kicker }}</p>
 {% endif %}  <h1>{{ s.title }}</h1>

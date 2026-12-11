@@ -8,6 +8,10 @@ from typing import Protocol
 class Reader(Protocol):
     def read_text(self, path: Path) -> str: ...
 
+    def list_names(self, folder: Path, suffix: str) -> list[str]:
+        """The sorted names (without ``suffix``) of the files in ``folder`` ending in it."""
+        ...
+
 
 class Writer(Protocol):
     def write_text(self, path: Path, text: str) -> None: ...
@@ -26,6 +30,9 @@ class FileSystem:
 
     def read_text(self, path: Path) -> str:
         return path.read_text(encoding="utf-8")
+
+    def list_names(self, folder: Path, suffix: str) -> list[str]:
+        return sorted(p.name.removesuffix(suffix) for p in folder.glob(f"*{suffix}"))
 
     def write_text(self, path: Path, text: str) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)

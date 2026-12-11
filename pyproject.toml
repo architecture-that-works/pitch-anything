@@ -20,6 +20,7 @@ dev = [
     "pip-audit>=2.10.1",
     "pre-commit>=4.7.0",
     "types-pyyaml>=6.0.12.20261206",
+    "jsonschema>=4.26.0",
 ]
 
 [tool.pytest.ini_options]

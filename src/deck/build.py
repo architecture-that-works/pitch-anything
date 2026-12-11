@@ -1,17 +1,21 @@
 """The build command: ``uv run python -m src.deck.build <deck.yaml> [-o <out.html>]``.
 
-Loads the deck, renders it and writes one self-contained HTML file. A deck error prints one
-line naming the deck file and the failing field to stderr, writes nothing and exits 1.
+Loads the deck, checks it strictly against its structure definition, renders it and writes
+one self-contained HTML file. A deck that cannot be read prints one line naming the deck file;
+a deck with findings prints one line per finding, prefixed with the deck file, to stderr.
+Either way it writes nothing and exits 1.
 """
 
 import argparse
 import sys
 from pathlib import Path
 
+from src.deck.contract import load_patterns, models
 from src.deck.files import Files, FileSystem
-from src.deck.loader import load_deck
+from src.deck.loader import read_deck, to_deck
 from src.deck.render import load_assets, render
-from src.deck.schema import DeckError
+from src.deck.structure import DeckError
+from src.deck.validate import validate_deck
 
 
 def main(argv: list[str] | None = None, files: Files | None = None) -> int:
@@ -30,11 +34,18 @@ def main(argv: list[str] | None = None, files: Files | None = None) -> int:
     files = files or FileSystem()
     out: Path = args.out or args.deck.parent / "build" / "deck.html"
     try:
-        deck = load_deck(files, args.deck)
+        data = read_deck(files, args.deck)
     except DeckError as err:
         print(err, file=sys.stderr)
         return 1
-    files.write_text(out, render(deck, load_assets(files)))
+    patterns = load_patterns(files)
+    findings = validate_deck(data, models(patterns))
+    for finding in findings:
+        print(f"{args.deck.name}: {finding.message}", file=sys.stderr)
+    if findings:
+        return 1
+    deck = to_deck(data, models(patterns))
+    files.write_text(out, render(deck, load_assets(files, patterns)))
     print(f"wrote {out} ({len(deck.slides)} slides)")
     return 0
 
