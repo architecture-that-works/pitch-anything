@@ -52,7 +52,7 @@ _SCHEMES = ("http://", "https://", "mailto:", "#")
 
 def _safe_link(value: str) -> str:
     """A link the page may follow: never a ``javascript:`` or other script-running target."""
-    if not value.lower().startswith(_SCHEMES):
+    if not value.startswith(_SCHEMES):
         raise ValueError("a link starting with http://, https://, mailto: or #")
     return value
 

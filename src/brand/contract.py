@@ -30,6 +30,7 @@ CONTRAST_PAIRS: tuple[tuple[str, str, float], ...] = (
     ("--accent-text", "--bg", 4.5),
     ("--text", "--surface", 4.5),
     ("--muted", "--surface", 4.5),
+    ("--accent-text", "--surface", 4.5),  # the card tag
     ("--accent", "--bg", 3.0),
 )
 

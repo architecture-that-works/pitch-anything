@@ -161,6 +161,18 @@ def test_a_failing_pair_names_both_tokens_and_both_ratios() -> None:
     assert failure.ratio < 4.5
 
 
+def test_accent_text_on_the_surface_must_pass_as_text() -> None:
+    # The card tag sets --accent-text on --surface; the old chartroom teal was 4.27:1 there.
+    tokens = dict(load_styles(FileSystem()).get("atw-chartroom").tokens)
+    tokens["--accent-text"] = "#0B7A6E"
+
+    failures = check_contrast(Style("old-teal", tokens))
+
+    assert [(f.fg, f.bg, f.required) for f in failures] == [
+        ("--accent-text", "--surface", 4.5)
+    ]
+
+
 @pytest.mark.parametrize("text", ["- a\n", "default: [unclosed\n", "styles: {}\n"])
 def test_a_registry_of_the_wrong_shape_fails(text: str) -> None:
     with pytest.raises(StyleError):

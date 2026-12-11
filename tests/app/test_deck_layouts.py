@@ -154,6 +154,11 @@ def _with(pattern: str, path: str, value: Any) -> dict[str, Any]:
             "slide 1 (closing): 'links[1].url' must be a link starting with http",
         ),
         (
+            # Same rule as the schema pattern: schemes are lower-case.
+            _with("closing", "links.0.url", "HTTPS://example.org"),
+            "slide 1 (closing): 'links[1].url' must be a link starting with http",
+        ),
+        (
             {"pattern": "compare", "title": "T", "left_label": "A", "right_label": "B"},
             "slide 1 (compare): 'rows' is required",
         ),
@@ -172,6 +177,7 @@ def _with(pattern: str, path: str, value: Any) -> dict[str, Any]:
         "unknown visual kind",
         "integer as text",
         "script link",
+        "upper-case scheme",
         "missing list",
         "unknown layout",
     ],
