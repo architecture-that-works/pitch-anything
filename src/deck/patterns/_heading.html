@@ -1,0 +1,10 @@
+{% if s.kicker or s.title %}<header class="head">
+{% if s.kicker %}  <p class="kicker">{{ s.kicker }}</p>
+{% endif %}{% if s.title %}  <h2>{{ s.title }}</h2>
+{% endif %}{% if s.body is defined and s.body %}  <p class="head-body">{{ s.body }}</p>
+{% endif %}</header>
+{% endif %}<style>
+.head { display: flex; flex-direction: column; gap: 0.4em; max-width: 52rem; margin-bottom: 1.6em; }
+.head h2 { font-size: clamp(1.8rem, 4.2vw, 3.6rem); line-height: 1.08; letter-spacing: -0.02em; margin: 0; }
+.head-body { font-size: clamp(1.05rem, 1.8vw, 1.5rem); line-height: 1.4; color: var(--muted); margin: 0; max-width: 46ch; }
+</style>

@@ -1,0 +1,20 @@
+<!-- contract
+fields:
+  - {name: kicker, type: str, use: "a short line above the title"}
+  - {name: title, type: str, use: "what the agenda is called"}
+  - {name: points, type: list, items: str, required: true, min: 2, max: 6, use: "the parts of the talk, in order"}
+  - {name: current, type: int, use: "the number of the part you are in now (1 is the first); earlier parts show as done"}
+-->
+<div class="agenda">
+{% include "_heading" %}  <ol class="agenda-list">
+{% for p in s.points %}    <li{% if s.current == loop.index %} class="now" aria-current="step"{% elif s.current and loop.index < s.current %} class="done"{% endif %}>{{ p }}</li>
+{% endfor %}  </ol>
+</div>
+<style>
+.agenda-list { list-style: none; counter-reset: part; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5em; }
+.agenda-list li { counter-increment: part; display: flex; gap: 1em; align-items: baseline; font: 600 clamp(1.4rem, 3.2vw, 2.6rem)/1.2 var(--font-display); color: var(--muted); }
+.agenda-list li::before { content: counter(part, decimal-leading-zero); font: 500 0.5em var(--font-mono); color: var(--muted); }
+.agenda-list li.now { color: var(--text); }
+.agenda-list li.now::before { color: var(--accent-text); }
+.agenda-list li.done { color: var(--muted); }
+</style>

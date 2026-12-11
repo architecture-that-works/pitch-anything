@@ -1,0 +1,42 @@
+<!-- contract
+fields:
+  - {name: kicker, type: str, use: "a short line above the title"}
+  - {name: title, type: str, required: true, use: "the one concept this slide explains"}
+  - {name: body, type: str, use: "one line under the title"}
+  - {name: bullets, type: list, items: str, max: 5, use: "short supporting points"}
+  - {name: flip, type: bool, use: "put the visual on the left"}
+  - name: visual
+    type: map
+    use: "the supporting artefact beside the message: a code block or one number"
+    keys:
+      kind: {type: str, required: true, values: [code, stat], use: "code shows a code block, stat one number"}
+      code: {type: str, use: "the code, shown as written (kind code)"}
+      caption: {type: str, use: "a line under the code (kind code)"}
+      value: {type: str, use: "the number (kind stat)"}
+      suffix: {type: str, use: "a unit after the number, such as % (kind stat)"}
+      label: {type: str, use: "what the number means (kind stat)"}
+-->
+{% set v = s.visual %}<div class="split{% if s.flip %} flip{% endif %}{% if not v %} solo{% endif %}">
+  <div class="split-text">
+{% include "_heading" %}{% if s.bullets %}    <ul class="split-list">
+{% for b in s.bullets %}      <li>{{ b }}</li>
+{% endfor %}    </ul>
+{% endif %}  </div>
+{% if v %}  <div class="split-visual">
+{% if v.kind == "code" %}    <pre class="split-code term"><code>{{ v.code or "" }}</code></pre>
+{% if v.caption %}    <p class="split-caption">{{ v.caption }}</p>
+{% endif %}{% else %}    <p class="split-stat">{{ v.value or "" }}{{ v.suffix or "" }}</p>
+{% if v.label %}    <p class="split-caption">{{ v.label }}</p>
+{% endif %}{% endif %}  </div>
+{% endif %}</div>
+<style>
+.split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 5vw; align-items: center; }
+.split.solo { grid-template-columns: minmax(0, 1fr); }
+.split.flip .split-text { order: 2; }
+.split-list { margin: 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: 0.5em; font-size: clamp(1.05rem, 1.8vw, 1.5rem); line-height: 1.4; color: var(--muted); }
+.split-list li::marker { color: var(--accent); }
+.split-visual { display: flex; flex-direction: column; gap: 0.8em; }
+.split-code { background: var(--surface); color: var(--text); border: 1px solid var(--track); border-radius: 6px; padding: 1.4em 1.6em; margin: 0; font: clamp(0.85rem, 1.3vw, 1.15rem)/1.55 var(--font-mono); white-space: pre-wrap; overflow: hidden; }
+.split-stat { font: 700 clamp(3rem, 10vw, 8rem)/1 var(--font-display); letter-spacing: -0.04em; color: var(--accent-text); margin: 0; font-variant-numeric: tabular-nums; }
+.split-caption { font: 0.95rem var(--font-mono); color: var(--muted); margin: 0; }
+</style>

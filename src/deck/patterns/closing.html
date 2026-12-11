@@ -1,0 +1,26 @@
+<!-- contract
+fields:
+  - {name: kicker, type: str, use: "a short line above the title"}
+  - {name: title, type: str, required: true, use: "the last word: a question or a call to act"}
+  - {name: sub, type: str, use: "one line under the title"}
+  - {name: byline, type: str, use: "who presented"}
+  - name: links
+    type: list
+    max: 4
+    use: "where the audience goes next"
+    items:
+      label: {type: str, required: true, use: "the text of the link"}
+      url: {type: url, required: true, use: "where it points (http, https or mailto)"}
+-->
+<div class="closing">
+{% include "_heading" %}{% if s.sub %}  <p class="lead">{{ s.sub }}</p>
+{% endif %}{% if s.links %}  <p class="closing-links">{% for l in s.links %}<a href="{{ l.url }}">{{ l.label }}</a>{% endfor %}</p>
+{% endif %}{% if s.byline %}  <p class="byline">{{ s.byline }}</p>
+{% endif %}</div>
+<style>
+.closing { max-width: 56rem; }
+.closing .head { margin-bottom: 0.4em; }
+.closing .head h2 { font-size: clamp(2.2rem, 5.6vw, 4.8rem); line-height: 1.02; }
+.closing-links { display: flex; flex-wrap: wrap; gap: 0.6em 1.6em; margin: 1.6em 0 0; }
+.closing-links a { font: 500 1rem var(--font-mono); color: var(--accent-text); text-decoration: none; border-bottom: 1px solid var(--track); }
+</style>

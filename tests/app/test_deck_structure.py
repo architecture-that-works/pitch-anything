@@ -9,7 +9,14 @@ import pytest
 from jsonschema import Draft202012Validator
 
 from src.deck.commands import main
-from src.deck.contract import layout_model, load_patterns, models, split_contract
+from src.deck.contract import (
+    layout_model,
+    load_partials,
+    load_patterns,
+    models,
+    split_contract,
+    split_style,
+)
 from src.deck.files import FileSystem
 from src.deck.loader import read_deck
 from src.deck.schema import build_deck_schema
@@ -156,7 +163,9 @@ def test_schema_prints_to_stdout_with_each_field_described(
     schema = json.loads(capsys.readouterr().out)
     slides = schema["properties"]["slides"]["items"]
     assert slides["properties"]["pattern"]["enum"] == sorted(PATTERNS)
-    (cover,) = slides["allOf"]
+    branches = {b["if"]["properties"]["pattern"]["const"]: b for b in slides["allOf"]}
+    assert set(branches) == set(PATTERNS)
+    cover = branches["cover"]
     fields = cover["then"]["properties"]
     assert set(fields) == set(PATTERNS["cover"].model_fields)
     assert all(f.get("description") for f in fields.values())
@@ -255,6 +264,20 @@ def test_values_and_keys_become_checked_choices_and_map_keys() -> None:
         (contract("{name: x, type: str, values: [], use: u}"), "non-empty list"),
         (contract("{name: x, type: str, keys: [a], use: u}"), "not a map"),
         (contract("{name: x, type: map, keys: a, use: u}"), "list of names"),
+        (contract("{name: x, type: str, items: str, use: u}"), "has items but is not"),
+        (contract("{name: x, type: str, max: 2, use: u}"), "has max but is not a list"),
+        (contract("{name: x, type: list, items: int, use: u}"), "str or a key table"),
+        (contract("{name: x, type: list, min: -1, use: u}"), "must be counts"),
+        (contract("{name: x, type: list, max: true, use: u}"), "must be counts"),
+        (contract("{name: x, type: list, min: 3, max: 2, use: u}"), "min is above max"),
+        (
+            contract("{name: x, type: list, items: {a: {type: str, size: 1}}, use: u}"),
+            "unknown contract key 'size' in 'x.a'",
+        ),
+        (
+            contract("{name: x, type: map, keys: {a: {required: true}}, use: u}"),
+            "'x.a' needs a type",
+        ),
     ],
 )
 def test_a_broken_contract_is_a_definition_error(text: str, error: str) -> None:
@@ -299,3 +322,70 @@ def test_a_required_list_field_counts_an_empty_list_as_missing(value: Any) -> No
     (finding,) = validate_deck(_one(value), {"demo": model})
 
     assert (finding.field, finding.code) == ("x", "missing-field")
+
+
+def test_items_min_and_max_make_a_bounded_list_of_text_or_records() -> None:
+    model = layout_model(
+        "demo",
+        [
+            {"name": "points", "type": "list", "items": "str", "max": 2, "use": "u"},
+            {
+                "name": "rows",
+                "type": "list",
+                "required": True,
+                "min": 2,
+                "use": "u",
+                "items": {
+                    "left": {"type": "str", "required": True},
+                    "n": {"type": "int"},
+                    "go": {"type": "url"},
+                },
+            },
+        ],
+    )
+    rows = [{"left": "a", "n": 1, "go": "https://example.org"}, {"left": 2}]
+    ok = {"meta": {"title": "T"}, "slides": [{"pattern": "demo", "rows": rows}]}
+    assert validate_deck(ok, {"demo": model}) == []
+
+    ok["slides"][0] = {
+        "pattern": "demo",
+        "points": ["a", True, "c"],
+        "rows": [{"left": "", "n": "1", "go": "javascript:x"}, {"left": "b"}],
+    }
+    findings = validate_deck(ok, {"demo": model})
+
+    assert [(f.field, f.code, f.expected) for f in findings] == [
+        ("points", "bad-count", "at most 2 items"),
+        ("rows[1].left", "missing-field", "string"),
+        ("rows[1].n", "bad-type", "integer"),
+        (
+            "rows[1].go",
+            "bad-value",
+            "a link starting with http://, https://, mailto: or #",
+        ),
+    ]
+    ok["slides"][0] = {"pattern": "demo", "rows": [{"left": "a"}]}
+    (finding,) = validate_deck(ok, {"demo": model})
+    assert finding.message == "slide 1 (demo): 'rows' must have at least 2 items"
+
+
+def test_a_layout_file_carries_its_css_in_a_style_block_kept_out_of_the_slide() -> None:
+    text = (
+        contract("{name: title, type: str, use: u}")
+        + "<style>\n.demo { gap: 1em; }\n</style>\n"
+    )
+
+    _, rest = split_contract("demo", text)
+    template = split_style(rest)
+
+    assert template.body == "<p>{{ s.title }}</p>"
+    assert template.css == ".demo { gap: 1em; }\n"
+    assert split_style("<p>x</p>\n").css == ""
+
+
+def test_a_partial_is_not_a_layout_and_carries_its_own_css() -> None:
+    partials = load_partials(FileSystem())
+
+    assert set(partials) == {"_heading"}
+    assert ".head" in partials["_heading"].css
+    assert not any(name.startswith("_") for name in PATTERNS)

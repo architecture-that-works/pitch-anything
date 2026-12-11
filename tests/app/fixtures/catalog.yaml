@@ -1,0 +1,75 @@
+# One slide per known layout, invented content only (ADR-009). The layout tests build it and
+# check that its layouts are exactly the known layouts, so a new layout adds its slide here.
+meta:
+  title: The layout catalog
+  purpose: reference
+slides:
+  - pattern: cover
+    kicker: A field guide
+    title: Every layout once
+    subtitle: One slide per layout, built and checked on every change
+    byline: The deck team
+  - pattern: agenda
+    kicker: Today
+    title: Where we are going
+    points: [The problem, Three options, The plan, Next steps]
+    current: 2
+  - pattern: chapter
+    part: Part two
+    title: Options on the table
+    line: Each one priced, each one tested
+  - pattern: statement
+    kicker: The core message
+    text: Small steps, checked every time, beat one big leap.
+    sub: Every slide in this catalog follows the same rule.
+  - pattern: quote
+    text: Show the thing working, then explain why it works.
+    cite: A workshop participant
+    role: Product lead, Example Corp
+  - pattern: split
+    kicker: The format
+    title: Write text, get a deck
+    body: A slide is a few named fields.
+    bullets: [Pick a layout per slide, Fill in its fields, Build one offline page]
+    visual:
+      kind: code
+      code: "- pattern: quote\n  text: Keep it short & sharp <always>."
+      caption: deck.yaml
+  - pattern: cards
+    kicker: The options
+    title: Three ways forward
+    cards:
+      - {tag: Option A, title: Rebuild, body: Start fresh on a new base.}
+      - {tag: Option B, title: Refactor, body: Improve the current system in place.}
+      - {tag: Option C, title: Replace, body: Buy a ready-made product.}
+  - pattern: stats
+    kicker: So far
+    title: Small numbers, strict checks
+    stats:
+      - {value: 11, label: layouts in the catalog}
+      - {value: 2.5, prefix: "~", suffix: s, label: to build a deck}
+      - {value: 0, label: errors allowed before a deck ships, accent: true}
+    note: Invented figures for the catalog.
+  - pattern: compare
+    kicker: Why layouts
+    title: Hand-built slides against named layouts
+    left_label: Hand-built
+    right_label: With layouts
+    rows:
+      - {left: Every slide is a new design choice, right: Pick a layout and fill its fields}
+      - {left: Style drifts slide by slide, right: One theme sets every colour}
+  - pattern: timeline
+    kicker: The road
+    title: From pilot to rollout
+    events:
+      - {when: Q1, title: Pilot, body: One team tries it.}
+      - {when: Q2, title: Review, body: Keep what worked.}
+      - {when: Q3, title: Rollout}
+  - pattern: closing
+    kicker: Your turn
+    title: What will your next deck say?
+    sub: Start from one layout and grow.
+    byline: The deck team
+    links:
+      - {label: example.org/decks, url: "https://example.org/decks"}
+      - {label: Write to us, url: "mailto:team@example.org"}
