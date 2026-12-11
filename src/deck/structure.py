@@ -95,6 +95,11 @@ class DeckMeta(BaseModel):
     event: Text | None = Field(None, description="where the deck is given")
     purpose: Purpose | None = Field(None, description="why this deck exists")
     profile: Profile | None = Field(None, description="delivery mode")
+    style: Text | None = Field(
+        None,
+        description="the starting style, a style name from src/brand/styles.yaml "
+        "(default: the registry's default)",
+    )
 
 
 class SlideBase(BaseModel):

@@ -182,7 +182,7 @@ SLIDE = "  - pattern: cover\n    title: A\n"
         ),
         (
             "meta:\n  title: T\n  style: [x]\nslides:\n" + SLIDE,
-            "meta.style must be a string",
+            "meta: 'style' must be string",
         ),
     ],
     ids=[
