@@ -20,15 +20,12 @@ from src.deck.contract import (
 from src.deck.files import FileSystem
 from src.deck.loader import read_deck
 from src.deck.schema import build_deck_schema
-from src.deck.structure import TYPES, DefinitionError, SlideBase, Status
-from src.deck.themes import load_themes
-from src.deck.validate import Finding
-from src.deck.validate import validate_deck as validate_with_meta
+from src.deck.structure import TYPES, DefinitionError, Status
+from src.deck.validate import validate_deck
 
 FIXTURES = Path(__file__).parent / "fixtures" / "deck_structure"
 PATTERNS = models(load_patterns(FileSystem()))
-META = load_themes(FileSystem()).meta
-SCHEMA = Draft202012Validator(build_deck_schema(PATTERNS, META))
+SCHEMA = Draft202012Validator(build_deck_schema(PATTERNS))
 INVALID = {
     "unknown_field": (1, "subtitel", "unknown-field"),
     "bad_type": (1, "tags", "bad-type"),
@@ -37,10 +34,6 @@ INVALID = {
     "unknown_key": (1, "source", "unknown-key"),
     "unknown_pattern": (2, "pattern", "unknown-pattern"),
 }
-
-
-def validate_deck(deck: Any, patterns: dict[str, type[SlideBase]]) -> list[Finding]:
-    return validate_with_meta(deck, patterns, META)
 
 
 def fixture(name: str) -> Any:
@@ -158,7 +151,7 @@ def test_schema_writes_the_deck_schema_to_a_file(tmp_path: Path) -> None:
     assert main(["schema", "-o", str(out)]) == 0
 
     schema = json.loads(out.read_text(encoding="utf-8"))
-    assert schema == build_deck_schema(PATTERNS, META)
+    assert schema == build_deck_schema(PATTERNS)
     Draft202012Validator.check_schema(schema)
 
 
@@ -396,18 +389,3 @@ def test_a_partial_is_not_a_layout_and_carries_its_own_css() -> None:
     assert set(partials) == {"_heading"}
     assert ".head" in partials["_heading"].css
     assert not any(name.startswith("_") for name in PATTERNS)
-
-
-def test_the_schema_offers_the_style_families_and_the_theme_modes() -> None:
-    meta = build_deck_schema(PATTERNS, META)["properties"]["meta"]["properties"]
-
-    assert meta["style"]["enum"] == ["atw", "neutral", "studio"]
-    assert meta["style"]["default"] == "neutral"
-    assert meta["theme"]["enum"] == ["dark", "light"]
-    deck: dict[str, Any] = {
-        "meta": {"title": "T", "style": "atw", "theme": "light"},
-        "slides": [{"pattern": "cover", "title": "A"}],
-    }
-    assert validate_deck(deck, PATTERNS) == [] and SCHEMA.is_valid(deck)
-    deck["meta"]["style"] = "retro"
-    assert not SCHEMA.is_valid(deck)

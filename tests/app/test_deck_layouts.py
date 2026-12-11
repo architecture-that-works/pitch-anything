@@ -1,7 +1,7 @@
 """The everyday layouts of a talk (src/deck/patterns/, ADR-002, ADR-005): a deck naming them
 builds into one page in which each slide's text appears, a slide that breaks its layout's
-fields fails the build, layouts read colour and type from contract tokens only, and the deck
-picks one theme. All checked on the built HTML text (ADR-012)."""
+fields fails the build, and layouts read colour and type from the style contract tokens
+only. All checked on the built HTML text (ADR-012)."""
 
 import re
 from pathlib import Path
@@ -11,12 +11,11 @@ import pytest
 import yaml
 from markupsafe import escape
 
+from src.brand.contract import TOKENS
 from src.deck.build import main
 from src.deck.contract import PATTERNS_DIR, load_patterns, models
 from src.deck.files import FileSystem
 from src.deck.loader import read_deck, to_deck
-from src.deck.structure import DefinitionError
-from src.deck.themes import OPTIONAL_TOKENS, THEMES_DIR, TOKENS, load_themes
 from src.deck.words import visible_words
 
 CATALOG = Path(__file__).parent / "fixtures" / "catalog.yaml"
@@ -203,105 +202,7 @@ def test_no_layout_or_engine_rule_holds_a_raw_colour(path: Path) -> None:
 def test_every_token_a_layout_reads_is_a_contract_token(path: Path) -> None:
     used = set(re.findall(r"var\((--[\w-]+)", path.read_text(encoding="utf-8")))
 
-    assert used <= {*TOKENS, *OPTIONAL_TOKENS}
-
-
-def test_every_theme_sets_every_contract_token_and_belongs_to_a_family() -> None:
-    themes = load_themes(FileSystem())
-
-    assert sorted(themes.css) == sorted(p.stem for p in THEMES_DIR.glob("*.css"))
-    assert {"neutral.dark", "neutral.light", "atw.dark", "atw.light"} <= set(themes.css)
-    for name, css in themes.css.items():
-        for token in TOKENS:
-            assert f"{token}:" in css, (name, token)
-        assert RAW_COLOUR.search(css), name
-
-
-class OneTheme:
-    """The real engine files, with one theme file replaced by ``text``."""
-
-    def __init__(self, name: str, text: str) -> None:
-        self.name, self.text = name, text
-
-    def read_text(self, path: Path) -> str:
-        return self.text if path.stem == self.name else FileSystem().read_text(path)
-
-    def list_names(self, folder: Path, suffix: str) -> list[str]:
-        names = FileSystem().list_names(folder, suffix)
-        return sorted({*names, self.name}) if folder == THEMES_DIR else names
-
-
-@pytest.mark.parametrize(
-    ("name", "text", "error"),
-    [
-        (
-            "neutral.dark",
-            ":root{--bg:#000}",
-            "neutral.dark.css: theme does not set --bg-deep",
-        ),
-        (
-            "neutral.dim",
-            ":root{}",
-            "neutral.dim.css: a theme is named <family>.<dark or light>",
-        ),
-    ],
-)
-def test_a_theme_missing_a_token_or_a_mode_is_a_definition_error(
-    name: str, text: str, error: str
-) -> None:
-    with pytest.raises(DefinitionError, match=re.escape(error)):
-        load_themes(OneTheme(name, text))
-
-
-def test_the_page_ships_only_the_chosen_theme(tmp_path: Path) -> None:
-    deck = catalog()
-    deck["meta"].update(style="atw", theme="light")
-    themes = load_themes(FileSystem())
-
-    _, page = build(tmp_path, deck)
-
-    assert '<body data-style="atw" data-theme="light">' in page
-    assert themes.css["atw.light"] in page
-    for other in set(themes.css) - {"atw.light"}:
-        assert themes.css[other] not in page
-
-
-def test_a_deck_without_a_style_gets_the_neutral_dark_theme(tmp_path: Path) -> None:
-    _, page = build(tmp_path, catalog())
-
-    assert '<body data-style="neutral" data-theme="dark">' in page
-    assert load_themes(FileSystem()).css["neutral.dark"] in page
-
-
-@pytest.mark.parametrize(
-    ("meta", "message"),
-    [
-        (
-            {"style": "retro"},
-            "meta: 'style' must be one of atw, neutral, studio",
-        ),
-        (
-            {"style": "studio", "theme": "dark"},
-            (
-                "meta: 'theme' must be light for style 'studio' (themes: atw.dark, atw.light, "
-                "neutral.dark, neutral.light, studio.light)"
-            ),
-        ),
-        ({"style": "studio"}, "meta: 'theme' must be light for style 'studio'"),
-        ({"theme": "dim"}, "meta: 'theme' must be one of dark, light"),
-    ],
-    ids=["unknown style", "missing pairing", "default mode missing", "unknown mode"],
-)
-def test_a_style_or_theme_that_does_not_exist_fails_the_build(
-    meta: dict[str, str],
-    message: str,
-    tmp_path: Path,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    deck = {"meta": {"title": "T", **meta}, "slides": [_slide("cover")]}
-
-    assert build(tmp_path, deck) == (1, "")
-    assert capsys.readouterr().err.startswith(f"deck.yaml: {message}")
+    assert used <= set(TOKENS)
 
 
 def test_only_the_layouts_a_deck_uses_ship_their_css(tmp_path: Path) -> None:
@@ -320,9 +221,7 @@ def test_only_the_layouts_a_deck_uses_ship_their_css(tmp_path: Path) -> None:
 def _words(pattern: str) -> int:
     deck = catalog()
     deck["slides"] = [s for s in deck["slides"] if s["pattern"] == pattern]
-    (slide,) = to_deck(
-        deck, models(load_patterns(FileSystem())), load_themes(FileSystem()).meta
-    ).slides
+    (slide,) = to_deck(deck, models(load_patterns(FileSystem()))).slides
     return visible_words(slide)
 
 
@@ -347,8 +246,6 @@ def test_visible_words_leave_out_link_targets_numbers_and_choices() -> None:
 def test_visible_words_ignore_the_common_slide_fields() -> None:
     deck = catalog()
     deck["slides"] = [{**_slide("quote"), "notes": "many words " * 20, "tags": ["x"]}]
-    (slide,) = to_deck(
-        deck, models(load_patterns(FileSystem())), load_themes(FileSystem()).meta
-    ).slides
+    (slide,) = to_deck(deck, models(load_patterns(FileSystem()))).slides
 
     assert visible_words(slide) == _words("quote")

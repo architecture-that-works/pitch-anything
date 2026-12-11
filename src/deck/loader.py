@@ -36,14 +36,10 @@ def read_deck(source: DeckSource, path: Path) -> Any:
         raise DeckError(f"{path.name}: not valid YAML ({first})") from err
 
 
-def to_deck(
-    data: Mapping[str, Any],
-    patterns: Mapping[str, type[SlideBase]],
-    meta_model: type[DeckMeta],
-) -> Deck:
+def to_deck(data: Mapping[str, Any], patterns: Mapping[str, type[SlideBase]]) -> Deck:
     """The typed deck; call it once ``validate_deck`` has no findings for ``data``."""
     return Deck(
-        meta=meta_model.model_validate(data["meta"]),
+        meta=DeckMeta.model_validate(data["meta"]),
         slides=tuple(patterns[s["pattern"]].model_validate(s) for s in data["slides"]),
     )
 

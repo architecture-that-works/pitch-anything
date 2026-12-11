@@ -15,8 +15,7 @@ from src.deck.contract import load_patterns, models
 from src.deck.files import Files, FileSystem
 from src.deck.loader import read_deck
 from src.deck.schema import build_deck_schema
-from src.deck.structure import DeckError, DeckMeta, SlideBase
-from src.deck.themes import load_themes
+from src.deck.structure import DeckError, SlideBase
 from src.deck.validate import validate_deck
 
 
@@ -33,10 +32,9 @@ def main(argv: list[str] | None = None, files: Files | None = None) -> int:
     args = parser.parse_args(argv)
     files = files or FileSystem()
     patterns = models(load_patterns(files))
-    meta_model = load_themes(files).meta
     if args.command == "check":
-        return _check(files, args.deck, patterns, meta_model)
-    text = json.dumps(build_deck_schema(patterns, meta_model), indent=2) + "\n"
+        return _check(files, args.deck, patterns)
+    text = json.dumps(build_deck_schema(patterns), indent=2) + "\n"
     if args.out is None:
         sys.stdout.write(text)
     else:
@@ -44,18 +42,13 @@ def main(argv: list[str] | None = None, files: Files | None = None) -> int:
     return 0
 
 
-def _check(
-    files: Files,
-    deck: Path,
-    patterns: Mapping[str, type[SlideBase]],
-    meta_model: type[DeckMeta],
-) -> int:
+def _check(files: Files, deck: Path, patterns: Mapping[str, type[SlideBase]]) -> int:
     try:
         data = read_deck(files, deck)
     except DeckError as err:
         print(err)
         return 1
-    findings = validate_deck(data, patterns, meta_model)
+    findings = validate_deck(data, patterns)
     for finding in findings:
         print(finding.message)
     return 1 if findings else 0

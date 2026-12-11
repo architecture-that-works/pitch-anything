@@ -10,12 +10,9 @@ from src.deck.structure import DeckMeta, SlideBase
 DIALECT = "https://json-schema.org/draft/2020-12/schema"
 
 
-def build_deck_schema(
-    patterns: Mapping[str, type[SlideBase]], meta_model: type[DeckMeta]
-) -> dict[str, Any]:
-    """A draft 2020-12 schema: ``meta`` from the deck meta model (its ``style`` one of the
-    families that exist), and per pattern one if/then branch holding the common plus layout
-    fields, their required list and no other properties."""
+def build_deck_schema(patterns: Mapping[str, type[SlideBase]]) -> dict[str, Any]:
+    """A draft 2020-12 schema: ``meta`` from DeckMeta, and per pattern one if/then branch
+    holding the common plus layout fields, their required list and no other properties."""
     defs: dict[str, Any] = {}
     branches = [
         {
@@ -31,7 +28,7 @@ def build_deck_schema(
         "required": ["meta", "slides"],
         "additionalProperties": False,
         "properties": {
-            "meta": _object(meta_model, defs),
+            "meta": _object(DeckMeta, defs),
             "slides": {
                 "type": "array",
                 "minItems": 1,

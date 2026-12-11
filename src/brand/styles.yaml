@@ -29,6 +29,7 @@ styles:
     --track: "#273950"
     --font-display: '"Space Grotesk", ui-sans-serif, system-ui, sans-serif'
     --font-body: "Inter, ui-sans-serif, system-ui, sans-serif"
+    --font-mono: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
   atw-chartroom:
     --bg: "#F7F5F0"
     --surface: "#ECE8DF"
@@ -39,6 +40,7 @@ styles:
     --track: "#DBDBDA"
     --font-display: '"Space Grotesk", ui-sans-serif, system-ui, sans-serif'
     --font-body: "Inter, ui-sans-serif, system-ui, sans-serif"
+    --font-mono: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
   neutral-dark:
     --bg: "#18181B"
     --surface: "#0F0F11"
@@ -49,6 +51,7 @@ styles:
     --track: "#2E2E31"
     --font-display: "Inter, ui-sans-serif, system-ui, sans-serif"
     --font-body: "Inter, ui-sans-serif, system-ui, sans-serif"
+    --font-mono: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
   neutral-light:
     --bg: "#FFFFFF"
     --surface: "#F3F4F6"
@@ -59,3 +62,4 @@ styles:
     --track: "#E7E8E9"
     --font-display: "Inter, ui-sans-serif, system-ui, sans-serif"
     --font-body: "Inter, ui-sans-serif, system-ui, sans-serif"
+    --font-mono: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"

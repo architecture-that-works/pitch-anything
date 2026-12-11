@@ -20,6 +20,7 @@ TOKENS: dict[str, str] = {
     "--track": COLOR,  # hairline and progress track
     "--font-display": FONT,
     "--font-body": FONT,
+    "--font-mono": FONT,  # code, kickers and counters
 }
 
 # (foreground, background, required ratio): WCAG 1.4.3 for text, ADR-008 for the accent mark.

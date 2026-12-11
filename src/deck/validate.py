@@ -61,11 +61,8 @@ class _At:
 _DECK = _At(0, "deck")
 
 
-def validate_deck(
-    deck: Any, patterns: Mapping[str, type[SlideBase]], meta_model: type[DeckMeta]
-) -> list[Finding]:
-    """Every finding in ``deck``; an empty list means the deck follows its definition.
-    ``meta_model`` is the deck meta narrowed to the style families that exist."""
+def validate_deck(deck: Any, patterns: Mapping[str, type[SlideBase]]) -> list[Finding]:
+    """Every finding in ``deck``; an empty list means the deck follows its definition."""
     if not isinstance(deck, Mapping):
         return [_DECK.finding("deck", "bad-type", "map")]
     findings = [_DECK.finding(str(k), "unknown-field") for k in deck if k not in _TOP]
@@ -76,7 +73,7 @@ def validate_deck(
     if meta not in _EMPTY and not isinstance(meta, Mapping):
         findings.append(_DECK.finding("meta", "bad-type", "map"))
     elif isinstance(meta, Mapping):
-        findings += _check(meta_model, meta, _At(0, "meta"))
+        findings += _check(DeckMeta, meta, _At(0, "meta"))
     slides = deck.get("slides")
     if slides not in _EMPTY and not isinstance(slides, list):
         findings.append(_DECK.finding("slides", "bad-type", "list"))
