@@ -146,8 +146,11 @@ SLIDE = "  - pattern: cover\n    title: A\n"
             "slide 1 (cover): unknown field 'foo'",
         ),
         (
-            "meta:\n  title: T\nslides:\n  - pattern: quote\n    title: A\n",
-            "slide 1: unknown pattern 'quote'; known patterns: cover",
+            "meta:\n  title: T\nslides:\n  - pattern: gallery\n    title: A\n",
+            (
+                "slide 1: unknown pattern 'gallery'; known patterns: agenda, cards, "
+                "chapter, closing, compare, cover, quote, split, statement, stats, timeline"
+            ),
         ),
         (
             "meta:\n  title: T\nslides:\n  - title: A\n",
@@ -155,7 +158,7 @@ SLIDE = "  - pattern: cover\n    title: A\n"
         ),
         (
             "meta:\n  title: T\nslides:\n  - pattern: [cover]\n    title: A\n",
-            "known patterns: cover",
+            "known patterns: agenda, cards",
         ),
         (
             "meta:\n  title: T\nslides:\n  - pattern: cover\n",

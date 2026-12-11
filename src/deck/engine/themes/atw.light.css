@@ -1,0 +1,27 @@
+/* atw, light: Architecture that Works by day, for print and bright rooms. Code stays dark. */
+:root{
+  color-scheme:light;
+  --bg:#F7F5F0;
+  --bg-deep:#ECE8DF;
+  --bg-raise:#FFFDF8;
+  --term-bg:#0B1F3A;
+  --ink:#0B1F3A;
+  --muted:#3E5170;
+  --faint:#627084;
+  --accent:#119E8E;
+  --accent-text:#0B7A6E;
+  --accent-soft:rgba(20,184,166,.14);
+  --accent-ink:#04201C;
+  --line:rgba(11,31,58,.12);
+  --line-strong:rgba(11,31,58,.26);
+  --grid-line:rgba(11,31,58,.06);
+  --glow:rgba(20,184,166,.18);
+  --vignette:rgba(120,105,80,.16);
+  --grain:.035;
+  --font-display:ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-body:ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --radius:8px;
+  --status-warn:#C38700;
+}
+.term{--ink:#F7F5F0;--muted:#B4BFCE;--faint:#7D8CA3;--accent-text:#2DD4BF;--line:rgba(247,245,240,.12)}

@@ -15,6 +15,7 @@ from src.deck.files import Files, FileSystem
 from src.deck.loader import read_deck, to_deck
 from src.deck.render import load_assets, render
 from src.deck.structure import DeckError
+from src.deck.themes import load_themes
 from src.deck.validate import validate_deck
 
 
@@ -39,13 +40,14 @@ def main(argv: list[str] | None = None, files: Files | None = None) -> int:
         print(err, file=sys.stderr)
         return 1
     patterns = load_patterns(files)
-    findings = validate_deck(data, models(patterns))
+    themes = load_themes(files)
+    findings = validate_deck(data, models(patterns), themes.meta)
     for finding in findings:
         print(f"{args.deck.name}: {finding.message}", file=sys.stderr)
     if findings:
         return 1
-    deck = to_deck(data, models(patterns))
-    files.write_text(out, render(deck, load_assets(files, patterns)))
+    deck = to_deck(data, models(patterns), themes.meta)
+    files.write_text(out, render(deck, load_assets(files, patterns, themes)))
     print(f"wrote {out} ({len(deck.slides)} slides)")
     return 0
 

@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{{ deck.meta.title }}</title>
 <style>
+{{ tokens }}
 {{ css }}
 </style>
 </head>
-<body>
+<body data-style="{{ deck.meta.style }}" data-theme="{{ deck.meta.theme }}">
 <div class="progress" aria-hidden="true"><i id="hud-bar"></i></div>
 <main id="deck">
-{% for s in deck.slides %}{% set n = loop.index %}<section class="slide" id="slide-{{ n }}" data-pattern="{{ s.pattern }}" data-title="{{ s.title }}" aria-label="Slide {{ n }} of {{ deck.slides|length }}">
+{% for s in deck.slides %}{% set n = loop.index %}<section class="slide" id="slide-{{ n }}" data-pattern="{{ s.pattern }}"{% if s.title is defined and s.title %} data-title="{{ s.title }}"{% endif %} aria-label="Slide {{ n }} of {{ deck.slides|length }}">
 {% include s.pattern %}
 </section>
 {% endfor %}</main>

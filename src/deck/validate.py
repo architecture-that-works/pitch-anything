@@ -3,12 +3,12 @@
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import Any, Literal, get_args, get_origin
 
 from pydantic import BaseModel, ValidationError
 from pydantic_core import ErrorDetails
 
-from src.deck.structure import DeckMeta, SlideBase, describe
+from src.deck.structure import DeckMeta, SlideBase, describe, unwrap
 
 Code = Literal[
     "unknown-field",
@@ -17,6 +17,7 @@ Code = Literal[
     "bad-value",
     "unknown-key",
     "unknown-pattern",
+    "bad-count",
 ]
 _TOP = ("meta", "slides")
 _TEXTS: dict[Code, str] = {
@@ -26,13 +27,15 @@ _TEXTS: dict[Code, str] = {
     "bad-value": "'{field}' must be {expected}",
     "unknown-key": "unknown key {extra} in '{field}'",
     "unknown-pattern": "{extra}; known patterns: {expected}",
+    "bad-count": "'{field}' must have {expected}",
 }
 _EMPTY: tuple[Any, ...] = (None, "", [])
 
 
 @dataclass(frozen=True)
 class Finding:
-    """One way the deck breaks its definition. ``slide`` is 1-based; 0 is the deck or meta."""
+    """One way the deck breaks its definition. ``slide`` is 1-based; 0 is the deck or meta.
+    ``field`` names a nested place by its path, items counted from 1: ``cards[2].title``."""
 
     slide: int
     field: str
@@ -58,8 +61,11 @@ class _At:
 _DECK = _At(0, "deck")
 
 
-def validate_deck(deck: Any, patterns: Mapping[str, type[SlideBase]]) -> list[Finding]:
-    """Every finding in ``deck``; an empty list means the deck follows its definition."""
+def validate_deck(
+    deck: Any, patterns: Mapping[str, type[SlideBase]], meta_model: type[DeckMeta]
+) -> list[Finding]:
+    """Every finding in ``deck``; an empty list means the deck follows its definition.
+    ``meta_model`` is the deck meta narrowed to the style families that exist."""
     if not isinstance(deck, Mapping):
         return [_DECK.finding("deck", "bad-type", "map")]
     findings = [_DECK.finding(str(k), "unknown-field") for k in deck if k not in _TOP]
@@ -70,7 +76,7 @@ def validate_deck(deck: Any, patterns: Mapping[str, type[SlideBase]]) -> list[Fi
     if meta not in _EMPTY and not isinstance(meta, Mapping):
         findings.append(_DECK.finding("meta", "bad-type", "map"))
     elif isinstance(meta, Mapping):
-        findings += _check(DeckMeta, meta, _At(0, "meta"))
+        findings += _check(meta_model, meta, _At(0, "meta"))
     slides = deck.get("slides")
     if slides not in _EMPTY and not isinstance(slides, list):
         findings.append(_DECK.finding("slides", "bad-type", "list"))
@@ -98,39 +104,90 @@ def _slide(
     return _check(patterns[pattern], slide, _At(number, f"{at.label} ({pattern})"))
 
 
+@dataclass(frozen=True)
+class _Spot:
+    """Where an error points: its path label, the type declared there (None for a field the
+    model does not declare) and whether that place is required."""
+
+    label: str
+    annotation: Any
+    required: bool
+
+
 def _check(model: type[BaseModel], data: Mapping[Any, Any], at: _At) -> list[Finding]:
     try:
         model.model_validate(data)
     except ValidationError as err:
-        by_field: dict[str, list[ErrorDetails]] = {}
+        groups: dict[str, tuple[_Spot, list[ErrorDetails]]] = {}
         for error in err.errors():
-            by_field.setdefault(str(error["loc"][0]), []).append(error)
+            spot = _spot(model, error["loc"])
+            groups.setdefault(spot.label, (spot, []))[1].append(error)
         # A union reports one error per branch; a branch of the wrong kind says nothing.
         return [
             _classify(
-                model,
-                field,
-                [e for e in group if not e["type"].endswith("_type")] or group,
-                at,
+                spot, [e for e in group if not e["type"].endswith("_type")] or group, at
             )
-            for field, group in by_field.items()
+            for spot, group in groups.values()
         ]
     return []
 
 
-def _classify(
-    model: type[BaseModel], field: str, group: list[ErrorDetails], at: _At
-) -> Finding:
-    error = group[0]
-    info = model.model_fields.get(field)
+def _spot(model: type[BaseModel], loc: tuple[int | str, ...]) -> _Spot:
+    """Follow ``loc`` through lists and records to the deepest place the model declares.
+    A field of several kinds (``str|map``) is judged as a whole, as its branches differ."""
+    name = str(loc[0])
+    info = model.model_fields.get(name)
     if info is None:
-        return at.finding(field, "unknown-field")
-    expected = describe(info.annotation)
-    if info.is_required() and (error["type"] == "missing" or error["input"] in _EMPTY):
-        return at.finding(field, "missing-field", expected)
+        return _Spot(name, None, False)
+    spot = _Spot(name, info.rebuild_annotation(), info.is_required())
+    for part in loc[1:]:
+        kind, _ = unwrap(spot.annotation)
+        if isinstance(part, int) and get_origin(kind) is list:
+            spot = _Spot(f"{spot.label}[{part + 1}]", get_args(kind)[0], True)
+        elif _is_record(kind) and part in kind.model_fields:
+            key = kind.model_fields[str(part)]
+            spot = _Spot(
+                f"{spot.label}.{part}", key.rebuild_annotation(), key.is_required()
+            )
+        else:
+            break
+    return spot
+
+
+def _is_record(kind: Any) -> bool:
+    return isinstance(kind, type) and issubclass(kind, BaseModel)
+
+
+def _classify(spot: _Spot, group: list[ErrorDetails], at: _At) -> Finding:
+    error = group[0]
+    if spot.annotation is None:
+        return at.finding(spot.label, "unknown-field")
+    expected = describe(spot.annotation)
+    if spot.required and (error["type"] == "missing" or error["input"] in _EMPTY):
+        return at.finding(spot.label, "missing-field", expected)
     if all(e["type"] == "extra_forbidden" for e in group):
         keys = ", ".join(f"'{e['loc'][-1]}'" for e in group)
-        return at.finding(field, "unknown-key", extra=keys)
+        return at.finding(spot.label, "unknown-key", extra=keys)
+    if error["type"] in ("too_short", "too_long"):
+        return at.finding(spot.label, "bad-count", _count(spot.annotation))
     if len(group) == 1 and error["type"] == "literal_error":
-        return at.finding(field, "bad-value", expected)
-    return at.finding(field, "bad-type", expected)
+        return at.finding(spot.label, "bad-value", expected)
+    if len(group) == 1 and error["type"] == "value_error":
+        return at.finding(spot.label, "bad-value", str(error.get("ctx", {})["error"]))
+    return at.finding(spot.label, "bad-type", expected)
+
+
+def _count(annotation: Any) -> str:
+    """The item count a list allows, in words: ``2 to 6 items``, ``at most 5 items``."""
+    limits: dict[str, int] = {}
+    for meta in unwrap(annotation)[1]:
+        for item in getattr(meta, "metadata", [meta]):
+            for name in ("min_length", "max_length"):
+                if getattr(item, name, None) is not None:
+                    limits[name] = getattr(item, name)
+    low, high = limits.get("min_length"), limits.get("max_length")
+    if low is not None and high is not None:
+        return f"{low} to {high} items"
+    if high is not None:
+        return f"at most {high} items"
+    return f"at least {low} items"

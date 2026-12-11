@@ -1,0 +1,36 @@
+<!-- contract
+fields:
+  - {name: kicker, type: str, use: "a short line above the title"}
+  - {name: title, type: str, use: "what the numbers prove"}
+  - name: stats
+    type: list
+    required: true
+    min: 1
+    max: 4
+    use: "the numbers; real and sourced (the slide's source field)"
+    items:
+      value: {type: number, required: true, use: "the number"}
+      prefix: {type: str, use: "before the number, such as a currency sign"}
+      suffix: {type: str, use: "after the number, such as % or a unit"}
+      label: {type: str, required: true, use: "what the number means"}
+      accent: {type: bool, use: "show this number in the accent"}
+  - {name: note, type: str, use: "one line under the numbers"}
+-->
+<div class="stats">
+{% include "_heading" %}  <div class="stats-row">
+{% for st in s.stats %}    <div class="stat{% if st.accent %} accent{% endif %}">
+      <p class="stat-num">{{ st.prefix or "" }}{{ "%.15g"|format(st.value) }}{{ st.suffix or "" }}</p>
+      <p class="stat-label">{{ st.label }}</p>
+    </div>
+{% endfor %}  </div>
+{% if s.note %}  <p class="stats-note">{{ s.note }}</p>
+{% endif %}</div>
+<style>
+.stats-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 3vw; }
+.stat { display: flex; flex-direction: column; gap: 0.5em; padding-top: 1.2em; border-top: 1px solid var(--line-strong); }
+.stat.accent { border-color: var(--accent); }
+.stat-num { font: 700 clamp(2.4rem, 7vw, 6rem)/1 var(--font-display); letter-spacing: -0.04em; white-space: nowrap; font-variant-numeric: tabular-nums; margin: 0; }
+.stat.accent .stat-num { color: var(--accent-text); }
+.stat-label { font-size: clamp(0.95rem, 1.5vw, 1.25rem); line-height: 1.4; color: var(--muted); max-width: 24ch; margin: 0; }
+.stats-note { margin: 2em 0 0; color: var(--faint); }
+</style>

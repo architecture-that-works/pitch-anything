@@ -1,0 +1,34 @@
+<!-- contract
+fields:
+  - {name: kicker, type: str, use: "a short line above the title"}
+  - {name: title, type: str, required: true, use: "what the cards have in common"}
+  - {name: body, type: str, use: "one line under the title"}
+  - name: cards
+    type: list
+    required: true
+    min: 2
+    max: 6
+    use: "options, principles or building blocks of equal weight"
+    items:
+      tag: {type: str, use: "a short label above the card title"}
+      title: {type: str, required: true, use: "the card's name"}
+      body: {type: str, use: "one line about it"}
+-->
+<div class="cards">
+{% include "_heading" %}  <div class="cards-grid cols-{{ 3 if s.cards|length in [3, 5, 6] else 2 }}">
+{% for c in s.cards %}    <article class="card">
+{% if c.tag %}      <p class="card-tag">{{ c.tag }}</p>
+{% endif %}      <h3>{{ c.title }}</h3>
+{% if c.body %}      <p class="card-body">{{ c.body }}</p>
+{% endif %}    </article>
+{% endfor %}  </div>
+</div>
+<style>
+.cards-grid { display: grid; gap: 1.5vw; }
+.cards-grid.cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.cards-grid.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.card { display: flex; flex-direction: column; gap: 0.5em; padding: 1.6em; background: var(--bg-raise); border: 1px solid var(--line); border-radius: var(--radius); }
+.card-tag { font: 500 0.85rem/1.2 var(--font-mono); text-transform: uppercase; letter-spacing: 0.08em; color: var(--accent-text); margin: 0; }
+.card h3 { font-size: clamp(1.2rem, 2.2vw, 1.9rem); line-height: 1.15; margin: 0; }
+.card-body { font-size: clamp(0.95rem, 1.4vw, 1.2rem); line-height: 1.5; color: var(--muted); margin: 0; }
+</style>

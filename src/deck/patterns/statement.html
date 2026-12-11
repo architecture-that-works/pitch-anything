@@ -1,0 +1,15 @@
+<!-- contract
+fields:
+  - {name: kicker, type: str, use: "a short line above the statement"}
+  - {name: text, type: str, required: true, use: "the one line you want the audience to quote"}
+  - {name: sub, type: str, use: "one supporting sentence"}
+-->
+<div class="statement">
+{% if s.kicker %}  <p class="kicker">{{ s.kicker }}</p>
+{% endif %}  <p class="statement-text">{{ s.text }}</p>
+{% if s.sub %}  <p class="lead">{{ s.sub }}</p>
+{% endif %}</div>
+<style>
+.statement { display: flex; flex-direction: column; gap: 0.6em; max-width: 64rem; }
+.statement-text { font: 700 clamp(2.2rem, 6vw, 5.4rem)/1.02 var(--font-display); letter-spacing: -0.03em; margin: 0; }
+</style>

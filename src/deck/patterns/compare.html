@@ -1,0 +1,31 @@
+<!-- contract
+fields:
+  - {name: kicker, type: str, use: "a short line above the title"}
+  - {name: title, type: str, required: true, use: "what is compared"}
+  - {name: left_label, type: str, required: true, use: "the heading of the left column, such as Before"}
+  - {name: right_label, type: str, required: true, use: "the heading of the right column, such as After"}
+  - name: rows
+    type: list
+    required: true
+    min: 1
+    max: 4
+    use: "one point per row, the left side against the right"
+    items:
+      left: {type: str, required: true, use: "the left side of this row"}
+      right: {type: str, required: true, use: "the right side of this row"}
+-->
+<div class="compare">
+{% include "_heading" %}  <table class="compare-table">
+    <thead><tr><th scope="col">{{ s.left_label }}</th><th scope="col">{{ s.right_label }}</th></tr></thead>
+    <tbody>
+{% for r in s.rows %}      <tr><td>{{ r.left }}</td><td>{{ r.right }}</td></tr>
+{% endfor %}    </tbody>
+  </table>
+</div>
+<style>
+.compare-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: clamp(1rem, 1.7vw, 1.45rem); line-height: 1.4; }
+.compare-table th { text-align: left; font: 500 0.85rem var(--font-mono); text-transform: uppercase; letter-spacing: 0.08em; color: var(--faint); padding: 0 1.2em 0.8em 0; }
+.compare-table th:last-child { color: var(--accent-text); }
+.compare-table td { padding: 0.9em 1.2em 0.9em 0; border-top: 1px solid var(--line); color: var(--muted); vertical-align: top; }
+.compare-table td:last-child { color: var(--ink); }
+</style>

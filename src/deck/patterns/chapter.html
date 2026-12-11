@@ -1,0 +1,17 @@
+<!-- contract
+fields:
+  - {name: part, type: str, use: "which part this opens, as a short line above the title"}
+  - {name: title, type: str, required: true, use: "what this part of the talk is about"}
+  - {name: line, type: str, use: "one line under the title"}
+-->
+<div class="chapter">
+{% if s.part %}  <p class="kicker">{{ s.part }}</p>
+{% endif %}  <h2>{{ s.title }}</h2>
+  <span class="chapter-rule" aria-hidden="true"></span>
+{% if s.line %}  <p class="lead">{{ s.line }}</p>
+{% endif %}</div>
+<style>
+.chapter { display: flex; flex-direction: column; gap: 0.6em; max-width: 60rem; }
+.chapter h2 { font-size: clamp(2.6rem, 7.5vw, 6.4rem); line-height: 0.98; letter-spacing: -0.035em; margin: 0; }
+.chapter-rule { display: block; width: 6rem; height: 4px; background: var(--accent); border-radius: var(--radius); }
+</style>

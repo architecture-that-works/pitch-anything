@@ -2,9 +2,11 @@
 and common slide models, and the type table layout contracts are read through. Pure."""
 
 from dataclasses import dataclass
-from typing import Annotated, Any, Literal, get_args, get_origin
+from types import UnionType
+from typing import Annotated, Any, Literal, Union, get_args, get_origin
 
 from pydantic import (
+    AfterValidator,
     BaseModel,
     BeforeValidator,
     ConfigDict,
@@ -45,6 +47,26 @@ RequiredText = Annotated[
 ]
 Number = Annotated[float, Strict()]
 
+_SCHEMES = ("http://", "https://", "mailto:", "#")
+
+
+def _safe_link(value: str) -> str:
+    """A link the page may follow: never a ``javascript:`` or other script-running target."""
+    if not value.lower().startswith(_SCHEMES):
+        raise ValueError("a link starting with http://, https://, mailto: or #")
+    return value
+
+
+# Marks text that is a link target: rendered into an href, never shown as words.
+LINK = "link"
+Url = Annotated[
+    str,
+    BeforeValidator(_scalar_text),
+    AfterValidator(_safe_link),
+    LINK,
+    WithJsonSchema({"type": "string", "pattern": "^(https?://|mailto:|#)"}),
+]
+
 Purpose = Literal[
     "hook",
     "keynote",
@@ -58,6 +80,7 @@ Purpose = Literal[
 ]
 Status = Literal["draft", "review", "final"]
 Profile = Literal["exec-brief", "stage-keynote"]
+Theme = Literal["dark", "light"]
 
 # The type names a layout contract may use, each mapped to the shared type it means.
 # Per-item checks on lists are out of scope, so a `list` holds any items.
@@ -68,6 +91,7 @@ TYPES: dict[str, Any] = {
     "bool": StrictBool,
     "list": list[Any],
     "map": dict[str, Any],
+    "url": Url,
 }
 
 _STRICT = ConfigDict(extra="forbid")
@@ -95,6 +119,13 @@ class DeckMeta(BaseModel):
     event: Text | None = Field(None, description="where the deck is given")
     purpose: Purpose | None = Field(None, description="why this deck exists")
     profile: Profile | None = Field(None, description="delivery mode")
+    # The build narrows `style` to the style families that exist (src/deck/themes.py).
+    style: str = Field("neutral", description="the style family the deck is shown in")
+    theme: Theme = Field(
+        "dark",
+        validate_default=True,
+        description="the light or dark theme of the style",
+    )
 
 
 class SlideBase(BaseModel):
@@ -141,6 +172,23 @@ _NAMES: dict[Any, str] = {
     list: "list",
     dict: "map",
 }
+
+
+def unwrap(annotation: Any) -> tuple[Any, list[Any]]:
+    """The type under ``Optional`` and ``Annotated`` layers, with the metadata they carried.
+    A union of two or more kinds is returned as it is."""
+    metadata: list[Any] = []
+    while True:
+        if get_origin(annotation) is Annotated:
+            metadata += get_args(annotation)[1:]
+            annotation = get_args(annotation)[0]
+            continue
+        if get_origin(annotation) in (Union, UnionType):
+            kinds = [a for a in get_args(annotation) if a is not type(None)]
+            if len(kinds) == 1:
+                annotation = kinds[0]
+                continue
+        return annotation, metadata
 
 
 def describe(annotation: Any) -> str:
