@@ -263,6 +263,33 @@ def test_a_broken_contract_is_a_definition_error(text: str, error: str) -> None:
         layout_model("demo", fields)
 
 
+def test_two_unknown_keys_in_a_source_map_name_both_keys() -> None:
+    source = {"text": "Annual report", "page": 4, "chapter": 2}
+    deck = {"meta": {"title": "T"}, "slides": [{"pattern": "cover", "title": "A"}]}
+    deck["slides"][0]["source"] = source
+
+    (finding,) = validate_deck(deck, PATTERNS)
+
+    assert (finding.slide, finding.field, finding.code) == (1, "source", "unknown-key")
+    assert finding.message == (
+        "slide 1 (cover): unknown key 'page', 'chapter' in 'source'"
+    )
+    assert not SCHEMA.is_valid(deck)
+
+
+def test_two_unknown_keys_in_a_layout_map_are_unknown_keys() -> None:
+    model = layout_model(
+        "demo", [{"name": "link", "type": "map", "keys": ["href"], "use": "u"}]
+    )
+    deck = _one(None)
+    deck["slides"][0] = {"pattern": "demo", "link": {"href": "a", "rel": "b", "x": 1}}
+
+    (finding,) = validate_deck(deck, {"demo": model})
+
+    assert (finding.field, finding.code) == ("link", "unknown-key")
+    assert "'rel', 'x'" in finding.message
+
+
 @pytest.mark.parametrize("value", [None, []])
 def test_a_required_list_field_counts_an_empty_list_as_missing(value: Any) -> None:
     model = layout_model(

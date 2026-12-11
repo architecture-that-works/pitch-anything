@@ -24,7 +24,7 @@ _TEXTS: dict[Code, str] = {
     "missing-field": "'{field}' is required",
     "bad-type": "'{field}' must be {expected}",
     "bad-value": "'{field}' must be {expected}",
-    "unknown-key": "unknown key '{extra}' in '{field}'",
+    "unknown-key": "unknown key {extra} in '{field}'",
     "unknown-pattern": "{extra}; known patterns: {expected}",
 }
 _EMPTY: tuple[Any, ...] = (None, "", [])
@@ -128,8 +128,9 @@ def _classify(
     expected = describe(info.annotation)
     if info.is_required() and (error["type"] == "missing" or error["input"] in _EMPTY):
         return at.finding(field, "missing-field", expected)
-    if len(group) == 1 and error["type"] == "extra_forbidden":
-        return at.finding(field, "unknown-key", extra=error["loc"][-1])
+    if all(e["type"] == "extra_forbidden" for e in group):
+        keys = ", ".join(f"'{e['loc'][-1]}'" for e in group)
+        return at.finding(field, "unknown-key", extra=keys)
     if len(group) == 1 and error["type"] == "literal_error":
         return at.finding(field, "bad-value", expected)
     return at.finding(field, "bad-type", expected)
