@@ -6,7 +6,7 @@ description: pitch-anything holds generic content only
 # ADR-009: pitch-anything holds generic content only
 
 ## Status
-Proposed
+Accepted (owner, 11 December 2026)
 
 ## Context and Problem Statement
 
@@ -21,8 +21,9 @@ Recorded as D-9 in the prototype plan (`docs/prototype/docs/IMPLEMENTATION-PLAN.
 
 ## Decision Outcome
 
-Recommended option: generic content only, because the repo is public and safe to share. **Owner to decide.**
+Chosen option: generic content only. Examples use invented systems; employer material lives in employer repositories and is referenced by path.
 
 ### Confirmation
 
 * Review checks new examples for real company names and figures
+* The prototype's research report stays out of this repository. It served to write the issues for feature development; the issues carry what the agents need

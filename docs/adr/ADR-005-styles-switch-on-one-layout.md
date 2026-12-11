@@ -23,7 +23,10 @@ Recorded as D-5 in the prototype plan (`docs/prototype/docs/IMPLEMENTATION-PLAN.
 
 Chosen option: all styles in one file, because the presenter can switch on the spot and exports can pick any style.
 
+Styles are grouped logically (owner, 11 December 2026): a family per brand or look, such as Architecture that Works and neutral, each with its light and dark variants. Adding a style means adding it to a family, or adding a family, without touching layouts.
+
 ### Confirmation
 
 * Every style passes the contrast checks
 * Layouts use contract tokens only, never raw colours
+* Every style belongs to exactly one family, and the switch moves between families and between light and dark
