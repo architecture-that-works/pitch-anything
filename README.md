@@ -1,228 +1,36 @@
-# agentic-sdlc
+# pitch-anything
 
 ## Purpose
 
-Python template for a fully agentic software development life cycle. Your idea's in, merged Pull Requests out. AI Engineering project scaffold.
+Turn a YAML outline into a single-file HTML pitch deck: slide patterns, themes and presenter tools, readable on a phone.
 
-A GitHub template repository: a Python 3.14 + UV project scaffold with typed config, structured logging, test
-parity, GitHub Actions CI, and an agentic orchestrator that takes a GitHub issue from idea to merged
-PR. This page explains the six stages an issue goes through, then walks you from the template to a
-first issue the orchestrator has picked up.
+## Run it
+
+Install the dependencies, run every test, then start the server:
+
+```bash
+uv sync
+pwsh -NoProfile -File .github/orchestrator/test.ps1
+uv run python -m src.main
+```
+
+With the server running, open `http://localhost:8000` (the project page) and
+`curl http://localhost:8000/healthz` (`ok`).
 
 ## How it works
 
-You write an issue with no label. The orchestrator takes it through six stages, in order, and
-writes what it knows into the issue body. It stops for you in only two places: `human:decision`
-when it has a question, and `human:approval` when a finished pull request needs your merge.
-Labels, the board lanes and the flowchart are in
-[the orchestrator guide](.github/orchestrator/README.md) § How the orchestrator works. Each stage
-is a skill in `.agents/skills/` and a stage file in `.github/orchestrator/stages/`.
-
-### 1. Refine
-
-Starts when you open the issue. It reads the issue and settles its language, boundaries and
-open questions. **Writes:** the Agent Brief (problem, interfaces, constraints, out of scope) and
-the Decisions section into the issue body, and adds the issue to the board in Backlog.
-**Waits:** when a question is open, it lists each one with a recommended answer and labels the
-issue `human:decision`. Reply in a plain comment: `ok` accepts every recommendation, `1B` picks
-an option, `2: own words` gives your own answer. Your reply starts refine again. When nothing is
-open, the flow goes straight on to architect.
-
-### 2. Architect
-
-Measures the blast radius of the change across `src/`. **Writes:** the Architecture Impact
-section (the modules at risk, the safe ones, a recommendation). **Waits:** never.
-
-### 3. Plan
-
-Turns the brief into numbered steps and the files they touch. A large issue (an epic) is split
-into child issues. **Writes:** the Implementation Plan section, and a 🤖 Proposal comment when
-the plan touches files outside the paths the agent may merge on its own. **Waits:** never. The
-issue gets `agent:backlog`, and implementation starts by itself.
-
-### 4. Implement
-
-Builds the change on a branch `feature/<n>-<slug>` by Red-Green-Refactor and runs the tests.
-**Writes:** the pull request, a 🤖 Implementation comment, and one entry per attempt in the
-Attempts section. A failed attempt is retried with every earlier failure in view; after 3
-attempts the issue is labelled `agent:failed` and waits for your comment.
-
-### 5. Review
-
-Judges the pull request against the issue: requirements, constraints, tests. **Writes:** its
-verdict on the issue, as a 🤖✅ Review Approved or 🤖❌ Review Rejected comment. A rejection counts as a failed attempt and goes back to
-implement. **Waits:** never.
-
-### 6. Ship
-
-Waits for CI on the pull request, then squash-merges it and closes the issue as
-`agent:shipped`. **Waits:** when the change touches a governance file or a path outside what the
-agent may merge alone, ship holds the green pull request, labels the issue `human:approval`
-and posts a 🤖⏸ comment naming the files. You then do one of three things: merge the pull request,
-and the issue ships; comment on the issue, and a revision round changes that same pull request;
-or close the pull request to reject it, and the issue goes to `agent:failed`, where your next
-comment starts a new round.
-
-## Set it up
-
-Six steps take you from the template to a first issue. The orchestrator signs in as a GitHub App
-of your organization, so the project belongs to an organization: a repository on a user account
-is not supported ([`SECURITY.md`](SECURITY.md) § GitHub App says why, and how to move one). A
-secret's value is always typed at a prompt or read from a file, never put on a command line.
-
-### Step 1 — Install the tools and sign in
-
-- [uv](https://docs.astral.sh/uv/).
-- PowerShell 7+ with [Pester 5](https://pester.dev) for the orchestrator's tests:
-  `Install-Module Pester -MinimumVersion 5.0 -Scope CurrentUser -Force`.
-- The GitHub CLI, [`gh`](https://cli.github.com/).
-- The Claude Code CLI, [`claude`](https://code.claude.com/docs/en/setup), which makes the Claude
-  token in step 3.
-
-Sign in to GitHub and add the board scope:
-
-```bash
-gh auth login
-gh auth refresh -s project
-```
-
-Which `gh` scope each later step needs, and why, is listed once in
-[the orchestrator guide](.github/orchestrator/README.md) § The `gh` login.
-
-### Step 2 — Start the project
-
-In a clone of this template, run:
-
-```bash
-pwsh -NoProfile -File .github/orchestrator/start.ps1 -Name <name> -Owner <org> -Description <text> -Path <folder>
-```
-
-It creates `<org>/<name>` from the template, clones it into `<folder>`, runs setup, pushes the
-commit setup wrote and protects the default branch. Add `-Private` for a private repository. It
-stops before creating anything when the owner is not an organization or the name is taken.
-When a later step fails, it prints the same command with `-Resume`, which finishes the job.
-
-It ends with one line for each secret and variable the new repository cannot read yet:
-`Add the Actions secret <NAME> to <owner>/<name> — SECURITY.md § Secrets`, or
-`Add the Actions variable <NAME> to <owner>/<name> — SECURITY.md § GitHub App`. Steps 3 to 5
-resolve those lines. For a repository you created with **Use this template** on GitHub, follow
-the guide's § A repository created by hand instead.
-
-Setup makes the copy the project's own, with the name and description read from GitHub:
-`pyproject.toml`, an MIT `LICENSE`, a `README.md` of its own and a code-owners file. Taking a
-newer template (the guide's § Take a newer template) never overwrites them.
-
-### Step 3 — Make the App and the Claude token
-
-Once per organization, an owner of the organization makes both; every later project reuses them.
-
-- **The GitHub App:** create it and install it on the organization's repositories as
-  [`SECURITY.md`](SECURITY.md) § GitHub App says — its permissions, no webhook, where to install
-  it. Then make its private key (§ GitHub App › Its key), which downloads a `.pem` file, and
-  copy its **Client ID** from the settings page for your GitHub App.
-- **`CLAUDE_CODE_OAUTH_TOKEN`:** run `claude setup-token` and approve in the browser. It prints
-  a one-year token once and saves it nowhere, so keep the terminal open for step 4.
-
-### Step 4 — Register them
-
-Run one command per name. Leave out `--body` for a secret: `gh` then asks for the value, and you
-paste it at the prompt; the key is read from its file. Delete the `.pem` file afterwards.
-
-- **In an organization** (shared with all its repositories):
-
-  ```bash
-  gh secret set GH_APP_PRIVATE_KEY --org <org> --visibility all < <key>.pem
-  gh secret set CLAUDE_CODE_OAUTH_TOKEN --org <org> --visibility all
-  gh variable set GH_APP_CLIENT_ID --org <org> --visibility all --body <client-id>
-  ```
-
-  This needs one more scope on your `gh` login (the guide's § The `gh` login); without it
-  GitHub answers 403. Add it first with `gh auth refresh -s admin:org`.
-- **In the repository** (a private repository on GitHub Free, which cannot read organization
-  secrets):
-
-  ```bash
-  gh secret set GH_APP_PRIVATE_KEY --repo <owner>/<name> < <key>.pem
-  gh secret set CLAUDE_CODE_OAUTH_TOKEN --repo <owner>/<name>
-  gh variable set GH_APP_CLIENT_ID --repo <owner>/<name> --body <client-id>
-  ```
-
-When both hold a secret of the same name, the repository's wins. In GitHub's words: "If a
-secret with the same name exists at multiple levels, the secret at the lowest level takes
-precedence." To move a secret from a repository to its organization, see
-[`SECURITY.md`](SECURITY.md) § Secrets › How a secret moves from a repository to an organization.
-
-### Step 5 — List what the repository can read
-
-These are the reads `start.ps1` makes. Together the secrets must name both
-`GH_APP_PRIVATE_KEY` and `CLAUDE_CODE_OAUTH_TOKEN`, and the variables
-`GH_APP_CLIENT_ID`:
-
-```bash
-gh api --paginate repos/<owner>/<name>/actions/secrets --jq '.secrets[].name'
-gh api --paginate repos/<owner>/<name>/actions/organization-secrets --jq '.secrets[].name'
-gh api --paginate repos/<owner>/<name>/actions/variables --jq '.variables[].name'
-gh api --paginate repos/<owner>/<name>/actions/organization-variables --jq '.variables[].name'
-```
-
-Of each pair, the first lists the repository's own names, the second the organization's shared
-with it. GitHub never shows a secret's value, only its name.
-
-### Step 6 — Check it with a first issue
-
-Open an issue in the new repository, with no label. One issue tests the App, the Claude token
-and the board: its run makes the App's token, first asks Claude whether it answers, and puts the
-issue on the board. Find the run under **Actions → Orchestrator**, named `refine #<n> <title>`.
-
-- **It works:** the run is green. The issue body holds the Agent Brief and the sections after
-  it, the issue is in **Backlog** on the board, it is labelled `agent:backlog` or
-  `human:decision`, and every comment on it is written by the App (`<app-slug>[bot]`).
-- **The repository is on a user account:** the run is red at its first step,
-  **Check the sign-in route**: `<owner>/<name> is owned by a user account. The orchestrator
-  signs in as a GitHub App, which needs a repository owned by an organization`. Move it as
-  [`SECURITY.md`](SECURITY.md) § GitHub App › Organizations only says.
-- **`GH_APP_CLIENT_ID` or `GH_APP_PRIVATE_KEY` is missing:** the run is red
-  at **Make the App's token for this repository**: `The 'client-id' (or deprecated 'app-id')
-  input must be set to a non-empty string`, or the same for `'private-key'`. Check step 5, then
-  register the missing one (step 4).
-- **The App is not installed on the repository, or the key is not the App's:** the run is red
-  at the same step, with GitHub's answer to the token request. Check the installation
-  ([`SECURITY.md`](SECURITY.md) § GitHub App › Install it) and the key.
-- **`CLAUDE_CODE_OAUTH_TOKEN` is missing or refused:** the run is red. Its log shows
-  `Verifying claude authentication...` followed by `claude authentication or execution failed:`
-  and the CLI's output. The issue gets no label and nothing is written to it. Make the token
-  again (step 3) and register it (step 4).
-- **A permission is missing:** the run is red at the checkout or at the first `gh` call, before
-  anything is written to the issue. Check the App's permissions.
-
-After a fix, refine the same issue again with
-`gh workflow run orchestrator.yml --field stage=refine --field issue_number=<n>`, or open a new
-one.
-
-### Then
-
-In the new clone, `uv sync` and `pwsh -NoProfile -File .github/orchestrator/test.ps1` run every
-test (pytest, then Pester). To check the hello-world server:
-`docker build -t app:dev . && docker run --rm -p 8000:8000 app:dev`, then open
-`http://localhost:8000` (project page) and `curl http://localhost:8000/healthz` (`ok`). Replace
-`HelloHandler` in `src/main.py` with your first feature.
-
-## Documents
-
-The orchestrator's files are mapped once, in the Module Map of [`CONTEXT.md`](CONTEXT.md).
-
-| Document | Holds |
+| Path | Holds |
 |---|---|
+| `src/` | Application code: `src/main.py` (the server), `src/config.py` (typed settings from `.env`), `src/utils/` (generic `m_*.py` modules) |
+| [`tests/README.md`](tests/README.md) | The map of what is tested where and how |
+| [`docs/adr/`](docs/adr/ADR-000-template-architecture-decision.md) | This project's Architecture Decision Records — ADR-000 is the blank form; add ADR-001 onwards |
 | [`CONTEXT.md`](CONTEXT.md) | Glossary, Module Map, architectural constraints — what the project *is* |
 | [`AGENTS.md`](AGENTS.md) | Standing instructions and skill index for AI agents |
-| [`SECURITY.md`](SECURITY.md) | Secrets, the GitHub App and its permissions, accepted risks, and how to halt, override or roll back the agents |
-| [`ISSUES.md`](ISSUES.md) | Issue format, estimate and priority scales, local backlog |
-| [`docs/adr/`](docs/adr/ADR-000-template-architecture-decision.md) | This project's own Architecture Decision Records — ADR-000 is the blank form; your ADRs start at ADR-001 |
-| [`.github/orchestrator/README.md`](.github/orchestrator/README.md) | The orchestrator guide: setup details, labels, Commands, runner profile — every project carries it |
-| [`tests/README.md`](tests/README.md) | Tests follow behaviour, not files; the map of what is tested where and how |
-| [`.agents/skills/README.md`](.agents/skills/README.md) | What a skill is and how one is loaded; the full skill index is in [`AGENTS.md`](AGENTS.md) |
-| `src/` | Application code: `src/main.py`, `src/config.py`, `src/utils/` (generic `m_*.py` modules) |
+| [`.agents/skills/README.md`](.agents/skills/README.md) | What a skill is and how one is loaded |
+
+Issues become merged pull requests through the agentic orchestrator. How to set it up, run
+it and take a newer template is in [the orchestrator guide](.github/orchestrator/README.md).
 
 ## Status
 
-A working template, used to build itself: each change is an issue taken from idea to merged PR by its own orchestrator.
+Just set up: replace `HelloHandler` in `src/main.py` with the first feature.

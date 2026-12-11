@@ -1,6 +1,6 @@
 [project]
-name = "agentic-sdlc"
-description = "Python template for a fully agentic software development life cycle. Your idea's in, merged Pull Requests out. AI Engineering project scaffold."
+name = "pitch-anything"
+description = "Turn a YAML outline into a single-file HTML pitch deck: slide patterns, themes and presenter tools, readable on a phone."
 version = "0.2.0"
 requires-python = "==3.14.*"
 dependencies = [
