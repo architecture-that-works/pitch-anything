@@ -1,0 +1,29 @@
+/* theme: atw-chartroom · Architecture that Works, light (the chart room by day; print and bright rooms)
+   fonts: https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap */
+:root{
+  color-scheme:light;
+  --bg:#F7F5F0;
+  --bg-deep:#ECE8DF;
+  --bg-raise:#FFFDF8;
+  --term-bg:#0B1F3A;
+  --ink:#0B1F3A;
+  --muted:#3E5170;
+  --faint:#627084;          /* 4.6:1 on paper (WCAG) */
+  --accent:#119E8E;         /* brand teal one step deeper: 3:1 as a mark on paper */
+  --accent-text:#0B7A6E;
+  --accent-soft:rgba(20,184,166,.14);
+  --accent-ink:#04201C;
+  --line:rgba(11,31,58,.12);
+  --line-strong:rgba(11,31,58,.26);
+  --grid-line:rgba(11,31,58,.06);
+  --glow:rgba(20,184,166,.18);
+  --vignette:rgba(120,105,80,.16);
+  --grain:.035;
+  --font-display:"Space Grotesk",ui-sans-serif,system-ui,sans-serif;
+  --font-body:Inter,ui-sans-serif,system-ui,sans-serif;
+  --font-mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+  --radius:8px;
+  --status-warn:#C38700;    /* amber deep enough for 3:1 on light cards */
+}
+/* the terminal stays dark in the light theme */
+.term{--ink:#F7F5F0;--muted:#B4BFCE;--faint:#7D8CA3;--accent-text:#2DD4BF;--line:rgba(247,245,240,.12)}

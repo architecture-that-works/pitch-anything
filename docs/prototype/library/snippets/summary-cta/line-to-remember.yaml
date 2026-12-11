@@ -1,0 +1,20 @@
+# Snippet · pull with: library.py add summary-cta/line-to-remember --into <deck.yaml>
+meta:
+  concept: summary-cta
+  variant: line-to-remember
+  title: The line to remember
+  audience:
+  - peers
+  - executives
+  minutes: 0.3
+  data_needs: none
+  evidence: see concept
+  source: drift-talk slide 9
+  added: '2026-12-06'
+
+slides:
+
+- pattern: statement
+  text: Reviewing a PR tells you if a change is right. Only stepping back tells you if the *system* still is.
+  notes: |
+    This is the line to remember. Pause after it.

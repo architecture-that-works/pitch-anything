@@ -1,0 +1,26 @@
+/* theme: atw-night · Architecture that Works, dark (how Yannic operates)
+   fonts: https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap */
+:root{
+  color-scheme:dark;
+  --bg:#0B1F3A;            /* deep navy, primary field */
+  --bg-deep:#071528;       /* page behind slides, deep scenes */
+  --bg-raise:#11294A;      /* cards, panels */
+  --term-bg:#050E1C;
+  --ink:#F7F5F0;           /* warm off-white, never pure white */
+  --muted:#B4BFCE;
+  --faint:#7D8CA3;
+  --accent:#14B8A6;        /* teal, single accent, ~10% of a surface */
+  --accent-text:#2DD4BF;   /* teal tuned for text on navy */
+  --accent-soft:rgba(20,184,166,.16);
+  --accent-ink:#04201C;    /* text on a filled accent */
+  --line:rgba(247,245,240,.12);
+  --line-strong:rgba(247,245,240,.26);
+  --grid-line:rgba(120,190,230,.07);
+  --glow:rgba(20,184,166,.22);
+  --vignette:rgba(2,8,18,.55);
+  --grain:.07;
+  --font-display:"Space Grotesk",ui-sans-serif,system-ui,sans-serif;
+  --font-body:Inter,ui-sans-serif,system-ui,sans-serif;
+  --font-mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+  --radius:8px;
+}

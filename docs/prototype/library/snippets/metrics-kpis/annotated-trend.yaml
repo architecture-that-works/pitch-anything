@@ -1,0 +1,48 @@
+# Snippet · pull with: library.py add metrics-kpis/annotated-trend --into <deck.yaml>
+meta:
+  concept: metrics-kpis
+  variant: annotated-trend
+  title: Trend with focal line, target and event on clicks
+  audience:
+  - peers
+  - executives
+  minutes: 1.0
+  data_needs: one series over time plus context, target, event
+  evidence: untested
+  source: catalog slide 29
+  added: '2026-12-06'
+
+slides:
+
+- pattern: trend
+  kicker: Adoption
+  title: Self-service overtook manual tickets the quarter the gateway went live
+  x: [Q1 25, Q2 25, Q3 25, Q4 25, Q1 26, Q2 26, Q3 26]
+  suffix: '%'
+  series:
+  - name: Self-service requests
+    values:
+    - 12
+    - 15
+    - 19
+    - 34
+    - 48
+    - 61
+    - 72
+    focal: true
+  - name: Manual tickets
+    values:
+    - 88
+    - 85
+    - 81
+    - 66
+    - 52
+    - 39
+    - 28
+  target: {value: 80, label: Target}
+  event: {at: Q4 25, label: Gateway live}
+  source: sample figures for the pattern catalog
+  notes: Pattern trend. An annotated trend. The focal series in the accent, context in grey, values labelled at
+    the line ends, target and event annotations arriving on the presenter's clicks, crosshair tooltip on hover.
+    Use when proving a trajectory or an inflection. title states the inflection. four series at most (more belongs
+    in small multiples); one y axis.

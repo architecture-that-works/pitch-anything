@@ -1,0 +1,23 @@
+/* pattern: bricks · approved building blocks; the ring is border style, glyph and word, never colour alone */
+.bricks{display:flex;flex-direction:column;gap:calc(var(--gap)*.9);flex:1;min-height:0;justify-content:center}
+.br-grid{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));gap:calc(var(--gap)*.8)}
+.br{display:flex;flex-direction:column;gap:.35em;padding:calc(var(--u)*1.1) calc(var(--u)*1.4);border-radius:var(--radius);
+  border:1.5px solid var(--line-strong);background:var(--bg-raise);min-width:0}
+.br-top{display:flex;justify-content:space-between;align-items:center;gap:.6em}
+.br-top small{font:500 var(--t-small)/1 var(--font-mono);color:var(--faint)}
+.br-ring{font:600 max(13px,calc(var(--u)*.8))/1 var(--font-mono);font-style:normal;letter-spacing:.05em;text-transform:uppercase;
+  padding:.3em .6em;border-radius:99px;border:1.5px solid var(--line-strong);color:var(--ink)}
+.br b{font:600 var(--t-body)/1.2 var(--font-display);color:var(--ink)}
+.br b a{color:inherit;text-decoration-color:var(--line-strong)}
+.br-tech{font:400 var(--t-small)/1.3 var(--font-mono);color:var(--muted)}
+.br-use,.br-limit{font-size:var(--t-small);line-height:1.35;color:var(--muted)}
+.br em{font-style:normal;font-family:var(--font-mono);color:var(--faint);margin-right:.3em}
+.br.ring-adopt,.br.ring-adopt .br-ring{border-color:var(--status-pos)}
+.br.ring-trial{border-style:dashed;border-color:var(--accent)}.br.ring-trial .br-ring{border-color:var(--accent)}
+.br.ring-assess{border-style:dashed;border-color:var(--status-warn)}.br.ring-assess .br-ring{border-color:var(--status-warn)}
+.br.ring-hold{border-style:dotted;border-width:2.5px;border-color:var(--status-danger);background:transparent}
+.br.ring-hold .br-ring{border-color:var(--status-danger)}
+.br.ring-hold b{text-decoration:line-through;text-decoration-thickness:1.5px;text-decoration-color:var(--status-danger)}
+.br-legend{margin:0;font:400 var(--t-small)/1.4 var(--font-mono);color:var(--faint)}
+.br-legend a{color:inherit;text-decoration-color:var(--line-strong)}
+@container slide (max-width:760px){.br-grid{grid-template-columns:minmax(0,1fr)}}

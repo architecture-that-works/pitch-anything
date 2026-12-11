@@ -1,0 +1,20 @@
+{#---
+name: quote
+summary: A real quote, 25 words at most, with a large quote mark and a clear credit.
+when: Credit someone else's words. Always attribute; never invent quotes.
+bg: beam
+params:
+  text: {type: str, required: true}
+  cite: {type: str}
+  role: {type: str}
+example:
+  text: Show the thing working, then explain why it works.
+  cite: A rule this library is built on
+---#}
+<figure class="quote" data-box="quote">
+  <span class="qmark r zoom" data-i="0" aria-hidden="true">“</span>
+  <div class="quote-body">
+    <blockquote class="r fade" data-i="1">{{ s.text|md }}</blockquote>
+    {% if s.cite %}<figcaption class="r fade" data-i="2"><span class="cite">{{ s.cite|md }}</span>{% if s.role %}<span class="role">{{ s.role|md }}</span>{% endif %}</figcaption>{% endif %}
+  </div>
+</figure>

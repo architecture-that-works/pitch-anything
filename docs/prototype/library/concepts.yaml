@@ -1,0 +1,124 @@
+# Concept registry v2 · what a deck has to say, ranked by the deep research backlog (research/report.md §3, §6.2).
+# rank/tier: build and polish order for an enterprise AI architect (tier 1 covers ~80% of real decks).
+# evidence: the primary principle each concept leans on and its strength (references/design-principles.md).
+# variants: the layouts the research recommends; each becomes a pattern option or a snippet.
+# status: covered (a pattern does the job as the research describes) · partial (usable stand-in) · missing
+# arc: open · proof · land · any       profiles: where the concept belongs (exec-brief, stage-keynote)
+version: 2
+concepts:
+  executive-summary:
+    {name: Executive summary (answer first), rank: 1, tier: 1, arc: open, patterns: [execsummary], status: covered, profiles: [exec-brief],
+     job: the whole argument on one page, governing thought plus three MECE proofs plus the ask,
+     evidence: "Minto answer first and 3-group chunking · strong", variants: [pyramid, narrative-plus-exhibit]}
+  hook:
+    {name: Opening and hook, rank: 2, tier: 1, arc: open, patterns: [hook, question, statement, bignum, cover], status: covered,
+     job: earn attention and plant the through-line, evidence: "fluency and multimedia · strong",
+     variants: [full-bleed-visual, split-thesis-metric, live-artifact]}
+  situation-trigger-action:
+    {name: Situation, trigger, action, rank: 3, tier: 1, arc: open, patterns: [scr], status: covered,
+     job: agree on the question before debating the answer (SCQA), evidence: "loss framing and signalling · strong",
+     variants: [three-columns, stacked-bands], gap: stacked bands variant}
+  architecture-overview:
+    {name: Architecture overview (C4), rank: 4, tier: 1, arc: proof, patterns: [c4, canvas], status: covered,
+     job: shared mental map of boundaries, trust zones and ownership, evidence: "spatial contiguity and segmenting · strong",
+     variants: [c4-context, c4-container-trust-boundary], gap: context to container morph (PA-02)}
+  options-tradeoffs:
+    {name: Options and trade-offs, rank: 5, tier: 1, arc: proof, patterns: [options, tabs], status: covered,
+     job: show real alternatives against explicit criteria, including a downside of the winner, evidence: "signalling and counter-WYSIATI · strong",
+     variants: [criteria-matrix, two-by-two], gap: 2x2 trade-off scatter}
+  recommendation-ask:
+    {name: Recommendation and the ask, rank: 6, tier: 1, arc: land, patterns: [decision], status: covered,
+     job: the exact decision, resources, owner and date, plus the main risk, evidence: "answer first and peak-end · moderate to strong",
+     variants: [banner-pillars-next-step, decision-contract-guardrails]}
+  roadmap:
+    {name: Roadmap and phasing, rank: 7, tier: 1, arc: land, patterns: [roadmap, timeline], status: covered,
+     job: confidence horizons and real dependencies without fake precision, evidence: "segmenting and signalling · strong",
+     variants: [now-next-later, swimlane-milestones], gap: dependency arrows}
+  section-break:
+    {name: Section break, rank: 8, tier: 1, arc: any, patterns: [chapter], status: covered,
+     job: reset attention and state the next group's claim, evidence: "segmenting and signalling · strong",
+     variants: [inverted-surface, progress-tracker], gap: progress tracker variant}
+  summary-cta:
+    {name: Summary and closing call to action, rank: 9, tier: 1, arc: land, patterns: [closing, statement], status: covered,
+     job: lock in the takeaway and the next action; stays up during Q and A, evidence: "peak-end and 3-chunk consolidation · moderate to strong",
+     variants: [three-takeaways-action, stage-closing-vision], gap: three takeaways with action bar}
+  metrics-kpis:
+    {name: Metrics and KPIs, rank: 10, tier: 1, arc: proof, patterns: [bignum, stats, trend, scorecard], status: covered,
+     job: the one number, the trend, the scorecard, always with baseline and source, evidence: "signalling and coherence · strong",
+     variants: [hero-number, annotated-trend, scorecard], gap: small multiples for more than four series}
+  budget-business-case:
+    {name: Budget and business case, rank: 11, tier: 2, arc: land, patterns: [], status: missing,
+     job: transparent financial mechanics, payback and downside, evidence: "anchoring and loss aversion · strong",
+     variants: [waterfall, payback-curve, scenarios-tornado]}
+  current-vs-target:
+    {name: Current versus target state, rank: 12, tier: 2, arc: proof, patterns: [compare, canvas], status: partial,
+     job: the structural gap an initiative closes, evidence: "contrast and spatial contiguity · strong",
+     variants: [split-bridge, from-to-matrix]}
+  adr-consequences:
+    {name: Architecture decision record, rank: 13, tier: 2, arc: proof, patterns: [], status: missing, profiles: [exec-brief],
+     job: one decision with context, rejected options, consequences and its fitness function, evidence: "coherence and counter-WYSIATI · strong to moderate",
+     variants: [adr-card, adr-chain]}
+  governance-guardrails:
+    {name: Governance, security and guardrails, rank: 14, tier: 2, arc: proof, patterns: [c4, bricks], status: partial, gap: control stack layout,
+     job: data boundaries, model access, human gates and audit up front, evidence: "loss aversion and spatial contiguity · strong",
+     variants: [control-stack, trust-boundary-flow]}
+  risks-mitigations:
+    {name: Risks and mitigations, rank: 15, tier: 2, arc: land, patterns: [], status: missing,
+     job: top risks with owners and concrete mitigations before skeptics raise them, evidence: "loss aversion and inoculation · strong to moderate",
+     variants: [risk-register, likelihood-impact]}
+  backup-appendix:
+    {name: Backup and appendix, rank: 16, tier: 2, arc: land, patterns: [], status: missing,
+     job: depth for Q and A without diluting the main story, evidence: "coherence · strong",
+     variants: [appendix-index, evidence-sheet]}
+  team-ownership:
+    {name: Team and ownership, rank: 17, tier: 2, arc: land, patterns: [cards], status: partial,
+     job: who builds, who runs, how teams interact, evidence: "spatial contiguity and chunking · strong",
+     variants: [team-topologies, single-owner-raci]}
+  problem-analysis:
+    {name: Problem analysis, rank: 18, tier: 2, arc: proof, patterns: [issuetree, checklist], status: partial,
+     job: why the complication happens and the vital few levers, evidence: "spatial contiguity and signalling · strong",
+     variants: [issue-tree, pareto, fishbone], gap: Pareto ordered bars and fishbone}
+  agenda:
+    {name: Agenda, rank: 19, tier: 2, arc: open, patterns: [agenda], status: covered, profiles: [exec-brief],
+     job: the decision sequence and timebox; never on stage, evidence: "pre-training and signalling · strong",
+     variants: [decision-rail, stepper]}
+  before-after:
+    {name: Before and after, rank: 20, tier: 3, arc: proof, patterns: [compare], status: partial,
+     job: visceral proof of impact on matched scales, evidence: "contrast and picture superiority · strong",
+     variants: [side-by-side, slopegraph, overlay-wipe]}
+  process-flow:
+    {name: Process or flow, rank: 21, tier: 3, arc: proof, patterns: [pipeline], status: covered,
+     job: end to end flow with handoffs, timings and the bottleneck, evidence: "temporal contiguity and segmenting · strong",
+     variants: [chevron-pipeline, swimlane], gap: cycle-time pills and swimlanes}
+  strategy-on-a-page:
+    {name: Strategy on a page, rank: 22, tier: 3, arc: any, patterns: [canvas], status: missing,
+     job: direction, choices, enablers and what we will not do, evidence: "chunking and spatial contiguity · strong",
+     variants: [strategy-house, ogsm]}
+  personal-intro:
+    {name: Personal introduction, rank: 23, tier: 3, arc: open, patterns: [profile], status: covered, profiles: [stage-keynote],
+     job: why trust you on this problem, in under 30 seconds, evidence: "coherence and 4-chunk cap · strong",
+     variants: [proof-strip, portrait-positioning]}
+  quote:
+    {name: Real quotes and testimonials, rank: 24, tier: 3, arc: any, patterns: [quote], status: covered,
+     job: an authentic voice, paired with a base rate in decision decks, evidence: "availability and personalisation · strong to moderate",
+     variants: [pull-quote, quote-plus-proof], gap: quote plus survey proof}
+  flywheel:
+    {name: Flywheel or feedback loop, rank: 25, tier: 3, arc: proof, patterns: [cycle], status: covered,
+     job: a loop where each step measurably speeds up the next, evidence: "dual coding and coherence · strong",
+     variants: [closed-loop, doom-versus-flywheel]}
+  # added from the second research report (LikeC4 solution bricks, evidence-calibrated pitching)
+  objections:
+    {name: Objections answered, arc: land, tier: 2, patterns: [objections], status: covered, profiles: [exec-brief],
+     job: the two toughest real challenges, each answered with evidence and the trade-off chosen on purpose,
+     evidence: "refutational two-sided messages beat one-sided (O'Keefe 1999); concessions without refutation backfire · moderate",
+     variants: [support-then-refute]}
+  building-blocks:
+    {name: Building blocks and paved road, arc: proof, tier: 2, patterns: [bricks, c4], status: covered,
+     job: the approved vocabulary before the architecture, each block with its adoption ring and limits,
+     evidence: "pre-training and 4-chunk cap · strong",
+     variants: [brick-catalog, paved-road-offer]}
+  # kept from v1: useful beyond the research list
+  findings:
+    {name: Findings and evidence list, arc: proof, patterns: [checklist], status: covered, job: audit findings ticked off with a live count}
+  demo:
+    {name: Show it running, arc: proof, patterns: [terminal, split], status: covered, job: the live artifact, Anderson's dynamic demo, with a static fallback}

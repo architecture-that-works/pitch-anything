@@ -1,0 +1,33 @@
+# Layout presets for the canvas pattern, like PowerPoint slide layouts.
+# Boxes are percent of the slide. Deck Studio and new_deck use these when adding a canvas slide.
+blank: []
+title:
+  - {type: placeholder, role: title, id: title, box: {x: 7, y: 30, w: 70, h: 22}}
+  - {type: placeholder, role: subtitle, id: subtitle, box: {x: 7, y: 55, w: 60, h: 12}}
+title-content:
+  - {type: placeholder, role: title, id: title, box: {x: 7, y: 8, w: 86, h: 14}}
+  - {type: placeholder, role: body, id: body, box: {x: 7, y: 26, w: 86, h: 58}}
+two-content:
+  - {type: placeholder, role: title, id: title, box: {x: 7, y: 8, w: 86, h: 14}}
+  - {type: placeholder, role: body, id: left, box: {x: 7, y: 26, w: 41, h: 58}}
+  - {type: placeholder, role: body, id: right, box: {x: 52, y: 26, w: 41, h: 58}}
+comparison:
+  - {type: placeholder, role: title, id: title, box: {x: 7, y: 8, w: 86, h: 14}}
+  - {type: placeholder, role: subtitle, id: left-head, prompt: Click to add a heading, box: {x: 7, y: 25, w: 41, h: 8}}
+  - {type: placeholder, role: body, id: left, box: {x: 7, y: 35, w: 41, h: 49}}
+  - {type: placeholder, role: subtitle, id: right-head, prompt: Click to add a heading, box: {x: 52, y: 25, w: 41, h: 8}}
+  - {type: placeholder, role: body, id: right, box: {x: 52, y: 35, w: 41, h: 49}}
+picture-caption:
+  - {type: placeholder, role: picture, id: picture, box: {x: 50, y: 9, w: 43, h: 76}}
+  - {type: placeholder, role: title, id: title, box: {x: 7, y: 20, w: 38, h: 22}}
+  - {type: placeholder, role: body, id: caption, box: {x: 7, y: 46, w: 38, h: 34}}
+section:
+  - {type: placeholder, role: title, id: title, box: {x: 7, y: 38, w: 80, h: 18}}
+  - {type: placeholder, role: subtitle, id: subtitle, box: {x: 7, y: 58, w: 60, h: 10}}
+diagram:
+  - {type: placeholder, role: title, id: title, box: {x: 7, y: 8, w: 86, h: 12}}
+  - {type: shape, shape: round, fill: raise, stroke: line, label: Input, id: a, box: {x: 7, y: 40, w: 22, h: 20}}
+  - {type: shape, shape: arrow, stroke: accent, id: a-b, box: {x: 30.5, y: 47, w: 9, h: 6}}
+  - {type: shape, shape: round, fill: soft, stroke: accent, label: Process, id: b, box: {x: 41, y: 40, w: 22, h: 20}}
+  - {type: shape, shape: arrow, stroke: accent, id: b-c, box: {x: 64.5, y: 47, w: 9, h: 6}}
+  - {type: shape, shape: ellipse, fill: accent, label: Outcome, id: c, box: {x: 75, y: 38, w: 18, h: 24}}

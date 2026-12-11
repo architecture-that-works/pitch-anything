@@ -1,0 +1,21 @@
+# Snippet · pull with: library.py add hook/two-line-statement --into <deck.yaml>
+meta:
+  concept: hook
+  variant: two-line-statement
+  title: The core shift in two lines
+  audience:
+  - peers
+  - executives
+  minutes: 0.5
+  data_needs: none
+  evidence: see concept
+  source: drift-talk slide 3
+  added: '2026-12-06'
+
+slides:
+
+- pattern: statement
+  text: The agents write the code. My job shifted to *understanding* it.
+  sub: Writing got cheap. Understanding did not.
+  notes: |
+    Months of agentic engineering taught me this one thing. Let the second line land.

@@ -1,0 +1,33 @@
+# Snippet · pull with: library.py add problem-analysis/issue-tree --into <deck.yaml>
+meta:
+  concept: problem-analysis
+  variant: issue-tree
+  title: Root question, MECE branches, cause lit
+  audience:
+  - peers
+  - executives
+  minutes: 1.5
+  data_needs: none
+  evidence: see concept
+  source: catalog slide 11
+  added: '2026-12-06'
+
+slides:
+
+- pattern: issuetree
+  kicker: Problem analysis
+  title: The drift came from structure, not from any single change
+  root: Why did a reviewed repo drift?
+  branches:
+  - name: Code
+    leaves: [Unused variables, Scripts nothing calls]
+  - name: Naming
+    leaves: [One component with five names]
+  - name: Configuration
+    leaves: [Silent fallbacks to defaults, Checks that barely check]
+    focus: true
+  - name: Process
+    leaves: ['Reviews see the change, not the system']
+  notes: Pattern issuetree. A root question split into two to four branches with their sub-issues; the branch where
+    the cause sits is lit. Use when problem analysis and root cause. branches should be mutually exclusive and together
+    complete (mece).

@@ -1,0 +1,44 @@
+{#---
+name: trend
+summary: An annotated trend. The focal series in the accent, context in grey, values labelled at the line ends, target and event annotations arriving on the presenter's clicks, crosshair tooltip on hover.
+when: Proving a trajectory or an inflection. Title states the inflection. Four series at most (more belongs in small multiples); one y axis.
+concept: metrics-kpis
+bg: grid
+params:
+  kicker: {type: str}
+  title: {type: str, required: true}
+  x: {type: list, required: true, min: 2, max: 60}
+  series: {type: list, required: true, min: 1, max: 6, chunk: 4, keys: [name, values, focal], required_keys: [name, values]}
+  prefix: {type: str}
+  suffix: {type: str}
+  decimals: {type: int}
+  zero: {type: bool, default: true}
+  target: {type: map, keys: [value, label]}
+  event: {type: map, keys: [at, label]}
+  source: {type: [str, map], keys: [text, url, date]}
+example:
+  kicker: Adoption
+  title: Self-service overtook manual tickets the quarter the gateway went live
+  x: [Q1 25, Q2 25, Q3 25, Q4 25, Q1 26, Q2 26, Q3 26]
+  suffix: "%"
+  series:
+    - {name: Self-service requests, values: [12, 15, 19, 34, 48, 61, 72], focal: true}
+    - {name: Manual tickets, values: [88, 85, 81, 66, 52, 39, 28]}
+  target: {value: 80, label: Target}
+  event: {at: Q4 25, label: Gateway live}
+  source: sample figures for the pattern catalog
+---#}
+{% from "_macros.html" import head %}
+{% set cfg = {'x': s.x, 'series': s.series, 'prefix': s.prefix or '', 'suffix': s.suffix or '', 'decimals': s.decimals or 0, 'zero': s.zero != false, 'target': s.target or none, 'event': s.event or none, 'aria': s.title|plain} %}
+<div class="trendblock">
+  {{ head(s, 't-h2', box='head') }}
+  <figure class="trend r fade" data-i="3" data-trend data-interactive data-box="chart">
+    <script type="application/json">{{ cfg|tojson }}</script>
+    {% if s.series|length > 1 %}<p class="tr-legend">{% for se in s.series %}<span><i class="key{% if se.focal %} focal{% endif %}"></i>{{ se.name }}</span>{% endfor %}</p>{% endif %}
+    <div class="trend-plot"></div>
+    <div class="tr-tip" hidden></div>
+    <table class="sr"><caption>{{ s.title|plain }}</caption><tr><th></th>{% for se in s.series %}<th>{{ se.name }}</th>{% endfor %}</tr>
+      {% for xl in s.x %}{% set i = loop.index0 %}<tr><th>{{ xl }}</th>{% for se in s.series %}<td>{{ se['values'][i] }}</td>{% endfor %}</tr>{% endfor %}</table>
+  </figure>
+  {% if s.source %}<p class="source">{{ s.source|source }}</p>{% endif %}
+</div>

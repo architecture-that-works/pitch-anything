@@ -1,0 +1,28 @@
+# Snippet · pull with: library.py add personal-intro/proof-not-adjectives --into <deck.yaml>
+meta:
+  concept: personal-intro
+  variant: proof-not-adjectives
+  title: Who is talking, with three real numbers
+  audience:
+  - peers
+  - executives
+  minutes: 0.5
+  data_needs: three real facts about you
+  evidence: see concept
+  source: catalog slide 13
+  added: '2026-12-06'
+
+slides:
+
+- pattern: profile
+  kicker: Who is talking
+  name: Yannic
+  role: IT Architect AI Services · Architecture that Works
+  line: An architect who builds what he designs, and ships it.
+  proof:
+  - {value: 200, suffix: +, label: automations shipped across seven business domains}
+  - {value: 7, label: 'AI engineering teams, grown from three'}
+  - {value: 40, suffix: +, label: engineers building on the AI platform}
+  notes: Pattern profile. A personal introduction that earns credibility with proof, not adjectives. Portrait or
+    mark, name, role, one line, and up to three facts that count up. Use when early in a talk to an audience that
+    does not know you. keep it to thirty seconds.

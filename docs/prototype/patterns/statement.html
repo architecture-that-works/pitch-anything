@@ -1,0 +1,21 @@
+{#---
+name: statement
+summary: One big line that lands with a blur to focus, optional supporting sentence.
+when: The core message, a turning point, the line you want quoted. Use sparingly, two or three per deck.
+bg: beam
+params:
+  kicker: {type: str}
+  text: {type: str, required: true}
+  sub: {type: str}
+  align: {type: str, enum: [left, center], default: left}
+  size: {type: str, enum: [xl, l]}
+example:
+  text: One idea per slide. Motion that *means* something.
+  sub: Every transition in this engine exists to direct attention, never to decorate.
+---#}
+{% set size = s.size or ('l' if (s.text|length) > 64 else 'xl') %}
+<div data-box="text" class="statement{% if s.align == 'center' %} center{% endif %}">
+  {% if s.kicker %}<p class="kicker r" data-i="0">{{ s.kicker|md }}</p>{% endif %}
+  <p class="display {{ 't-mega' if size == 'xl' else 't-h1' }} r blur" data-i="1">{{ s.text|md }}</p>
+  {% if s.sub %}<p class="lead r" data-i="4">{{ s.sub|md }}</p>{% endif %}
+</div>

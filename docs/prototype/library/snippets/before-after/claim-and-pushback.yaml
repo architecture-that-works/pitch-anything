@@ -1,0 +1,28 @@
+# Snippet · pull with: library.py add before-after/claim-and-pushback --into <deck.yaml>
+meta:
+  concept: before-after
+  variant: claim-and-pushback
+  title: What I wanted versus what changed
+  audience:
+  - peers
+  - executives
+  minutes: 1.0
+  data_needs: none
+  evidence: see concept
+  source: drift-talk slide 8
+  added: '2026-12-06'
+
+slides:
+
+- pattern: compare
+  kicker: Amplify my thinking, don't nod along
+  title: Then Fable 5.2 pushed back where I went too far
+  left_label: What I wanted
+  right_label: What Fable 5.2 said
+  rows:
+  - {left: Only one skill per pipeline step, right: Keep two extras that earn their place}
+  - {left: Delete my local run scripts as bloat, right: They kept the project going when GitHub Actions was down}
+  notes: |
+    I threw my observations at Fable 5.2, the AI model I work with. It agreed with all of them. Cool, so I'm still adding value here. Even cooler, it then rightfully pushed back where I went too far.
+
+    First pushback. Keep two extras that earn their place. One debugs a failed attempt and one turns a raw idea into an issue. Pause. Second pushback. My local run scripts kept the project going when GitHub Actions was down.

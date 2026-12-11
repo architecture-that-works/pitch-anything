@@ -1,0 +1,23 @@
+# Snippet · pull with: library.py add hook/cover-with-mark --into <deck.yaml>
+meta:
+  concept: hook
+  variant: cover-with-mark
+  title: Title slide with the helm mark
+  audience:
+  - peers
+  - executives
+  minutes: 0.3
+  data_needs: none
+  evidence: see concept
+  source: drift-talk slide 1
+  added: '2026-12-06'
+
+slides:
+
+- pattern: cover
+  kicker: A talk on agentic engineering
+  title: Drift right under my nose
+  subtitle: What months of agents writing my code taught me about understanding it
+  byline: Yannic · Architecture that Works
+  notes: |
+    Short intro. I'm an architect who builds what he designs, and this is a story about my own pet project.

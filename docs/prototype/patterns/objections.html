@@ -1,0 +1,45 @@
+{#---
+name: objections
+summary: Two or three fair challenges the room is already thinking, each answered with evidence (support, then refute). The challenge shows first; the answer and its proof arrive on the presenter's click. What you deliberately gave up is stated, not hidden.
+when: Right after the proposal and before the ask, in any room with engineers, security or finance. Pick the two toughest real objections. Never a straw man, and never concede without answering (one-sided concessions persuade less than no concession).
+concept: objections
+bg: grid
+dense: false
+max_words: 110
+params:
+  kicker: {type: str}
+  title: {type: str, required: true}
+  items: {type: list, required: true, min: 1, max: 3, chunk: 3, keys: [objection, answer, evidence, link], required_keys: [objection, answer]}
+  accepted: {type: str, use: "the trade-off you chose on purpose, in one line"}
+  challenge_label: {type: str, default: The fair challenge}
+  answer_label: {type: str, default: What we did about it}
+example:
+  kicker: Two fair challenges
+  title: We accepted one extra network hop to remove a whole class of data leaks
+  items:
+    - objection: Doesn't a central gateway add latency and a single point of failure?
+      answer: Stateless proxies run in every zone, with fallback to a second model provider.
+      evidence: 18 ms added at p95 in the pilot, zero outages in 90 days
+      link: {label: ADR 12, url: "https://example.com/adr/0012"}
+    - objection: Does this lock us into one model vendor?
+      answer: Swapping a model behind the gateway is a configuration change, not a rewrite in every team.
+      evidence: two providers swapped in the pilot without a code change in any product team
+  accepted: One more hop on every call, in exchange for one place to enforce data rules.
+---#}
+{% from "_macros.html" import head %}
+<div class="obj">
+  {{ head(s, 't-h2', box='head') }}
+  <div class="obj-cols" aria-hidden="true"><span>{{ s.challenge_label or 'The fair challenge' }}</span><span>{{ s.answer_label or 'What we did about it' }}</span></div>
+  <ol class="obj-list" data-box="items">
+    {% for it in s['items'] %}
+    <li class="obj-row">
+      <p class="obj-q r" data-i="{{ loop.index }}"><span class="obj-n">{{ loop.index }}</span>{{ it.objection|md }}</p>
+      <div class="obj-a f">
+        <p>{{ it.answer|md }}</p>
+        {% if it.evidence or it.link %}<small>{% if it.evidence %}{{ it.evidence|md }}{% endif %}{% if it.link %}{% if it.evidence %} · {% endif %}{% if it.link.url %}<a href="{{ it.link.url }}" target="_blank" rel="noopener">{{ it.link.label or it.link.url }}</a>{% else %}{{ it.link.label }}{% endif %}{% endif %}</small>{% endif %}
+      </div>
+    </li>
+    {% endfor %}
+  </ol>
+  {% if s.accepted %}<p class="obj-accepted f" data-box="accepted"><b>Trade-off we chose</b>{{ s.accepted|md }}</p>{% endif %}
+</div>

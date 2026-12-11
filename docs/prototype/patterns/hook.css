@@ -1,0 +1,22 @@
+/* pattern: hook · one picture per variant: the visual, the number, or the running artifact */
+.hook{position:relative;flex:1;display:grid;grid-template-columns:minmax(0,1fr);align-items:center;gap:calc(var(--u)*5)}
+.hook-split,.hook-artifact{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}
+.hk-text{position:relative;z-index:1;display:flex;flex-direction:column;gap:var(--gap)}
+.hk-text h1{max-width:18ch}
+.hook-full-bleed .hk-text{max-width:min(62%,calc(var(--u)*80));align-self:end;padding-bottom:calc(var(--u)*2)}
+.hk-visual{position:absolute;inset:calc(var(--pad-t) * -1) calc(var(--pad-x) * -1) calc(var(--pad-b) * -1)}
+.hk-visual img{width:100%;height:100%;object-fit:cover;display:block}
+.hk-atmos{position:absolute;right:-6%;top:50%;width:min(70cqh,60%);aspect-ratio:1;translate:0 -50%;opacity:.16}
+.hk-scrim{position:absolute;inset:calc(var(--pad-t) * -1) calc(var(--pad-x) * -1) calc(var(--pad-b) * -1);
+  background:linear-gradient(90deg,var(--bg-deep) 0%,color-mix(in srgb,var(--bg-deep) 70%,transparent) 45%,transparent 80%)}
+.hk-metric{display:flex;flex-direction:column;gap:.5em;padding-left:calc(var(--u)*3);border-left:3px solid var(--accent)}
+.hk-value{font:700 max(72px,calc(var(--u)*13))/.9 var(--font-display);letter-spacing:-.04em;color:var(--accent-text)}
+.hk-label{font:600 var(--t-lead)/1.25 var(--font-display);color:var(--ink)}
+.hk-compare{font-size:var(--t-body);line-height:1.4;color:var(--muted)}
+.hk-artifact{align-self:center;width:100%}
+.hk-live{padding:calc(var(--u)*2)}
+@container slide (max-width:760px){
+  .hook-split,.hook-artifact{grid-template-columns:minmax(0,1fr)}
+  .hook-full-bleed .hk-text{max-width:none}
+  .hk-metric{padding-left:16px}
+}

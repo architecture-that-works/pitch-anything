@@ -1,0 +1,44 @@
+{#---
+name: decision
+summary: The ask. One decision in plain words, who makes it and by when, the options with the recommended one marked, and what yes and no each lead to.
+when: The slide the whole deck exists for, usually near the end. Exactly one decision per slide.
+concept: recommendation-ask
+bg: glow
+params:
+  kicker: {type: str}
+  ask: {type: str, required: true}
+  from: {type: str}
+  by: {type: str}
+  options: {type: list, min: 2, max: 3, chunk: 3, keys: [name, detail, recommended], required_keys: [name]}
+  if_yes: {type: str}
+  if_no: {type: str}
+  recommended_label: {type: str, default: Recommended}
+example:
+  kicker: The ask
+  ask: Fund two engineers for one quarter to turn the deck engine into a shared library
+  from: AI Foundation leadership team
+  by: 15 January
+  options:
+    - {name: Shared library, detail: "Two engineers, one quarter, every team pulls from one source", recommended: true}
+    - {name: Keep it personal, detail: "No cost, every team keeps building its own slides"}
+  if_yes: Teams present from the same proven patterns by April
+  if_no: Every proposal keeps restarting from a blank slide
+---#}
+<div class="decision">
+  <div class="dc-ask" data-box="ask">
+    {% if s.kicker %}<p class="kicker r" data-i="0">{{ s.kicker|md }}</p>{% endif %}
+    <h2 class="t-h1 r blur" data-i="1">{{ s.ask|md }}</h2>
+    {% if s['from'] or s.by %}<p class="dc-meta r" data-i="3">{% if s['from'] %}<span><i>Decision from</i>{{ s['from']|md }}</span>{% endif %}{% if s.by %}<span><i>Needed by</i>{{ s.by|md }}</span>{% endif %}</p>{% endif %}
+  </div>
+  {% if s.options %}<ol class="dc-options" data-box="options">
+    {% for o in s.options %}<li class="dc-opt f{% if o.recommended %} rec{% endif %}">
+      <p class="dc-name">{{ o.name|md }}{% if o.recommended %}<span class="dc-badge">{{ (s.recommended_label or 'Recommended')|md }}</span>{% endif %}</p>
+      {% if o.detail %}<p class="dc-detail">{{ o.detail|md }}</p>{% endif %}
+    </li>
+    {% endfor %}
+  </ol>{% endif %}
+  {% if s.if_yes or s.if_no %}<div class="dc-outcomes" data-box="outcomes">
+    {% if s.if_yes %}<p class="dc-out yes f"><i>If yes</i>{{ s.if_yes|md }}</p>{% endif %}
+    {% if s.if_no %}<p class="dc-out no f"><i>If no</i>{{ s.if_no|md }}</p>{% endif %}
+  </div>{% endif %}
+</div>

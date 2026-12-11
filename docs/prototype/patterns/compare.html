@@ -1,0 +1,35 @@
+{#---
+name: compare
+summary: Two columns, row by row. What one side said and what the other answered, built one row at a time.
+when: Before and after, claim and pushback, old way and new way. Two to four rows.
+bg: grid
+dense: true
+params:
+  kicker: {type: str}
+  title: {type: str, required: true}
+  left_label: {type: str, required: true}
+  right_label: {type: str, required: true}
+  rows: {type: list, required: true, min: 1, max: 4, chunk: 4, keys: [left, right], required_keys: [left, right]}
+example:
+  kicker: Why patterns
+  title: Hand-built slides versus a pattern library
+  left_label: Hand-built
+  right_label: With patterns
+  rows:
+    - {left: Every slide is a new layout decision, right: Pick a pattern and fill in its parameters}
+    - {left: Overflow found by the audience, right: Overflow found by check.py at three screen sizes}
+    - {left: Style drifts slide by slide, right: One theme file sets every colour and font}
+---#}
+{% from "_macros.html" import head %}
+<div class="compareblock">
+  {{ head(s, 't-h2', box='head') }}
+  <div data-box="table" class="compare">
+    <div class="cmp-head r" data-i="3"><span>{{ s.left_label|md }}</span><span aria-hidden="true"></span><span class="right">{{ s.right_label|md }}</span></div>
+    {% for row in s.rows %}<div class="cmp-row f">
+      <p class="cmp-l" data-l="{{ s.left_label|plain }}">{{ row.left|md }}</p>
+      <span class="cmp-arrow" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6"/></svg></span>
+      <p class="cmp-r" data-l="{{ s.right_label|plain }}">{{ row.right|md }}</p>
+    </div>
+    {% endfor %}
+  </div>
+</div>

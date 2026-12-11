@@ -33,4 +33,5 @@ it and take a newer template is in [the orchestrator guide](.github/orchestrator
 
 ## Status
 
-Just set up: replace `HelloHandler` in `src/main.py` with the first feature.
+Rebuilding the v0.9.1 prototype capability by capability through issues. The prototype is kept as
+reference in [`docs/prototype/`](docs/prototype/README.md) until the last capability lands.

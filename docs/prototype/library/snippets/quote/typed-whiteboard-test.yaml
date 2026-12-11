@@ -1,0 +1,23 @@
+# Snippet · pull with: library.py add quote/typed-whiteboard-test --into <deck.yaml>
+meta:
+  concept: quote
+  variant: typed-whiteboard-test
+  title: A peer's words, typed out live
+  audience:
+  - peers
+  - executives
+  minutes: 0.5
+  data_needs: none
+  evidence: see concept
+  source: drift-talk slide 4
+  added: '2026-12-06'
+
+slides:
+
+- pattern: quote
+  text: If I pull you aside to a whiteboard and you can't clearly explain how the system works, you shouldn't ship
+    it.
+  cite: A fellow architect
+  role: the whiteboard test
+  notes: |
+    Credit the fellow architect. This is the bar for the new era, and it is easier said than done.

@@ -1,0 +1,34 @@
+{#---
+name: tabs
+summary: Two to five options behind tabs. The audience or presenter switches live.
+when: Alternatives you want to walk through on request, Q and A material, deep dives.
+bg: grid
+one_at_a_time: {list: tabs, keys: [title, body, bullets]}
+params:
+  kicker: {type: str}
+  title: {type: str, required: true}
+  tabs: {type: list, required: true, min: 2, max: 5, chunk: 4, keys: [label, title, body, bullets], required_keys: [label, title]}
+example:
+  kicker: Themes
+  title: Same deck, three looks
+  tabs:
+    - {label: atw-night, title: Navy at night, body: "The Architecture that Works default. Teal as the one accent."}
+    - {label: atw-chartroom, title: Chart room, body: "The light variant on warm paper, for print and bright rooms."}
+    - {label: studio, title: Studio, body: "A neutral theme for decks outside the brand."}
+---#}
+{% from "_macros.html" import head %}
+<div class="tabsblock">
+  {{ head(s, 't-h2', box='head') }}
+  <div data-box="tabs" class="tabs r" data-i="3" data-tabs data-interactive>
+    <div class="tablist" role="tablist">
+      {% for t in s.tabs %}<button type="button" role="tab" class="tab" id="{{ sid }}-tab-{{ loop.index }}" aria-controls="{{ sid }}-panel-{{ loop.index }}" aria-selected="{{ 'true' if loop.first else 'false' }}">{{ t.label|md }}</button>
+      {% endfor %}
+    </div>
+    {% for t in s.tabs %}<div class="tabpanel" role="tabpanel" id="{{ sid }}-panel-{{ loop.index }}" aria-labelledby="{{ sid }}-tab-{{ loop.index }}"{% if not loop.first %} hidden{% endif %}>
+      <h3 class="t-h2">{{ t.title|md }}</h3>
+      {% if t.body %}<p class="body">{{ t.body|md }}</p>{% endif %}
+      {% if t.bullets %}<ul class="list">{% for b in t.bullets %}<li>{{ b|md }}</li>{% endfor %}</ul>{% endif %}
+    </div>
+    {% endfor %}
+  </div>
+</div>

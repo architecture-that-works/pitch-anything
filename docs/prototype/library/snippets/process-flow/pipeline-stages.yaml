@@ -1,0 +1,33 @@
+# Snippet · pull with: library.py add process-flow/pipeline-stages --into <deck.yaml>
+meta:
+  concept: process-flow
+  variant: pipeline-stages
+  title: End to end flow, tap a stage for detail
+  audience:
+  - peers
+  - executives
+  minutes: 1.5
+  data_needs: none
+  evidence: see concept
+  source: drift-talk slide 5
+  added: '2026-12-06'
+
+slides:
+
+- pattern: pipeline
+  kicker: My pet project
+  title: A fully agentic dev flow, from my phone to production
+  stages:
+  - {name: Idea, detail: 'I type it on my phone, often from the campervan or out sailing.'}
+  - {name: Issue, detail: Agents turn it into a proper issue and fire questions at me until everything is clear.}
+  - {name: Architect, detail: An agent sets the design and records the decisions.}
+  - {name: Plan, detail: The work gets cut into steps an agent can finish.}
+  - {name: Implement, detail: Agents write the code and the tests.}
+  - {name: Review, detail: Agents review first. Then GitHub mobile pings me to comment.}
+  - {name: Ship, detail: 'I accept or reject the pull request, wherever I am.'}
+  notes: |
+    Plenty of these flows exist. I didn't want a black box, I wanted to tailor it to how I work, and above all I wanted to learn. So I built it from the ground up. It all lives in a template repo, so any new project can start from it.
+
+    First version fast, then the flow improves itself. Bugs, lessons and issues go straight back in as a decision or an agent instruction.
+
+    Tap a stage if someone asks about it.

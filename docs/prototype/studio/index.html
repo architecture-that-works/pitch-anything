@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Deck Studio</title>
+<link rel="stylesheet" href="/studio.css">
+</head>
+<body>
+<header class="bar">
+  <div class="brand"><b>Deck Studio</b><span id="file"></span></div>
+  <div class="tools">
+    <button id="undo" title="Undo (Ctrl+Z)" aria-label="Undo"><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/></svg></button>
+    <button id="redo" title="Redo (Ctrl+Shift+Z)" aria-label="Redo"><svg viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 000 12h3"/></svg></button>
+    <span class="sep"></span>
+    <div class="menu"><button data-menu="m-slide">New slide</button><div class="pop" id="m-slide" hidden></div></div>
+    <div class="menu"><button data-menu="m-insert" id="b-insert">Insert</button><div class="pop" id="m-insert" hidden></div></div>
+    <button id="pin" title="Measure this slide in the headless render and write every box into deck.yaml">Pin layout</button>
+    <span class="sep"></span>
+    <label class="inline">Style <select id="theme"></select></label>
+    <button id="check" title="Run all checks at desktop and phone size">Check</button>
+    <div class="menu"><button data-menu="m-export">Export</button><div class="pop right" id="m-export" hidden></div></div>
+    <div class="menu"><button data-menu="m-activity" id="b-activity">Activity <span class="count" hidden></span></button><div class="pop right wide" id="m-activity" hidden></div></div>
+    <button id="mode" aria-pressed="false" title="Toggle between arranging and previewing with motion">Preview</button>
+    <a id="present" class="btn primary" target="_blank" rel="noopener">Present</a>
+  </div>
+</header>
+<div id="status" role="status" aria-live="polite"></div>
+<div id="toast" role="status" hidden></div>
+<main class="shell">
+  <nav class="rail" id="rail" aria-label="Slides"></nav>
+  <section class="stagewrap" id="stagewrap">
+    <div class="stage" id="stage">
+      <iframe id="frame" title="Slide canvas" tabindex="-1"></iframe>
+      <div class="overlay" id="overlay">
+        <div class="hover" id="hover" hidden></div>
+        <div class="sel" id="sel" hidden>
+          <i class="handle" data-h="nw"></i><i class="handle" data-h="n"></i><i class="handle" data-h="ne"></i>
+          <i class="handle" data-h="w"></i><i class="handle" data-h="e"></i>
+          <i class="handle" data-h="sw"></i><i class="handle" data-h="s"></i><i class="handle" data-h="se"></i>
+          <span class="tag" id="tag"></span>
+        </div>
+        <div id="guides"></div>
+      </div>
+    </div>
+    <p class="hint" id="hint">Click a region to select it. Drag to move, drag a handle to resize, arrows to nudge (Shift for bigger steps). Alt while dragging turns snapping off.</p>
+  </section>
+  <aside class="inspector" id="insp" aria-label="Inspector"></aside>
+</main>
+<script src="/studio.js"></script>
+</body>
+</html>

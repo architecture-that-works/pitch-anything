@@ -1,0 +1,53 @@
+{#---
+name: options
+summary: Options scored against explicit criteria. Scores carry a symbol and a label, never colour alone. The recommended column lifts on the presenter's click, and its trade-off is stated.
+when: Architecture, vendor and build-or-buy decisions, right before the ask. Three options and four or five criteria; always include doing little or nothing.
+concept: options-tradeoffs
+bg: grid
+dense: true
+max_words: 90
+params:
+  kicker: {type: str}
+  title: {type: str, required: true}
+  options: {type: list, required: true, min: 2, max: 4, chunk: 4, keys: [name, note, recommended], required_keys: [name]}
+  criteria: {type: list, required: true, min: 2, max: 6, chunk: 5, keys: [name, cells], required_keys: [name, cells]}
+  trade_off: {type: str, required: true}
+  recommended_label: {type: str, default: Recommended}
+  source: {type: [str, map], keys: [text, url, date]}
+example:
+  kicker: Options
+  title: A shared gateway delivers most of the control at half the build time
+  options:
+    - {name: Keep direct calls, note: status quo}
+    - {name: Shared gateway, note: buy and configure, recommended: true}
+    - {name: Build our own, note: full custom}
+  criteria:
+    - {name: Time to production, cells: ["good · now", "good · 2 months", "poor · 9 months"]}
+    - {name: Audit and redaction, cells: ["poor · none", "good · built in", "good · built in"]}
+    - {name: Vendor lock-in, cells: ["poor · per team", "fair · one contract", "good · none"]}
+    - {name: Run cost per year, cells: ["fair · hidden", "fair · €120k", "poor · 3 FTE"]}
+  trade_off: We give up full control of routing logic; custom stays possible behind the same interface.
+  source: sample figures for the pattern catalog
+---#}
+{% from "_macros.html" import head %}
+{% set n = s.options|length %}
+{% set MARK = {'good': '●', 'fair': '◐', 'poor': '○'} %}
+<div class="options">
+  {{ head(s, 't-h2', box='head') }}
+  <div class="opt-grid" data-box="matrix" role="table" style="--n:{{ n }}">
+    <div class="opt-row opt-headrow" role="row">
+      <span class="opt-crit" role="columnheader"></span>
+      {% for o in s.options %}<span class="opt-h{% if o.recommended %} opt-rec{% endif %}" role="columnheader"><b>{{ o.name|md }}</b>{% if o.note %}<small>{{ o.note|md }}</small>{% endif %}{% if o.recommended %}<em class="opt-badge">{{ (s.recommended_label or 'Recommended')|md }}</em>{% endif %}</span>{% endfor %}
+    </div>
+    {% for c in s.criteria %}<div class="opt-row" role="row">
+      <span class="opt-crit" role="rowheader">{{ c.name|md }}</span>
+      {% for cell in c.cells %}{% set o = s.options[loop.index0] %}{% set parts = (cell|string).split(' · ', 1) %}{% set rating = parts[0] if parts[0] in MARK else none %}
+      <span class="opt-cell{% if o and o.recommended %} opt-rec{% endif %}{% if rating %} r-{{ rating }}{% endif %}" role="cell">{% if rating %}<span class="opt-mark m-{{ rating }}" aria-hidden="true"></span><span class="sr">{{ rating }}</span>{{ (parts[1] if parts|length > 1 else rating)|md }}{% else %}{{ cell|md }}{% endif %}</span>
+      {% endfor %}
+    </div>
+    {% endfor %}
+    <i class="f fstep" aria-hidden="true"></i>
+  </div>
+  <p class="opt-trade r" data-i="3" data-box="tradeoff"><i>Trade-off we accept</i>{{ s.trade_off|md }}</p>
+  {% if s.source %}<p class="source">{{ s.source|source }}</p>{% endif %}
+</div>

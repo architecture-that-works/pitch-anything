@@ -1,0 +1,30 @@
+/* pattern: trend · marks in chart tokens, text in text tokens, hairline solid grid, one axis */
+.trendblock{display:flex;flex-direction:column;gap:calc(var(--gap)*.8);flex:1;min-height:0}
+.trend{position:relative;flex:1;min-height:calc(var(--u)*18);display:flex;flex-direction:column;gap:calc(var(--u)*1);margin:0}
+.trend-plot{position:relative;flex:1;min-height:150px;font:400 max(12.5px,calc(var(--u)*1.05))/1 var(--font-body)}
+.tr-svg{display:block;overflow:visible}
+.tr-grid{stroke:var(--line);stroke-width:1}
+.tr-tick{fill:var(--faint);font-size:1em;font-variant-numeric:tabular-nums}
+.tr-line{fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.tr-line.focal{stroke-width:2.5}
+.tr-dot{stroke:var(--bg);stroke-width:2}
+.tr-leader{stroke:var(--line-strong);stroke-width:1}
+.tr-end{fill:var(--muted);font-size:1.1em}
+.tr-end .v{fill:var(--ink);font-weight:600}
+.tr-end.focal{fill:var(--ink)}
+.tr-target{stroke:var(--line-strong);stroke-width:1.5;stroke-dasharray:6 5}
+.tr-event{stroke:var(--accent);stroke-width:1.5;stroke-dasharray:3 4}
+.tr-ann{fill:var(--ink);font-size:1em;font-weight:500}
+.tr-cross{stroke:var(--line-strong);stroke-width:1;pointer-events:none;opacity:0}
+.trend-plot:hover .tr-cross{opacity:1}
+.tr-legend{display:flex;flex-wrap:wrap;gap:.4em 1.4em;font-size:var(--t-small);color:var(--muted)}
+.tr-legend span{display:inline-flex;align-items:center;gap:.5em}
+.tr-legend .key{width:1.4em;height:2px;border-radius:2px;background:var(--chart-context-1)}
+.tr-legend .key.focal{height:3px;background:var(--chart-1)}
+.tr-tip{position:absolute;z-index:3;display:grid;gap:4px;min-width:150px;padding:8px 10px;border-radius:8px;border:1px solid var(--line-strong);background:var(--bg-raise);
+  font:400 13px/1.35 var(--font-body);color:var(--muted);pointer-events:none;box-shadow:0 12px 30px -12px var(--vignette)}
+.tr-tip[hidden]{display:none}
+.tr-tip b{font:500 12px/1.2 var(--font-mono);color:var(--faint)}
+.tr-tip span{display:flex;align-items:center;gap:6px}
+.tr-tip i{width:12px;height:2px;border-radius:2px}
+.tr-tip strong{color:var(--ink);font-weight:600}

@@ -1,0 +1,23 @@
+# Snippet · pull with: library.py add hook/live-artifact --into <deck.yaml>
+meta:
+  concept: hook
+  variant: live-artifact
+  title: Show it running in the first ten seconds
+  audience:
+  - peers
+  minutes: 0.5
+  data_needs: none
+  evidence: untested
+  source: hooks slide 3
+  added: '2026-12-06'
+
+slides:
+
+- pattern: hook
+  variant: artifact
+  headline: Watch it run first
+  artifact:
+    window: pitch-anything
+    lines:
+    - {cmd: python scripts/check.py talk/deck.yaml}
+    - {out: 0 errors · 0 warnings}

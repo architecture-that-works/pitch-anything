@@ -1,0 +1,63 @@
+// Sample LikeC4 model for pitch-anything (invented systems). One model, engineering views and slide views.
+// The DSL here is written by hand and not yet run through `likec4 validate` (PA-62): treat it as a sketch.
+// Slide views stay small (4 to 8 boxes) with include and exclude predicates; engineering views can be as big as needed.
+specification {
+  element actor
+  element system
+  element container
+  element store
+  tag external
+  // adoption rings (Tech Radar); pitch-anything shows them as border, glyph and word
+  tag adopt
+  tag trial
+  tag assess
+  tag hold
+}
+
+model {
+  teams = actor 'Product teams' { description 'build AI features' }
+  security = actor 'Security office' { description 'sets data policy' }
+
+  gateway = system 'AI gateway' {
+    #adopt
+    description 'routes, redacts, logs'
+    metadata { brickId 'SB-GW-01'; useCases 'rag, agents, batch' }
+    api = container 'API gateway' { technology 'Envoy'; description 'auth and rate limits' }
+    redactor = container 'Redactor' { technology 'Python'; description 'strips PII' }
+    router = container 'Router' { #trial; technology 'Go'; description 'picks the model' }
+    audit = store 'Audit log' { technology 'Postgres'; description 'hash of every call' }
+  }
+  idp = system 'Identity provider' { #external; description 'single sign-on' }
+  llm = system 'Model providers' { #external; description 'hosted LLM endpoints' }
+  shadow = system 'Unmanaged public LLM API' { #external, #hold; description 'no data retention terms' }
+
+  teams -> gateway.api 'sends prompts'
+  security -> gateway 'sets policy'
+  gateway.api -> idp 'checks identity'
+  gateway.api -> gateway.redactor 'raw prompt'
+  gateway.redactor -> gateway.router 'redacted prompt'
+  gateway.redactor -> gateway.audit 'hashes'
+  gateway.router -> llm 'HTTPS'
+  teams -> shadow 'bypasses the gateway' { #hold }
+}
+
+views {
+  // for slides: the executive context, relationships rolled up to the gateway
+  view slide_exec_context {
+    title 'AI gateway · context'
+    include teams, security, gateway, idp, llm, shadow
+  }
+  // for slides: only what matters to a security review of the trust boundary
+  view slide_trust_boundary of gateway {
+    title 'AI gateway · trust boundary'
+    include *
+    exclude teams, security, idp, shadow
+  }
+  // for slides: one request, one arrow per click
+  dynamic view slide_request_flow {
+    title 'One request, step by step'
+    gateway.api -> gateway.redactor 'raw prompt'
+    gateway.redactor -> gateway.router 'redacted prompt'
+    gateway.router -> llm 'HTTPS'
+  }
+}

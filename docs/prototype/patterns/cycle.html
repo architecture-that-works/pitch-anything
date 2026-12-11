@@ -1,0 +1,37 @@
+{#---
+name: cycle
+summary: A flywheel of three to five steps. Each click lights the next causal link clockwise; the ring never spins.
+when: Loops where each step measurably speeds up the next (the true flywheel test). Name the push point and what breaks the loop in the notes.
+bg: glow
+one_at_a_time: {list: nodes, keys: [detail]}
+params:
+  kicker: {type: str}
+  title: {type: str, required: true}
+  body: {type: str}
+  center: {type: str}
+  nodes: {type: list, required: true, min: 3, max: 6, chunk: 5, keys: [name, detail], required_keys: [name, detail]}
+example:
+  kicker: Why it gets better
+  title: Every review feeds the library
+  center: Flywheel
+  nodes:
+    - {name: Build, detail: "A deck is built from patterns."}
+    - {name: Check, detail: "Scripts catch what breaks."}
+    - {name: Review, detail: "A fresh agent spots what scripts miss."}
+    - {name: Improve, detail: "Fixes go back into the patterns and the rubric."}
+---#}
+{% from "_macros.html" import head %}
+{% set n = s.nodes|length %}
+<div class="cycleblock" data-cycle>
+  <div class="cycle-text" data-box="text">
+    {{ head(s, 't-h1') }}
+    <p class="cycle-detail lead r" data-i="3" aria-live="polite">{{ s.nodes[0].detail }}</p>
+  </div>
+  <div class="cycle r zoom" data-box="ring" data-i="2" data-interactive>
+    <svg class="ring" viewBox="0 0 100 100" aria-hidden="true"><circle class="ring-base" cx="50" cy="50" r="38"/><circle class="ring-flow" cx="50" cy="50" r="38" pathLength="100"/></svg>
+    {% if s.center %}<p class="cycle-center">{{ s.center|md }}</p>{% endif %}
+    {% for nd in s.nodes %}{% set p = polar(38, -90 + loop.index0 * 360 / n) %}<button type="button" class="node" style="left:{{ 50 + p[0] }}%;top:{{ 50 + p[1] }}%" data-detail="{{ nd.detail|plain }}" aria-pressed="false">{{ nd.name|md }}</button>
+    {% endfor %}
+    {% for nd in s.nodes[1:] %}<i class="f fstep" aria-hidden="true"></i>{% endfor %}
+  </div>
+</div>

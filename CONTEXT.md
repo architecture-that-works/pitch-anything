@@ -29,6 +29,9 @@
 | Signal comment | Issue comment starting with 🤖 and written by the orchestrator (`Test-OrchestratorAuthor`, read over REST): its App, `<slug>[bot]` of type Bot, or a trusted non-bot author running it by hand. Agent decisions and outcomes, read back as issue history | Not log noise; no other author's 🤖 counts |
 | Noise comment | Issue comment starting with a middle dot; orchestrator log entry (state transitions, stage starts). Never retrieved by agents | — |
 | Owner comment | Any other comment by a non-bot trusted author — answers, context, guidance. Triggers the orchestrator and is passed to every agent prompt | The App's comments never are; a person's 🤖/· comment is the hand-run orchestrator's |
+| Deck | A `deck.yaml` of slides, built into one HTML file | — |
+| Pattern | A slide layout with a field contract | Not a style |
+| Prototype | `docs/prototype/README.md`: behaviour to rebuild in `src/`, never imported | Evidence, not spec |
 
 ## Bounded Contexts
 

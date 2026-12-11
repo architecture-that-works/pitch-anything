@@ -1,0 +1,28 @@
+# Snippet · pull with: library.py add recommendation-ask/the-ask --into <deck.yaml>
+meta:
+  concept: recommendation-ask
+  variant: the-ask
+  title: One decision, who and by when, options, if yes and if no
+  audience:
+  - executives
+  minutes: 1.5
+  data_needs: none
+  evidence: see concept
+  source: catalog slide 10
+  added: '2026-12-06'
+
+slides:
+
+- pattern: decision
+  kicker: The ask
+  ask: Fund two engineers for one quarter to turn the deck engine into a shared library
+  from: AI Foundation leadership team
+  by: 15 January
+  options:
+  - {name: Shared library, detail: 'Two engineers, one quarter, every team pulls from one source', recommended: true}
+  - {name: Keep it personal, detail: 'No cost, every team keeps building its own slides'}
+  if_yes: Teams present from the same proven patterns by April
+  if_no: Every proposal keeps restarting from a blank slide
+  notes: Pattern decision. The ask. One decision in plain words, who makes it and by when, the options with the
+    recommended one marked, and what yes and no each lead to. Use when the slide the whole deck exists for, usually
+    near the end. exactly one decision per slide.

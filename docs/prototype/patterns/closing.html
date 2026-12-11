@@ -1,0 +1,30 @@
+{#---
+name: closing
+summary: The last word, a question or call to act, with signature and links.
+when: Final slide, exactly once. End on an invitation, not on thank you.
+bg: glow
+footer: false
+params:
+  kicker: {type: str}
+  title: {type: str, required: true}
+  sub: {type: str}
+  byline: {type: str}
+  links: {type: list, max: 4, keys: [label, url], required_keys: [label, url]}
+  mark: {type: bool, default: true}
+example:
+  title: What will your next deck say when it moves?
+  sub: Fork the patterns, keep the checks, make it yours.
+  byline: Yannic · Architecture that Works · Hands-on architecture you can run, not just admire on a slide.
+  links: [{label: github.com/architecture-that-works, url: "https://github.com/architecture-that-works"}]
+---#}
+{% from "_macros.html" import helm %}
+<div class="closing{% if s.mark == false %} no-mark{% endif %}">
+  <div class="closing-text" data-box="text">
+    {% if s.kicker %}<p class="kicker r" data-i="0">{{ s.kicker|md }}</p>{% endif %}
+    <h2 class="t-h1 r blur" data-i="1">{{ s.title|md }}</h2>
+    {% if s.sub %}<p class="lead r" data-i="3">{{ s.sub|md }}</p>{% endif %}
+    {% if s.links %}<p class="links r" data-i="4">{% for l in s.links %}<a href="{{ l.url }}" target="_blank" rel="noopener">{{ l.label }}</a>{% endfor %}</p>{% endif %}
+    {% if s.byline %}<p class="byline r fade" data-i="6">{{ s.byline|md }}</p>{% endif %}
+  </div>
+  {% if s.mark != false %}<div class="closing-mark r zoom" data-box="mark" data-i="2">{{ helm(sid, true) }}</div>{% endif %}
+</div>

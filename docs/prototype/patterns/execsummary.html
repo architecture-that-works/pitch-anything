@@ -1,0 +1,47 @@
+{#---
+name: execsummary
+summary: The whole argument on one page. Governing thought as the title, situation and complication, three proofs with a number each, and the decision.
+when: Slide 2 of every exec-brief deck. Write it last so every number reconciles with the body. Passes the test of the meeting ending here.
+concept: executive-summary
+bg: plain
+dense: true
+max_words: 90
+params:
+  title: {type: str, required: true}
+  situation: {type: str}
+  complication: {type: str}
+  proofs: {type: list, required: true, min: 2, max: 3, chunk: 3, keys: [label, value, text], required_keys: [label, text]}
+  ask: {type: str, required: true}
+  owner: {type: str}
+  by: {type: str}
+  source: {type: [str, map], keys: [text, url, date]}
+example:
+  title: A shared slide library gets every proposal to a decision faster
+  situation: Architects rebuild proposal slides for every board
+  complication: Quality drifts and the ask hides on slide 14
+  proofs:
+    - {label: Why now, value: "27", text: proven patterns cover the slides we need most}
+    - {label: How, value: "0", text: errors before any deck ships}
+    - {label: Cost and risk, value: 2 FTE, text: "one quarter; adoption is the main risk"}
+  ask: Approve two engineers for one quarter to run the library as a shared service
+  owner: AI Foundation leadership team
+  by: 15 January
+  source: sample figures for the pattern catalog
+---#}
+<div class="execsum">
+  <h2 class="es-title t-h2" data-box="head">{{ s.title|md }}</h2>
+  {% if s.situation or s.complication %}<p class="es-context" data-box="context">{% if s.situation %}<span><i>Situation</i>{{ s.situation|md }}</span>{% endif %}{% if s.complication %}<span class="es-comp"><i>Complication</i>{{ s.complication|md }}</span>{% endif %}</p>{% endif %}
+  <ol class="es-proofs" data-box="proofs" style="--n:{{ s.proofs|length }}">
+    {% for p in s.proofs %}<li class="es-proof r" data-i="{{ loop.index }}">
+      <p class="es-label">{{ p.label|md }}</p>
+      {% if p.value is not none and p.value is defined and p.value != '' %}<p class="es-value">{{ p.value|md }}</p>{% endif %}
+      <p class="es-text">{{ p.text|md }}</p>
+    </li>
+    {% endfor %}
+  </ol>
+  <div class="es-ask" data-box="ask">
+    <p class="es-ask-text"><i>Decision</i>{{ s.ask|md }}</p>
+    {% if s.owner or s.by %}<p class="es-meta">{% if s.owner %}<span>{{ s.owner|md }}</span>{% endif %}{% if s.by %}<span>by {{ s.by|md }}</span>{% endif %}</p>{% endif %}
+  </div>
+  {% if s.source %}<p class="source">{{ s.source|source }}</p>{% endif %}
+</div>

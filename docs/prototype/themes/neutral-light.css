@@ -1,0 +1,31 @@
+/* theme: neutral-light · generic and brand-free: white, greys, one restrained blue; no grid, no grain, no glow
+   fonts: https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Roboto+Mono:wght@400;500&display=swap */
+:root{
+  color-scheme:light;
+  --bg:#FFFFFF;
+  --bg-deep:#F3F4F6;
+  --bg-raise:#F9FAFB;
+  --term-bg:#111827;
+  --ink:#111827;
+  --muted:#374151;
+  --faint:#6B7280;
+  --accent:#2563EB;
+  --accent-text:#1D4ED8;
+  --accent-soft:rgba(37,99,235,.08);
+  --accent-ink:#FFFFFF;
+  --line:rgba(17,24,39,.10);
+  --line-strong:rgba(17,24,39,.28);
+  --grid-line:transparent;
+  --glow:transparent;
+  --vignette:transparent;
+  --grain:0;
+  --font-display:Inter,ui-sans-serif,system-ui,sans-serif;
+  --font-body:Inter,ui-sans-serif,system-ui,sans-serif;
+  --font-mono:"Roboto Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+  --radius:6px;
+  --chart-1:#2563EB;
+  --status-pos:#047857;
+  --status-warn:#B45309;
+  --status-danger:#B91C1C;
+}
+.term{--ink:#F9FAFB;--muted:#D1D5DB;--faint:#9CA3AF;--accent-text:#93C5FD;--line:rgba(249,250,251,.12)}

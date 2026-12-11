@@ -1,0 +1,49 @@
+{#---
+name: canvas
+summary: Freeform slide like PowerPoint. Text, shapes, arrows, placeholders, images and the mark, each placed by a box in percent of the slide.
+when: Diagrams built from shapes, layouts no other pattern covers, slides you want to arrange by hand in Deck Studio. Start from a layout preset.
+bg: grid
+params:
+  title: {type: str, required: true}
+  layout: {type: str, enum: [blank, title, title-content, two-content, comparison, picture-caption, section, diagram]}
+  phone: {type: str, enum: [reflow, scale], default: reflow}
+  elements: {type: list, min: 0, max: 40, keys: [id, type, box, text, bullets, style, align, valign, shape, fill, stroke, dash, label, role, prompt, src, alt, rotate, reveal, fx, order], required_keys: [type, box]}
+example:
+  title: Shapes, arrows and placeholders
+  elements:
+    - {type: text, style: kicker, text: Canvas pattern, box: {x: 7, y: 9, w: 40, h: 5}}
+    - {type: text, style: h2, text: Arrange anything by hand, box: {x: 7, y: 14, w: 60, h: 10}}
+    - {type: shape, shape: round, fill: raise, stroke: line, label: deck.yaml, box: {x: 7, y: 42, w: 22, h: 20}}
+    - {type: shape, shape: arrow, stroke: accent, box: {x: 30.5, y: 49, w: 9, h: 6}, reveal: step}
+    - {type: shape, shape: round, fill: soft, stroke: accent, label: Deck Studio, box: {x: 41, y: 42, w: 22, h: 20}, reveal: step}
+    - {type: shape, shape: arrow, stroke: accent, box: {x: 64.5, y: 49, w: 9, h: 6}, reveal: step}
+    - {type: shape, shape: ellipse, fill: accent, label: PDF and HTML, box: {x: 75, y: 40, w: 18, h: 24}, reveal: step}
+    - {type: placeholder, role: body, text: "Every box is a percentage of the slide, so Deck Studio can move it.", box: {x: 7, y: 72, w: 86, h: 10}}
+---#}
+{% from "_macros.html" import helm %}
+{% set PROMPTS = {'title': 'Click to add title', 'subtitle': 'Click to add subtitle', 'body': 'Click to add text', 'picture': 'Picture', 'chart': 'Chart', 'quote': 'Click to add a quote'} %}
+{% set ROLESTYLE = {'title': 'h1', 'subtitle': 'lead', 'body': 'body', 'quote': 'h2', 'chart': 'body', 'picture': 'body'} %}
+<div class="canvas phone-{{ s.phone or 'reflow' }}" data-canvas>
+{% for e in s.elements or [] %}
+  {% set b = e.box %}
+  {% set name = e.id or ('el-' ~ loop.index) %}
+  {% set rv = 'f' if e.reveal == 'step' else ('' if e.reveal == 'none' else 'r') %}
+  {% set filled = e.type != 'placeholder' or e.text or e.bullets or e.src %}
+  <div class="el el-{{ e.type }} {{ rv }} {{ e.fx or '' }}{% if e.type == 'placeholder' %} ph{% if filled %} filled{% endif %}{% endif %}" data-box="{{ name }}"{% if rv == 'r' %} data-i="{{ e.order if e.order is not none and e.order is defined else loop.index0 }}"{% endif %}
+       style="left:{{ b.x or 0 }}%;top:{{ b.y or 0 }}%;width:{{ b.w or 20 }}%;height:{{ b.h or 10 }}%;{% if e.rotate %}--rot:{{ e.rotate }}deg;{% endif %}"{% if e.type == 'placeholder' and not filled %} data-prompt="{{ e.prompt or PROMPTS.get(e.role, 'Click to add text') }}"{% endif %}>
+  {% if e.type == 'shape' %}
+    <div class="shape shape-{{ e.shape or 'rect' }} fill-{{ e.fill or ('none' if e.shape in ['line', 'arrow'] else 'raise') }} stroke-{{ e.stroke or 'line' }}{% if e.dash %} dash{% endif %}">{% if e.shape == 'diamond' %}<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polygon points="50,1 99,50 50,99 1,50" vector-effect="non-scaling-stroke"/></svg>{% endif %}{% if e.label %}<span class="shape-label">{{ e.label|md }}</span>{% endif %}</div>
+  {% elif e.type == 'image' or (e.type == 'placeholder' and e.role == 'picture' and e.src) %}
+    <img src="{{ e.src }}" alt="{{ e.alt or '' }}">
+  {% elif e.type == 'mark' %}
+    <div class="el-markbox">{{ helm(sid ~ '-' ~ loop.index, true) }}</div>
+  {% elif filled %}
+    {% set st = e.style or ROLESTYLE.get(e.role, 'body') %}
+    <div class="el-text s-{{ st }} a-{{ e.align or 'left' }} v-{{ e.valign or 'top' }}">
+      {% if e.text %}<p>{{ e.text|md }}</p>{% endif %}
+      {% if e.bullets %}<ul class="list">{% for x in e.bullets %}<li>{{ x|md }}</li>{% endfor %}</ul>{% endif %}
+    </div>
+  {% endif %}
+  </div>
+{% endfor %}
+</div>

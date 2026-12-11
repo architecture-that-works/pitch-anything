@@ -1,0 +1,22 @@
+# Snippet · pull with: library.py add section-break/chapter --into <deck.yaml>
+meta:
+  concept: section-break
+  variant: chapter
+  title: Chapter card between acts
+  audience:
+  - peers
+  - executives
+  minutes: 0.2
+  data_needs: none
+  evidence: see concept
+  source: catalog slide 6
+  added: '2026-12-06'
+
+slides:
+
+- pattern: chapter
+  part: Part two
+  title: The pattern library
+  line: Nineteen layouts, each with one job
+  notes: Pattern chapter. Act card that opens a new part of the story, title wiped in with a growing rule. Use when
+    between acts in decks longer than about eight slides. never two in a row.

@@ -1,0 +1,40 @@
+{#---
+name: profile
+summary: A personal introduction that earns credibility with proof, not adjectives. Portrait or mark, name, role, one line, and up to three facts that count up.
+when: Early in a talk to an audience that does not know you. Keep it to thirty seconds.
+concept: personal-intro
+bg: glow
+params:
+  kicker: {type: str}
+  name: {type: str, required: true}
+  role: {type: str, required: true}
+  line: {type: str}
+  proof: {type: list, max: 3, keys: [value, prefix, suffix, label], required_keys: [value, label]}
+  image: {type: str}
+  alt: {type: str}
+example:
+  kicker: Who is talking
+  name: Yannic
+  role: IT Architect AI Services · Architecture that Works
+  line: An architect who builds what he designs, and ships it.
+  proof:
+    - {value: 200, suffix: "+", label: automations shipped across seven business domains}
+    - {value: 7, label: "AI engineering teams, grown from three"}
+    - {value: 40, suffix: "+", label: engineers building on the AI platform}
+---#}
+{% from "_macros.html" import helm %}
+<div class="profile">
+  <div class="pf-portrait r zoom" data-i="0" data-box="portrait">
+    {% if s.image %}<img src="{{ s.image }}" alt="{{ s.alt or s.name }}">{% else %}<div class="pf-mark">{{ helm(sid, true) }}</div>{% endif %}
+  </div>
+  <div class="pf-text" data-box="text">
+    {% if s.kicker %}<p class="kicker r" data-i="1">{{ s.kicker|md }}</p>{% endif %}
+    <h2 class="t-mega r blur" data-i="2">{{ s.name|md }}</h2>
+    <p class="pf-role r" data-i="3">{{ s.role|md }}</p>
+    {% if s.line %}<p class="lead r" data-i="4">{{ s.line|md }}</p>{% endif %}
+    {% if s.proof %}<ul class="pf-proof">
+      {% for p in s.proof %}<li class="r" data-i="{{ loop.index + 4 }}"><b data-count="{{ p.value }}" data-prefix="{{ p.prefix or '' }}" data-suffix="{{ p.suffix or '' }}">{{ p.prefix or '' }}{{ p.value }}{{ p.suffix or '' }}</b><span>{{ p.label|md }}</span></li>
+      {% endfor %}
+    </ul>{% endif %}
+  </div>
+</div>

@@ -1,0 +1,18 @@
+/* pattern: scr · situation, trigger, action. The trigger carries the tension (accent edge), the action resolves it (accent field). */
+.scr{display:flex;flex-direction:column;gap:calc(var(--gap)*1.6)}
+.scr .head h2{max-width:34ch}
+.scr-row{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:calc(var(--u)*3.6);position:relative}
+.scr-p{position:relative;display:flex;flex-direction:column;gap:.45em;padding:calc(var(--u)*2.2);border-radius:var(--radius);border:1px solid var(--line);background:var(--bg-raise)}
+.scr-p:not(:last-child)::after{content:"";position:absolute;top:50%;right:calc(var(--u)*-2.9);width:calc(var(--u)*2.2);height:calc(var(--u)*2.2);
+  border:solid var(--accent);border-width:2px 2px 0 0;transform:translateY(-50%) rotate(45deg) scale(.55)}
+.scr-label{font:500 var(--t-small)/1.2 var(--font-mono);color:var(--faint)}
+.scr-p h3{font-size:calc(var(--t-h2)*.7);line-height:1.12}
+.scr-body{font-size:var(--t-body);line-height:1.45;color:var(--muted)}
+.scr-trigger{border-color:color-mix(in srgb,var(--accent) 60%,transparent)}
+.scr-trigger .scr-label,.scr-action .scr-label{color:var(--accent-text)}
+.scr-action{background:var(--accent-soft);border-color:var(--accent)}
+@container slide (max-width:760px){
+  .scr-row{grid-template-columns:minmax(0,1fr);gap:14px}
+  .scr-p:not(:last-child)::after{top:auto;bottom:-13px;right:auto;left:24px;transform:rotate(135deg) scale(.55)}
+}
+.scr-row:has(.scr-action.on) .scr-situation{opacity:.6;transition:opacity var(--dur-step,300ms) ease}

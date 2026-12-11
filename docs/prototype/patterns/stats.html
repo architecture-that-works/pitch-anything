@@ -1,0 +1,37 @@
+{#---
+name: stats
+summary: Two to four numbers that count up on entry, one optionally in the accent.
+when: Proof points and scale. Numbers must be real and sourced in the notes.
+bg: grid
+dense: true
+params:
+  kicker: {type: str}
+  title: {type: str}
+  stats: {type: list, required: true, min: 1, max: 4, chunk: 4, keys: [value, prefix, suffix, decimals, label, accent], required_keys: [value, label]}
+  note: {type: str}
+  source: {type: [str, map], keys: [text, url, date]}
+example:
+  kicker: Built so far
+  title: Small library, strict checks
+  stats:
+    - {value: 19, label: slide patterns with documented parameters}
+    - {value: 3, label: viewports checked for overflow on every build}
+    - {value: 0, label: errors allowed before a deck ships, accent: true}
+  source: catalog check, December 2026
+---#}
+{% from "_macros.html" import head %}
+{% set n = s.stats|length %}
+{% set ns = namespace(ml=1) %}
+{% for st in s.stats %}{% set l = ((st.prefix or '') ~ st.value ~ (st.suffix or ''))|length %}{% if l > ns.ml %}{% set ns.ml = l %}{% endif %}{% endfor %}
+{% set k = [1, ((86 - 3 * (n - 1)) / n) / (5.4 * ns.ml)]|min %}
+<div class="statsblock">
+  {% if s.title or s.kicker %}{{ head(s, box='head') }}{% endif %}
+  <div class="stats" data-box="stats" style="--n:{{ n }};--k:{{ '%.3f'|format(k) }}">
+    {% for st in s.stats %}<div class="stat r{% if st.accent %} accent{% endif %}" data-i="{{ loop.index + 1 }}">
+      <p class="num" data-count="{{ st.value }}" data-prefix="{{ st.prefix or '' }}" data-suffix="{{ st.suffix or '' }}" data-decimals="{{ st.decimals or 0 }}">{{ st.prefix or '' }}{{ st.value }}{{ st.suffix or '' }}</p>
+      <p class="label">{{ st.label|md }}</p>
+    </div>{% endfor %}
+  </div>
+  {% if s.note %}<p class="note r fade" data-i="{{ n + 2 }}">{{ s.note|md }}</p>{% endif %}
+  {% if s.source %}<p class="source r fade" data-i="{{ n + 3 }}">{{ s.source|source }}</p>{% endif %}
+</div>

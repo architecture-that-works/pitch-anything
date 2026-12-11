@@ -1,0 +1,28 @@
+# Snippet · pull with: library.py add findings/drift-meter --into <deck.yaml>
+meta:
+  concept: findings
+  variant: drift-meter
+  title: Findings tick off while the meter fills
+  audience:
+  - peers
+  - executives
+  minutes: 1.0
+  data_needs: 3 to 7 findings
+  evidence: see concept
+  source: drift-talk slide 7
+  added: '2026-12-06'
+
+slides:
+
+- pattern: checklist
+  kicker: Hands-on the whole time, and still
+  title: What one minute of fresh eyes found
+  meter_label: Drift found
+  checks:
+  - {text: Scripts that nothing calls, note: seven of nine helpers}
+  - {text: Checks that barely check anything}
+  - {text: Unused variables}
+  - {text: One component with five names}
+  - {text: Settings silently falling back to defaults I never chose, note: the worst one}
+  notes: |
+    Every single change looked fine in review, yet the whole project drifted right under my nose. Walk the list top to bottom. Seven of my nine helper scripts were never called by anything. Slow down on the last one, settings silently falling back to defaults I never chose. That's the worst one. Pause.

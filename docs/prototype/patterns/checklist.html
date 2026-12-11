@@ -1,0 +1,35 @@
+{#---
+name: checklist
+summary: Findings tick off one by one while a live meter fills up.
+when: Audits, findings, requirements met. The meter makes the count felt.
+bg: grid
+params:
+  kicker: {type: str}
+  title: {type: str, required: true}
+  body: {type: str}
+  checks: {type: list, required: true, min: 2, max: 7, chunk: 4, keys: [text, note], required_keys: [text]}
+  meter_label: {type: str, default: Found}
+example:
+  kicker: The check script
+  title: What every build is checked for
+  meter_label: Checks passed
+  checks:
+    - {text: "Every slide uses a known pattern with valid parameters"}
+    - {text: No dashes as pauses and few colons in on screen text, note: Brand voice rules from deck.yaml}
+    - {text: "Nothing overflows at desktop, laptop and phone sizes"}
+    - {text: "No script errors in the console"}
+---#}
+{% from "_macros.html" import head %}
+<div class="checkblock">
+  <div class="check-side" data-box="side">
+    {{ head(s) }}
+    <div class="meter r" data-i="3" data-meter>
+      <div class="meter-top"><span>{{ (s.meter_label or 'Found')|md }}</span><span class="meter-count" data-meter-count>0 of {{ s.checks|length }}</span></div>
+      <div class="meter-track"><i class="meter-fill"></i></div>
+    </div>
+  </div>
+  <ul class="checks" data-box="list">
+    {% for c in s.checks %}{% set c = c if c is mapping else {'text': c} %}<li class="check f"><span class="tick" aria-hidden="true"></span><div><p class="check-text">{{ c.text|md }}</p>{% if c.note %}<p class="check-note">{{ c.note|md }}</p>{% endif %}</div></li>
+    {% endfor %}
+  </ul>
+</div>

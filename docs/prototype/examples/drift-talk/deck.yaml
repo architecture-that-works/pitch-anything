@@ -1,0 +1,106 @@
+# Drift right under my nose · a 10 minute talk built from the LinkedIn post (v14)
+meta:
+  title: Drift right under my nose
+  theme: atw-night
+  profile: stage-keynote   # a conference talk: billboard slides, invisible structure
+  design_system: ../design-system   # stand-in; point at the real design system repo or git+<url>@<tag>
+  design:
+    voice: warm, concrete, a little self-ironic; one idea per slide
+    idea: a night watch on deck, the helm steady while the course quietly drifts
+    picture: the helm mark on the cover, live meters and builds as the evidence
+lint:
+  no_dashes: true
+  max_colons: 1
+  max_words: 70
+
+slides:
+  - pattern: cover
+    kicker: A talk on agentic engineering
+    title: Drift right under my nose
+    subtitle: What months of agents writing my code taught me about understanding it
+    byline: Yannic · Architecture that Works
+    notes: |
+      Short intro. I'm an architect who builds what he designs, and this is a story about my own pet project.
+
+  - pattern: question
+    question: Can drift sneak into a project you review every single day?
+    notes: |
+      Let the question type out. Ask the room for a show of hands. Wait a beat. Then the answer, out loud, spoiler, it can. Mine did.
+
+  - pattern: statement
+    text: The agents write the code. My job shifted to *understanding* it.
+    sub: Writing got cheap. Understanding did not.
+    notes: |
+      Months of agentic engineering taught me this one thing. Let the second line land.
+
+  - pattern: quote
+    text: If I pull you aside to a whiteboard and you can't clearly explain how the system works, you shouldn't ship it.
+    cite: A fellow architect
+    role: the whiteboard test
+    notes: |
+      Credit the fellow architect. This is the bar for the new era, and it is easier said than done.
+
+  - pattern: pipeline
+    kicker: My pet project
+    title: A fully agentic dev flow, from my phone to production
+    stages:
+      - {name: Idea, detail: "I type it on my phone, often from the campervan or out sailing."}
+      - {name: Issue, detail: Agents turn it into a proper issue and fire questions at me until everything is clear.}
+      - {name: Architect, detail: An agent sets the design and records the decisions.}
+      - {name: Plan, detail: The work gets cut into steps an agent can finish.}
+      - {name: Implement, detail: Agents write the code and the tests.}
+      - {name: Review, detail: Agents review first. Then GitHub mobile pings me to comment.}
+      - {name: Ship, detail: "I accept or reject the pull request, wherever I am."}
+    notes: |
+      Plenty of these flows exist. I didn't want a black box, I wanted to tailor it to how I work, and above all I wanted to learn. So I built it from the ground up. It all lives in a template repo, so any new project can start from it.
+
+      First version fast, then the flow improves itself. Bugs, lessons and issues go straight back in as a decision or an agent instruction.
+
+      Tap a stage if someone asks about it.
+
+  - pattern: bignum
+    value: 1
+    label: minute of reading with fresh eyes
+    context: after 333 commits and 169 merged pull requests on main, April to November 2026
+    notes: |
+      I'm thinking of making the project public, so I spent one minute reading it like a stranger would. For scale, 333 commits and 169 merged pull requests on main between April and November 2026, every one of them reviewed by me. Pause before the one.
+
+      Source, counted on my repo on 21 November 2026. Commits on main from 18 April to 20 November, merged pull requests up to number 337.
+
+  - pattern: checklist
+    kicker: Hands-on the whole time, and still
+    title: What one minute of fresh eyes found
+    meter_label: Drift found
+    checks:
+      - {text: Scripts that nothing calls, note: seven of nine helpers}
+      - {text: Checks that barely check anything}
+      - {text: Unused variables}
+      - {text: One component with five names}
+      - {text: Settings silently falling back to defaults I never chose, note: the worst one}
+    notes: |
+      Every single change looked fine in review, yet the whole project drifted right under my nose. Walk the list top to bottom. Seven of my nine helper scripts were never called by anything. Slow down on the last one, settings silently falling back to defaults I never chose. That's the worst one. Pause.
+
+  - pattern: compare
+    kicker: Amplify my thinking, don't nod along
+    title: Then Fable 5.2 pushed back where I went too far
+    left_label: What I wanted
+    right_label: What Fable 5.2 said
+    rows:
+      - {left: Only one skill per pipeline step, right: Keep two extras that earn their place}
+      - {left: Delete my local run scripts as bloat, right: They kept us going when GitHub Actions was down}
+    notes: |
+      I threw my observations at Fable 5.2, the AI model I work with. It agreed with all of them. Cool, so I'm still adding value here. Even cooler, it then rightfully pushed back where I went too far.
+
+      First pushback. Keep two extras that earn their place. One debugs a failed attempt and one turns a raw idea into an issue. Pause. Second pushback. My local run scripts kept the project going when GitHub Actions was down.
+
+  - pattern: statement
+    text: Reviewing a PR tells you if a change is right. Only stepping back tells you if the *system* still is.
+    notes: |
+      This is the line to remember. Pause after it.
+
+  - pattern: closing
+    title: When did you last read your own repo with fresh eyes?
+    sub: I'm cleaning mine up until it passes the whiteboard test. Then the template goes public.
+    byline: Yannic · Architecture that Works · Hands-on architecture you can run, not just admire on a slide.
+    notes: |
+      End on the question, not on thank you. Invite people to try the template once it is public.
