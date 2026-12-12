@@ -55,4 +55,27 @@ h1, h2, h3 { font-family: var(--font-display); color: var(--title); }
   font-variant-numeric: tabular-nums;
   color: var(--muted);
 }
+/* Working marks: shown only while a deck is in the making, never in a final build. */
+.slide { position: relative; }
+.owner-chip {
+  position: absolute;
+  top: 1.5rem;
+  right: 1.5rem;
+  padding: 0.2em 0.8em;
+  border: 1px dashed var(--muted);
+  border-radius: 999px;
+  font: 500 0.85rem/1.4 var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+  background: var(--surface);
+}
+.draft-note {
+  position: absolute;
+  left: 1.5rem;
+  bottom: 1rem;
+  margin: 0;
+  font: 0.9rem var(--font-mono);
+  color: var(--muted);
+}
 @media (prefers-reduced-motion: reduce) { #hud-bar { transition: none; } }

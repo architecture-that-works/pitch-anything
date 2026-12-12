@@ -46,7 +46,7 @@ slides:
     kicker: So far
     title: Small numbers, strict checks
     stats:
-      - {value: 11, label: layouts in the catalog}
+      - {value: 13, label: layouts in the catalog}
       - {value: 2.5, prefix: "~", suffix: s, label: to build a deck}
       - {value: 0, label: errors allowed before a deck ships, accent: true}
     note: Invented figures for the catalog.
@@ -85,3 +85,9 @@ slides:
     links:
       - {label: example.org/decks, url: "https://example.org/decks"}
       - {label: Write to us, url: "mailto:team@example.org"}
+  - pattern: brief
+    owner: The deck team
+    title: Every placeholder briefs its owner
+    asks: [The message in one line, One number that proves it]
+    due: Next review
+    note: Keep it to one visual.

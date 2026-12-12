@@ -1,0 +1,16 @@
+# A team deck in the making (invented content, ADR-009): one final slide, one draft slide with
+# its owner and one brief placeholder. The working-mark tests build it.
+meta:
+  title: The team deck
+slides:
+  - pattern: cover
+    status: final
+    title: Where we stand
+  - pattern: cover
+    status: draft
+    owner: Ana
+    title: What we found
+  - pattern: brief
+    owner: Ben
+    title: The plan fits one page
+    asks: [The three steps, Who does each step]

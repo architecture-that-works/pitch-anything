@@ -1,4 +1,4 @@
-"""The build command: ``uv run python -m src.deck.build <deck.yaml> [-o <out.html>]``.
+"""The build command: ``uv run python -m src.deck.build <deck.yaml> [-o <out.html>] [--final]``.
 
 Loads the style registry and the deck, checks the deck strictly against its structure
 definition, inlines its posters and clips, renders it and writes one self-contained HTML file
@@ -7,6 +7,10 @@ prints one line per linked clip naming the slide and what must be present when i
 A style registry error, a deck that cannot be read, an unknown ``meta.style`` or a poster or
 clip that cannot be read prints one line naming what fails; a deck with findings prints one line per finding, prefixed with the deck file, to
 stderr. Either way it writes nothing and exits 1.
+
+While a deck is in the making, each open slide (src/deck/marks.py) carries an owner chip and
+every slide a draft note. ``--final`` refuses a deck with any open slide, printing one line per
+open slide to stderr, writing nothing and exiting 1; otherwise it writes no working mark.
 """
 
 import argparse
@@ -18,6 +22,7 @@ from src.brand.registry import load_styles
 from src.deck.contract import load_patterns, models
 from src.deck.files import Files, FileSystem
 from src.deck.loader import read_deck, start_style, to_deck
+from src.deck.marks import open_slides
 from src.deck.media import resolve_media
 from src.deck.render import load_assets, render
 from src.deck.structure import DeckError
@@ -35,6 +40,11 @@ def main(argv: list[str] | None = None, files: Files | None = None) -> int:
         "--out",
         type=Path,
         help="output file (default: build/deck.html beside the deck)",
+    )
+    parser.add_argument(
+        "--final",
+        action="store_true",
+        help="refuse a deck with open slides; otherwise build without working marks",
     )
     args = parser.parse_args(argv)
     files = files or FileSystem()
@@ -58,6 +68,13 @@ def main(argv: list[str] | None = None, files: Files | None = None) -> int:
     except DeckError as err:
         print(err, file=sys.stderr)
         return 1
+    if args.final:
+        still_open = open_slides(deck)
+        for slide in still_open:
+            print(f"{args.deck.name}: {slide.label}: {slide.reason}", file=sys.stderr)
+        if still_open:
+            return 1
+    # A final build reaches here only with no open slide, so the page carries no mark.
     page = render(deck, load_assets(files, patterns), styles, start, media)
     files.write_text(out, page)
     print(f"wrote {out} ({len(deck.slides)} slides)")

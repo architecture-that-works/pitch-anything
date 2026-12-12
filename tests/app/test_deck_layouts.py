@@ -83,7 +83,7 @@ def test_the_catalog_holds_exactly_one_slide_per_known_layout() -> None:
     names = [s["pattern"] for s in catalog()["slides"]]
 
     assert sorted(names) == KNOWN
-    assert len(KNOWN) == 12
+    assert len(KNOWN) == 13
 
 
 def test_a_slide_without_a_title_has_no_title_attribute(tmp_path: Path) -> None:
@@ -169,6 +169,14 @@ def _with(pattern: str, path: str, value: Any) -> dict[str, Any]:
             "slide 1 (compare): 'rows' is required",
         ),
         (
+            _with("brief", "asks", list("abcde")),
+            "slide 1 (brief): 'asks' must have 1 to 4 items",
+        ),
+        (
+            _with("brief", "due", ["soon"]),
+            "slide 1 (brief): 'due' must be string",
+        ),
+        (
             {"pattern": "gallery", "title": "T"},
             "slide 1: unknown pattern 'gallery'; known patterns: " + ", ".join(KNOWN),
         ),
@@ -185,6 +193,8 @@ def _with(pattern: str, path: str, value: Any) -> dict[str, Any]:
         "script link",
         "upper-case scheme",
         "missing list",
+        "too many asks",
+        "due as a list",
         "unknown layout",
     ],
 )
