@@ -1,18 +1,18 @@
-# The example of the journey layout, invented content only (ADR-009). The layout tests build
-# `slide` and check that the page shows its text.
-slide:
-  pattern: journey
-  title: What each step taught us
-  mirror: true
-  lessons:
-    The field: Start wide, then narrow down.
-    The team: Name one owner per step.
-    You: Keep one lesson, not ten.
-# What the deck's `meta` must hold for this slide to build.
+# The example of the journey layout: a deck of one slide, invented content only (ADR-009).
+# See it: uv run pitch build src/layouts/journey/example.yaml -o build/journey.html
 meta:
+  title: The journey layout
   journey:
     picture: nested
     stations:
       - {name: The field, line: Where every deck starts}
       - {name: The team, line: Who builds it}
       - {name: You, line: What you take home}
+slides:
+  - pattern: journey
+    title: What each step taught us
+    mirror: true
+    lessons:
+      The field: Start wide, then narrow down.
+      The team: Name one owner per step.
+      You: Keep one lesson, not ten.

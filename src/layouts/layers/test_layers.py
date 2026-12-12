@@ -55,7 +55,7 @@ def part(page: str, name: str) -> str:
 
 def example_map() -> dict[str, Any]:
     """The layout's example slide (example.yaml beside this file)."""
-    return read_deck(FileSystem(), HERE / "example.yaml")["slide"]
+    return read_deck(FileSystem(), HERE / "example.yaml")["slides"][0]
 
 
 def test_the_tracer_map_builds_with_its_kind_coloured_from_the_style_tokens(

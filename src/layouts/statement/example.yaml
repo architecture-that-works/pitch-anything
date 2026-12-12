@@ -1,7 +1,9 @@
-# The example of the statement layout, invented content only (ADR-009). The layout tests build
-# `slide` and check that the page shows its text.
-slide:
-  pattern: statement
-  kicker: The core message
-  text: Small steps, checked every time, beat one big leap.
-  sub: Every slide in this catalog follows the same rule.
+# The example of the statement layout: a deck of one slide, invented content only (ADR-009).
+# See it: uv run pitch build src/layouts/statement/example.yaml -o build/statement.html
+meta:
+  title: The statement layout
+slides:
+  - pattern: statement
+    kicker: The core message
+    text: Small steps, checked every time, beat one big leap.
+    sub: Every slide in this catalog follows the same rule.

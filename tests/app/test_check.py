@@ -3,6 +3,9 @@ check, the build and the JSON Schema, by what `pitch check` and `pitch schema` d
 The layout contract that definition is built from is tested in test_contract.py."""
 
 import json
+import os
+import subprocess
+import sys
 from pathlib import Path
 from typing import Any, get_args
 
@@ -17,7 +20,8 @@ from src.deck.schema import build_deck_schema
 from src.deck.structure import Status
 from src.files import FileSystem
 
-FIXTURES = Path(__file__).parent / "fixtures" / "deck_structure"
+ROOT = Path(__file__).parents[2]
+FIXTURES = Path(__file__).parent / "fixtures" / "check"
 LAYOUTS = models(load_layouts(FileSystem()))
 SCHEMA = Draft202012Validator(build_deck_schema(LAYOUTS))
 INVALID = {
@@ -51,6 +55,20 @@ def test_each_invalid_fixture_fails_naming_the_slide_and_field(name: str) -> Non
 @pytest.mark.parametrize("name", sorted(INVALID))
 def test_the_generated_schema_rejects_each_invalid_fixture(name: str) -> None:
     assert not SCHEMA.is_valid(fixture(name))
+
+
+def test_a_check_runs_where_the_settings_cannot_be_read() -> None:
+    """Only a build reads the settings (.env): a broken one stops no check."""
+    run = subprocess.run(
+        [sys.executable, "-m", "src.cli", "check", str(FIXTURES / "valid.yaml")],
+        cwd=ROOT,
+        env={**os.environ, "BRAND_PACKS": "not a list"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert (run.returncode, run.stdout, run.stderr) == (0, "", "")
 
 
 def test_a_value_outside_the_allowed_list_names_the_allowed_values() -> None:

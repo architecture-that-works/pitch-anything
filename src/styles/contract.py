@@ -11,7 +11,7 @@ FONT = "fontFamily"
 GRADIENT = "gradient"  # {stops: two or more #rrggbb, angle: degrees 0-360}
 OPACITY = "opacity"  # a number from 0 to 1
 
-# Every token is required: the CSS custom property the engine reads, and its type.
+# Every token is required: the CSS custom property the page reads, and its type.
 TOKENS: dict[str, str] = {
     "--bg": COLOR,  # slide background
     "--surface": COLOR,  # page surface behind the slides
@@ -101,10 +101,10 @@ class Scrim:
     mark: str
 
 
-# The engine's one scrim (ADR-008): marks on a picture lie on it, so they read on a
+# The page's one scrim (ADR-008): marks on a picture lie on it, so they read on a
 # light and on a dark poster. Not a style token yet; a later styles issue may make it one.
 SCRIM = Scrim(backing="#000000", alpha=0.6, mark="#FFFFFF")
-# The engine custom properties a layout may read besides TOKENS, set from SCRIM.
+# The page's custom properties a layout may read besides TOKENS, set from SCRIM.
 SCRIM_TOKENS = ("--scrim", "--scrim-mark")
 
 Mode = Literal["light", "dark"]
@@ -121,7 +121,7 @@ class StyleError(Exception):
     the family and the missing variant."""
 
 
-class Reader(Protocol):
+class TextReader(Protocol):
     def read_text(self, path: Path) -> str: ...
 
 

@@ -9,7 +9,7 @@ from typing import Any
 import yaml
 
 from src.deck.structure import Deck, DeckError, DeckMeta, SlideBase
-from src.files import DeckSource
+from src.files import Reader
 from src.styles.contract import StyleRegistry
 
 
@@ -30,7 +30,7 @@ _DeckLoader.yaml_implicit_resolvers = {
 }
 
 
-def read_deck(source: DeckSource, path: Path) -> Any:
+def read_deck(source: Reader, path: Path) -> Any:
     """The parsed YAML at ``path``, or DeckError naming the file and why it cannot be read."""
     try:
         return yaml.load(source.read_text(path), Loader=_DeckLoader)

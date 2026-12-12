@@ -27,21 +27,23 @@ import json
 import sys
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from src.config import Settings, settings
 from src.deck.check import check_deck
 from src.deck.layouts import load_layouts, models
 from src.deck.loader import read_deck, start_style, to_deck
 from src.deck.open_slides import open_slides, owner_lines
 from src.deck.schema import build_deck_schema
-from src.deck.structure import DeckError, SlideBase
+from src.deck.structure import Deck, DeckError, SlideBase
 from src.files import Files, FileSystem
 from src.html.media import resolve_media
 from src.html.render import load_assets, render
 from src.styles.contract import StyleError, StyleRegistry
 from src.styles.packs import load_packs
 from src.styles.registry import load_styles
+
+if TYPE_CHECKING:
+    from src.config import Settings
 
 Models = Mapping[str, type[SlideBase]]
 
@@ -54,6 +56,9 @@ def main(
     args = _parser().parse_args(argv)
     files = files or FileSystem()
     if args.command == "build":
+        # Only a build reads the settings (.env): the other verbs run without them.
+        from src.config import settings
+
         return _build(args, files, config or settings)
     layouts = models(load_layouts(files))
     if args.command == "check":
@@ -126,20 +131,23 @@ def _build(args: argparse.Namespace, files: Files, config: Settings) -> int:
     except DeckError as err:
         print(err, file=sys.stderr)
         return 1
-    if args.final:
-        still_open = open_slides(deck)
-        for slide in still_open:
-            print(f"{args.deck.name}: {slide.label}: {slide.reason}", file=sys.stderr)
-        if still_open:
-            return 1
+    if args.final and _still_open(deck, args.deck.name):
+        return 1
     # A final build reaches here only with no open slide, so the page carries no mark.
     page = render(deck, load_assets(files, layouts), styles, start, media)
     files.write_text(out, page)
     print(f"wrote {out} ({len(deck.slides)} slides)")
-    for item in media.values():
-        if item.notice:
-            print(item.notice)
+    for notice in filter(None, (item.notice for item in media.values())):
+        print(notice)
     return 0
+
+
+def _still_open(deck: Deck, name: str) -> bool:
+    """Whether the deck has an open slide; prints one line per open slide to stderr."""
+    still_open = open_slides(deck)
+    for slide in still_open:
+        print(f"{name}: {slide.label}: {slide.reason}", file=sys.stderr)
+    return bool(still_open)
 
 
 def _load_registry(files: Files, packs: list[Path]) -> StyleRegistry:

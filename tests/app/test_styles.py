@@ -13,7 +13,7 @@ from src.styles.contract import SCRIM, TOKENS, Scrim, Style, StyleError
 from src.styles.contrast import check_contrast, check_scrim
 from src.styles.registry import STYLES_PATH, load_styles
 
-REGISTRY = Path("/brand/styles.yaml")
+REGISTRY = Path("/styles/styles.yaml")
 
 
 class FakeReader:
@@ -184,7 +184,7 @@ def test_a_registry_of_the_wrong_shape_fails(text: str) -> None:
         load_styles(FakeReader(text), REGISTRY)
 
 
-# The engine scrim: the demo marks lie on it over any poster (ADR-008).
+# The page's scrim: the demo marks lie on it over any poster (ADR-008).
 
 
 def test_the_scrim_marks_pass_on_a_white_and_on_a_black_poster() -> None:

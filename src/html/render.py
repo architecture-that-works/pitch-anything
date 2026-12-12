@@ -1,4 +1,4 @@
-"""Rendering a deck into one self-contained HTML document: the page shell, the engine CSS and
+"""Rendering a deck into one self-contained HTML document: the page shell, the page's own CSS and
 script beside this file, each used layout, and what the page carries of the style registry (one
 scoped CSS block per style and the switch data the page script reads). ``render`` is pure: no
 I/O."""
@@ -27,8 +27,8 @@ _OPACITY_OF = {"--card": "--card-opacity", "--inset": "--inset-opacity"}
 
 
 @dataclass(frozen=True)
-class EngineAssets:
-    """The engine's page shell, CSS and script, and every layout and partial template by
+class PageAssets:
+    """The page's shell, CSS and script, and every layout and partial template by
     name."""
 
     shell: str
@@ -37,10 +37,10 @@ class EngineAssets:
     templates: Mapping[str, Template]
 
 
-def load_assets(reader: Reader, layouts: Mapping[str, Layout]) -> EngineAssets:
-    """The engine's own files and partials, read through ``reader``, with the loaded
+def load_assets(reader: Reader, layouts: Mapping[str, Layout]) -> PageAssets:
+    """The page's own files and partials, read through ``reader``, with the loaded
     layouts."""
-    return EngineAssets(
+    return PageAssets(
         shell=reader.read_text(_HERE / "shell.html"),
         css=reader.read_text(_HERE / "deck.css"),
         js=reader.read_text(_HERE / "deck.js"),
@@ -50,12 +50,12 @@ def load_assets(reader: Reader, layouts: Mapping[str, Layout]) -> EngineAssets:
 
 def render(
     deck: Deck,
-    assets: EngineAssets,
+    assets: PageAssets,
     styles: StyleRegistry,
     start: str,
     media: Mapping[int, SlideMedia],
 ) -> str:
-    """One HTML5 document: every style, the engine CSS, the CSS of each layout the deck uses
+    """One HTML5 document: every style, the page's own CSS, the CSS of each layout the deck uses
     (and of the partials those include), script and every slide inlined, all deck text
     escaped. ``media`` holds each demo slide's resolved poster and clip, by slide number.
     The root starts in style ``start``; the page script switches it. Every layout reads
@@ -82,7 +82,7 @@ def render(
     css = [assets.css] + [
         assets.templates[name].css for name in dict.fromkeys(included + used)
     ]
-    # The engine's own CSS and JS, the layouts' CSS and the checked style registry are
+    # The page's own CSS and JS, the layouts' CSS and the checked style registry are
     # trusted and inlined as they are; deck text is not.
     return env.get_template(_SHELL).render(
         deck=deck,
@@ -102,7 +102,7 @@ def render(
 def style_css(registry: StyleRegistry) -> str:
     """One ``:root[data-style="<name>"]`` block per style, setting every resolved token and,
     as ``--mark-<slot>``, each mark its family carries (so a mark follows the live switch),
-    after one ``:root`` block setting the engine scrim."""
+    after one ``:root`` block setting the page's scrim."""
     scrim = rgb_alpha(SCRIM.backing, SCRIM.alpha)
     blocks = [f":root {{ --scrim: {scrim}; --scrim-mark: {SCRIM.mark}; }}"]
     for style in registry.styles.values():

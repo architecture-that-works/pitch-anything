@@ -1,8 +1,8 @@
-"""Every layout of a talk (src/layouts/, ADR-002, ADR-005), checked from its own folder: the
-example slide in its ``example.yaml`` builds into a page that shows its text, each ``breaks``
-row of the example fails the build naming the slide, and layouts read colour and type from the
-style contract tokens only. A new layout is tested by adding its folder; nothing here names it.
-All checked on the built HTML text (ADR-012)."""
+"""Every layout of a talk (src/layouts/, ADR-002, ADR-005), checked from its own folder: its
+``example.yaml``, a deck of one slide, builds into a page that shows the slide's text, each
+``breaks`` row of its ``tests.yaml`` fails the build naming the slide, and layouts read colour
+and type from the style contract tokens only. A new layout is tested by adding its folder;
+nothing here names it. All checked on the built HTML text (ADR-012)."""
 
 import copy
 import re
@@ -21,7 +21,7 @@ from src.deck.loader import read_deck, to_deck
 from src.files import FileSystem
 from src.styles.contract import MARK_SLOTS, OPTIONAL_TOKENS, SCRIM_TOKENS, TOKENS
 
-ENGINE_CSS = LAYOUTS_DIR.parent / "html" / "deck.css"
+PAGE_CSS = LAYOUTS_DIR.parent / "html" / "deck.css"
 LAYOUT_FILES = sorted(LAYOUTS_DIR.glob("**/*.html"), key=lambda p: p.name)
 KNOWN = sorted(load_layouts(FileSystem()))
 # The layouts the first talks were written with: the floor a later change may not sink below.
@@ -29,9 +29,11 @@ FIRST_LAYOUTS = {
     "agenda", "brief", "cards", "chapter", "closing", "compare", "cover", "demo",
     "journey", "layers", "quote", "split", "statement", "stats", "timeline",
 }  # fmt: skip
-# What an example.yaml may hold: the slide, the deck meta it needs, the files beside it that
-# it names, the fields it does not show as text, and the changes that break it.
-EXAMPLE_KEYS = {"slide", "meta", "files", "not_shown", "breaks"}
+# What a tests.yaml may hold: the fields the example does not show as text, and the changes
+# that break it.
+TESTS_KEYS = {"not_shown", "breaks"}
+# A layout's own text files; anything else in its folder is a file its example names.
+TEXT_SUFFIXES = {".html", ".yaml", ".py"}
 # A raw colour: a hex colour or a colour function (ADR-005); layouts use tokens instead.
 RAW_COLOUR = re.compile(
     r"#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(",
@@ -42,32 +44,39 @@ HIDDEN_KEYS = {"pattern", "notes"}
 
 
 def example(name: str) -> dict[str, Any]:
-    """The example of layout ``name``, read as a deck is read."""
+    """The example of layout ``name``: a deck of one slide."""
     return read_deck(FileSystem(), LAYOUTS_DIR / name / "example.yaml")
+
+
+def rows_of(name: str) -> dict[str, Any]:
+    """The ``tests.yaml`` of layout ``name``, read as a deck is read; empty without one."""
+    path = LAYOUTS_DIR / name / "tests.yaml"
+    return read_deck(FileSystem(), path) if path.exists() else {}
 
 
 def catalog() -> dict[str, Any]:
     """One deck holding every layout's example slide and the deck meta those slides need."""
     examples = [example(name) for name in KNOWN]
-    meta: dict[str, Any] = {"title": "The layout catalog", "purpose": "reference"}
+    meta: dict[str, Any] = {}
     for held in examples:
-        meta.update(held.get("meta", {}))
-    return {"meta": meta, "slides": [held["slide"] for held in examples]}
+        meta.update(held["meta"])
+    meta.update(title="The layout catalog", purpose="reference")
+    return {"meta": meta, "slides": [held["slides"][0] for held in examples]}
 
 
 def single(name: str, slide: dict[str, Any] | None = None) -> dict[str, Any]:
-    """A deck of one slide of layout ``name``: its example, or ``slide`` in its place."""
+    """The example deck of layout ``name``, or the same deck with ``slide`` in its place."""
     held = example(name)
-    meta = {"title": "T", **held.get("meta", {})}
-    return {"meta": meta, "slides": [held["slide"] if slide is None else slide]}
+    return held if slide is None else {**held, "slides": [slide]}
 
 
 def build(tmp_path: Path, deck: dict[str, Any]) -> tuple[int, str]:
     source = tmp_path / "deck.yaml"
     source.write_text(yaml.safe_dump(deck, sort_keys=False), encoding="utf-8")
-    for name in KNOWN:
-        for file in example(name).get("files", []):
-            shutil.copy(LAYOUTS_DIR / name / file, tmp_path / file)
+    # The files the examples name (a poster) sit beside the deck, as in the layout's folder.
+    for file in LAYOUTS_DIR.glob("*/*"):
+        if file.is_file() and file.suffix not in TEXT_SUFFIXES:
+            shutil.copy(file, tmp_path / file.name)
     out = tmp_path / "deck.html"
     code = main(["build", str(source), "-o", str(out)])
     return code, out.read_text(encoding="utf-8") if out.exists() else ""
@@ -91,8 +100,11 @@ def shown(value: Any, hidden: set[str], key: str = "") -> list[str]:
 
 def shown_by(name: str) -> list[str]:
     """The text the example slide of layout ``name`` shows."""
-    held = example(name)
-    return shown(held["slide"], HIDDEN_KEYS | set(held.get("not_shown", [])))
+    return shown(_slide(name), HIDDEN_KEYS | set(rows_of(name).get("not_shown", [])))
+
+
+def _slide(name: str) -> dict[str, Any]:
+    return example(name)["slides"][0]
 
 
 def test_every_layout_folder_holds_an_example_of_its_own_layout() -> None:
@@ -101,9 +113,21 @@ def test_every_layout_folder_holds_an_example_of_its_own_layout() -> None:
     assert folders == KNOWN
     assert FIRST_LAYOUTS <= set(KNOWN)
     for name in KNOWN:
-        held = example(name)
-        assert set(held) <= EXAMPLE_KEYS, name
-        assert held["slide"]["pattern"] == name
+        assert [slide["pattern"] for slide in example(name)["slides"]] == [name]
+        assert set(rows_of(name)) <= TESTS_KEYS, name
+
+
+@pytest.mark.parametrize("name", KNOWN)
+def test_the_example_of_a_layout_builds_as_it_is_written(
+    name: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    source = LAYOUTS_DIR / name / "example.yaml"
+    out = tmp_path / f"{name}.html"
+
+    assert main(["check", str(source)]) == 0
+    assert main(["build", str(source), "-o", str(out)]) == 0
+    assert capsys.readouterr().out == f"wrote {out} (1 slides)\n"
+    assert f'data-pattern="{name}"' in out.read_text(encoding="utf-8")
 
 
 def test_the_catalog_builds_one_page_in_which_each_slide_shows_its_text(
@@ -146,12 +170,8 @@ def test_layout_text_in_records_is_html_escaped(tmp_path: Path) -> None:
     assert 'href="https://example.org/?a=1&amp;b=&#34;2&#34;"' in page
 
 
-def _slide(pattern: str) -> dict[str, Any]:
-    return example(pattern)["slide"]
-
-
 def broken(name: str, row: dict[str, Any]) -> dict[str, Any]:
-    """The example slide of ``name`` as a ``breaks`` row changes it: each ``set`` path
+    """The example slide of ``name`` as a ``breaks`` row of its tests.yaml changes it: each ``set`` path
     (``cards.1.tag``, positions from 0) takes its value, each ``without`` field is left out."""
     slide = copy.deepcopy(_slide(name))
     for path, value in row.get("set", {}).items():
@@ -168,7 +188,7 @@ def broken(name: str, row: dict[str, Any]) -> dict[str, Any]:
 BREAKS = [
     pytest.param(name, row, id=f"{name}: {row['case']}")
     for name in KNOWN
-    for row in example(name).get("breaks", [])
+    for row in rows_of(name).get("breaks", [])
 ]
 
 
@@ -207,25 +227,25 @@ def test_a_slide_naming_no_known_layout_fails_the_build_listing_the_layouts(
 # Tokens: layouts read colour and type from the design contract only.
 
 
-@pytest.mark.parametrize("path", [*LAYOUT_FILES, ENGINE_CSS], ids=lambda p: p.name)
-def test_no_layout_or_engine_rule_holds_a_raw_colour(path: Path) -> None:
+@pytest.mark.parametrize("path", [*LAYOUT_FILES, PAGE_CSS], ids=lambda p: p.name)
+def test_no_layout_or_page_rule_holds_a_raw_colour(path: Path) -> None:
     assert RAW_COLOUR.findall(path.read_text(encoding="utf-8")) == []
 
 
-# The tracker tokens the engine stylesheet defines once, each from a contract token.
+# The tracker tokens the page stylesheet defines once, each from a contract token.
 TRACKER_TOKENS = set(
     re.findall(
-        r"^\s*(--tracker-[\w-]+):", ENGINE_CSS.read_text(encoding="utf-8"), re.MULTILINE
+        r"^\s*(--tracker-[\w-]+):", PAGE_CSS.read_text(encoding="utf-8"), re.MULTILINE
     )
 )
 
 
-@pytest.mark.parametrize("path", [*LAYOUT_FILES, ENGINE_CSS], ids=lambda p: p.name)
+@pytest.mark.parametrize("path", [*LAYOUT_FILES, PAGE_CSS], ids=lambda p: p.name)
 def test_every_token_a_layout_reads_is_a_contract_or_tracker_token(path: Path) -> None:
     used = set(re.findall(r"var\((--[\w-]+)", path.read_text(encoding="utf-8")))
-    # Besides the contract, the engine's motion names: its :root timings and the entry index
+    # Besides the contract, the page's motion names: its :root timings and the entry index
     # the page script sets from data-enter.
-    roots = re.findall(r":root \{([^}]*)\}", ENGINE_CSS.read_text(encoding="utf-8"))
+    roots = re.findall(r":root \{([^}]*)\}", PAGE_CSS.read_text(encoding="utf-8"))
     assert roots
     motion = {*re.findall(r"(--motion-[\w-]+):", "".join(roots)), "--enter-index"}
     # A mark slot is a property the page sets from the family's mark, never a file name.

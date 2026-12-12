@@ -1,9 +1,11 @@
 """Slide motion (issue #34, ADR-005): one shared entry, count-up numbers, build steps and a
-final state under reduced motion and print. Motion lives in the engine and the layouts, never
+final state under reduced motion and print. Motion lives in the page and the layouts, never
 in a style. Checked on the built HTML, CSS and script text (ADR-012)."""
 
 import re
 from pathlib import Path
+
+from test_layouts import FIRST_LAYOUTS
 
 from src.cli import main
 from src.deck.layouts import LAYOUTS_DIR
@@ -11,8 +13,11 @@ from src.files import FileSystem
 from src.styles.contract import OPTIONAL_TOKENS, TOKENS
 from src.styles.registry import load_styles
 
-ENGINE_CSS = LAYOUTS_DIR.parent / "html" / "deck.css"
+PAGE_CSS = LAYOUTS_DIR.parent / "html" / "deck.css"
 LAYOUT_FILES = sorted(LAYOUTS_DIR.glob("**/*.html"), key=lambda p: p.name)
+# The layouts the first talks were written with: which of them move is pinned below. A later
+# layout declares its own motion in its own folder.
+FIRST_FILES = [p for p in LAYOUT_FILES if p.stem in FIRST_LAYOUTS]
 
 MOTION = """\
 meta:
@@ -61,7 +66,7 @@ def final_state_block(page: str) -> str:
 
 
 def motion_names() -> set[str]:
-    root = re.search(r":root \{([^}]*)\}", ENGINE_CSS.read_text(encoding="utf-8"))
+    root = re.search(r":root \{([^}]*)\}", PAGE_CSS.read_text(encoding="utf-8"))
     assert root is not None
     return set(re.findall(r"(--motion-[\w-]+):", root.group(1)))
 
@@ -113,16 +118,16 @@ def test_the_timeline_events_are_three_build_steps_in_the_deck_order(
     assert titles == ["First draft", "Prototype", "Rebuild"]
 
 
-def test_timeline_and_compare_declare_build_steps() -> None:
-    stepped = [p.name for p in LAYOUT_FILES if "data-step" in p.read_text("utf-8")]
+def test_of_the_first_layouts_only_timeline_and_compare_declare_build_steps() -> None:
+    stepped = [p.stem for p in FIRST_FILES if "data-step" in p.read_text("utf-8")]
 
-    assert {"compare.html", "timeline.html"} <= set(stepped)
+    assert stepped == ["compare", "timeline"]
 
 
-def test_stats_agenda_and_cards_enter_in_sequence() -> None:
-    sequenced = [p.name for p in LAYOUT_FILES if "data-enter" in p.read_text("utf-8")]
+def test_of_the_first_layouts_only_stats_agenda_and_cards_enter_in_sequence() -> None:
+    sequenced = [p.stem for p in FIRST_FILES if "data-enter" in p.read_text("utf-8")]
 
-    assert {"agenda.html", "cards.html", "stats.html"} <= set(sequenced)
+    assert sequenced == ["agenda", "cards", "stats"]
 
 
 # The page script: steps before slides, jumps fully built, count-up on stage slides only.
@@ -199,12 +204,12 @@ def test_under_reduced_motion_and_print_nothing_animates_and_all_is_shown(
     )
 
 
-# One definition: the timing names live once in the engine; no style or layout sets one.
+# One definition: the timing names live once in the page stylesheet; no style or layout sets one.
 
 
-def test_every_timing_name_is_defined_once_in_the_engine_sheet() -> None:
+def test_every_timing_name_is_defined_once_in_the_page_sheet() -> None:
     names = motion_names()
-    css = ENGINE_CSS.read_text(encoding="utf-8")
+    css = PAGE_CSS.read_text(encoding="utf-8")
 
     assert names == {
         "--motion-enter",
@@ -220,8 +225,8 @@ def test_every_timing_name_is_defined_once_in_the_engine_sheet() -> None:
             assert f"{name}:" not in layout.read_text(encoding="utf-8")
 
 
-def test_every_engine_animation_and_transition_reads_the_timing_names() -> None:
-    css = ENGINE_CSS.read_text(encoding="utf-8")
+def test_every_page_animation_and_transition_reads_the_timing_names() -> None:
+    css = PAGE_CSS.read_text(encoding="utf-8")
     rules = re.findall(r"(?:animation|transition)(?:-delay)?: ([^;]+);", css)
 
     assert rules

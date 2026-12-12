@@ -2,7 +2,7 @@
 
 ``resolve_tokens`` is the only place the default of an optional token is computed. Each
 default gives the role the look it had before the token existed, so a style that sets no
-optional token renders exactly as before. The HTML engine, the contrast check and every later
+optional token renders exactly as before. The HTML page, the contrast check and every later
 export (the PowerPoint export included) read ``ResolvedTokens`` and never compute a value of
 their own. A gradient is always a ``Gradient`` (stops and angle), never a picture, so an export
 can draw it as a native gradient.

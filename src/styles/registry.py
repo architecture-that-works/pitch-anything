@@ -15,10 +15,10 @@ from src.styles.contract import (
     TOKENS,
     Family,
     Gradient,
-    Reader,
     Style,
     StyleError,
     StyleRegistry,
+    TextReader,
 )
 from src.styles.contrast import check_contrast
 
@@ -31,14 +31,14 @@ _NAME = re.compile(r"[a-z0-9][a-z0-9-]*")
 _FONT = re.compile(r"[^;{}<>\\]+")
 
 
-def load_styles(reader: Reader, path: Path = STYLES_PATH) -> StyleRegistry:
+def load_styles(reader: TextReader, path: Path = STYLES_PATH) -> StyleRegistry:
     """The checked registry at ``path``, or StyleError naming what fails."""
     data = read_yaml(reader, path)
     _check_keys(data, _TOP_KEYS, "the style registry")
     return parse_registry(data["families"], data["styles"], data["default"])
 
 
-def read_yaml(reader: Reader, path: Path) -> Any:
+def read_yaml(reader: TextReader, path: Path) -> Any:
     """The YAML at ``path``, parsed safely, or StyleError naming the file."""
     try:
         return yaml.safe_load(reader.read_text(path))

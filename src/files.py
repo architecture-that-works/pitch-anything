@@ -33,10 +33,6 @@ class Files(Reader, Writer, Protocol):
     """Both directions, as the build command needs them."""
 
 
-# The loader reads a deck from any Reader.
-DeckSource = Reader
-
-
 class FileSystem:
     """The real filesystem, UTF-8 text; a write creates the parent folders."""
 

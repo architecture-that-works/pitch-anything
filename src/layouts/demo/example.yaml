@@ -1,19 +1,17 @@
-# The example of the demo layout, invented content only (ADR-009). The layout tests build
-# `slide` and check that the page shows its text.
-slide:
-  pattern: demo
-  kicker: Watch it run
-  title: One deck, built in a minute
-  poster: poster.svg
-  duration: 1:42
-  clip_location: Team drive, demos/build-run.mp4
-  points:
-    - {label: The check, line: A broken slide stops the build.}
-    - {label: The build, line: One HTML file comes out.}
-    - {label: The switch, line: One key changes the style.}
-    - {label: The notes, line: What to say stays off the screen.}
-  notes: Talk over the first ten seconds, then let it run.
-# Files beside this example that the slide names: a build needs them beside the deck.
-files: [poster.svg]
-# Fields that steer the layout or name a file or a link target: not shown as text.
-not_shown: [poster]
+# The example of the demo layout: a deck of one slide, invented content only (ADR-009).
+# See it: uv run pitch build src/layouts/demo/example.yaml -o build/demo.html
+meta:
+  title: The demo layout
+slides:
+  - pattern: demo
+    kicker: Watch it run
+    title: One deck, built in a minute
+    poster: poster.svg
+    duration: 1:42
+    clip_location: Team drive, demos/build-run.mp4
+    points:
+      - {label: The check, line: A broken slide stops the build.}
+      - {label: The build, line: One HTML file comes out.}
+      - {label: The switch, line: One key changes the style.}
+      - {label: The notes, line: What to say stays off the screen.}
+    notes: Talk over the first ten seconds, then let it run.

@@ -23,7 +23,7 @@ from src.styles.registry import STYLES_PATH, load_styles
 from src.styles.tokens import KIND_TINT, kind_edge, kind_fill, resolve_tokens
 
 GRADIENT = Path(__file__).parent / "fixtures" / "styles" / "gradient.yaml"
-REGISTRY = Path("/brand/styles.yaml")
+REGISTRY = Path("/styles/styles.yaml")
 LIGHT, DARK = "#F6F4FB", "#C9C3E0"  # the fixture's background stops
 # Card text that passes over the light stop and falls under 4.5:1 over the dark one; every
 # other card pair is set to black so the text pair is the only finding.

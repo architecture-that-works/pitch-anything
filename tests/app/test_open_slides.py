@@ -10,7 +10,7 @@ import pytest
 from src.cli import main
 from src.files import FileSystem
 
-TEAM = Path(__file__).parent / "fixtures" / "deck_marks" / "team.yaml"
+TEAM = Path(__file__).parent / "fixtures" / "open_slides" / "team.yaml"
 DECK = Path("/decks/team.yaml")
 OUT = Path("/decks/build/deck.html")
 
@@ -28,7 +28,7 @@ slides:
 
 
 class FakeFiles:
-    """The deck text in memory, writes recorded; the engine's own assets come from disk."""
+    """The deck text in memory, writes recorded; the page's own assets come from disk."""
 
     def __init__(self, deck_text: str) -> None:
         self.deck_text = deck_text

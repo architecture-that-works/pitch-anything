@@ -1,5 +1,5 @@
 """The journey of a talk (ADR-002, ADR-006): the stations named once in ``meta.journey``, the
-``journey`` overview and its mirrored close, and the tracker the engine draws on every slide
+``journey`` overview and its mirrored close, and the tracker the page draws on every slide
 with a ``station``. All checked on the built HTML text (ADR-012)."""
 
 import copy
@@ -18,7 +18,7 @@ from src.deck.schema import build_deck_schema
 from src.files import FileSystem
 
 FIXTURES = Path(__file__).parent / "fixtures" / "journey"
-ENGINE_CSS = LAYOUTS_DIR.parent / "html" / "deck.css"
+PAGE_CSS = LAYOUTS_DIR.parent / "html" / "deck.css"
 STATIONS = ["Market", "Sector", "Team", "Listener"]
 TRACKER = re.compile(
     r'<span class="tracker__station tracker__station--(\w+)" '
@@ -126,7 +126,7 @@ def test_the_three_tracker_states_differ_by_fill_and_by_outline_not_colour_alone
 def test_the_tracker_reads_its_colours_from_five_tracker_tokens_set_from_style_tokens() -> (
     None
 ):
-    css = ENGINE_CSS.read_text(encoding="utf-8")
+    css = PAGE_CSS.read_text(encoding="utf-8")
     tokens = dict(re.findall(r"^\s*(--tracker-[\w-]+):\s*([^;]+);", css, re.MULTILINE))
 
     assert sorted(tokens) == [

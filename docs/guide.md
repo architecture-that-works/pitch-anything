@@ -70,7 +70,7 @@ On the page:
 - `?style=<family>&mode=<light|dark>` at the end of the address picks the starting look.
 
 The families and styles are listed in `src/styles/styles.yaml`. Motion belongs to the layouts
-and the engine, never to a style, so a deck moves the same way in every style (ADR-005).
+and the page, never to a style, so a deck moves the same way in every style (ADR-005).
 
 ## Load a brand pack
 
@@ -236,7 +236,7 @@ Copy a small one to start from, such as `src/layouts/statement/`.
    folders is a partial, not a layout).
 3. One `<style>` block with the layout's own CSS. Colour and type come from the style tokens
    only (`var(--accent)`), never a raw colour (ADR-005). `data-step` on an element makes it a
-   build step, and `data-enter` lets it enter in sequence; the timing lives in the engine.
+   build step, and `data-enter` lets it enter in sequence; the timing lives in the page stylesheet.
 
 **`example.yaml`** holds:
 

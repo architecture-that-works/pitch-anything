@@ -1,6 +1,6 @@
-"""The shape of the application code, kept by test: everything directly under src/ is on the
-Module Map (CONTEXT.md), and every layout folder holds what a layout needs and nothing else.
-Light guardrails: they name no module, layout or style."""
+"""The shape of the repository's application code, kept by test: everything directly under src/
+is on the Module Map (CONTEXT.md), and every layout folder holds what a layout needs and nothing
+else. Light guardrails: they name no module, layout or style."""
 
 from pathlib import Path
 
@@ -31,8 +31,10 @@ def test_every_layout_folder_holds_its_template_and_example_and_nothing_else() -
         name = folder.name
         held = {p.name for p in folder.iterdir()} - {CACHE}
         needed = {f"{name}.html", "example.yaml"}
-        example = read_deck(FileSystem(), folder / "example.yaml")
-        allowed = needed | {f"test_{name}.py", *example.get("files", [])}
+        own = needed | {"tests.yaml", f"test_{name}.py"}
+        # Besides its own files a folder holds only what its example names: a poster, a clip.
+        (slide,) = read_deck(FileSystem(), folder / "example.yaml")["slides"]
+        named = {value for value in slide.values() if isinstance(value, str)}
 
         assert needed <= held, f"{name}: missing {sorted(needed - held)}"
-        assert held <= allowed, f"{name}: unexpected {sorted(held - allowed)}"
+        assert held <= own | named, f"{name}: unexpected {sorted(held - own - named)}"

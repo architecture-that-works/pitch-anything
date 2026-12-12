@@ -21,7 +21,7 @@ POINTS = [{"label": f"Point {i}", "line": f"Watch step {i}."} for i in range(1, 
 
 
 class FakeFiles:
-    """The deck and its media in memory, with sizes; the engine's own files come from disk.
+    """The deck and its media in memory, with sizes; the page's own files come from disk.
     A read of a file not held raises as the filesystem does."""
 
     def __init__(self, files: dict[Path, str | bytes]) -> None:

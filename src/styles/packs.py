@@ -13,9 +13,9 @@ from typing import Any, Protocol
 from src.styles.contract import (
     BUILT_IN,
     MARK_SLOTS,
-    Reader,
     StyleError,
     StyleRegistry,
+    TextReader,
 )
 from src.styles.registry import parse_registry, read_yaml
 
@@ -31,7 +31,7 @@ class BytesReader(Protocol):
     def exists(self, path: Path) -> bool: ...
 
 
-class PackReader(Reader, BytesReader, Protocol):
+class PackReader(TextReader, BytesReader, Protocol):
     """Text for the manifest, bytes for the marks."""
 
 

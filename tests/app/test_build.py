@@ -43,7 +43,7 @@ slides:
 
 
 class FakeFiles:
-    """The deck text in memory, writes recorded; the engine's own assets come from disk."""
+    """The deck text in memory, writes recorded; the page's own assets come from disk."""
 
     def __init__(self, files: dict[Path, str]) -> None:
         self.files = files
@@ -354,7 +354,7 @@ def test_a_built_deck_holds_every_style_and_starts_in_meta_style() -> None:
     assert looks["start"] == {"family": "neutral", "mode": "light"}
 
 
-def test_the_engine_css_uses_contract_tokens_only() -> None:
+def test_the_page_css_uses_contract_tokens_only() -> None:
     css = (Path(__file__).parents[2] / "src/html/deck.css").read_text(encoding="utf-8")
 
     assert re.search(r"#[0-9A-Fa-f]{3,8}\b", css) is None
