@@ -11,7 +11,7 @@ from pathlib import Path
 from jinja2 import DictLoader, Environment, StrictUndefined, meta
 from markupsafe import Markup
 
-from src.deck.contract import Pattern, Template, load_partials
+from src.deck.layouts import Layout, Template, load_partials
 from src.deck.marks import open_slides
 from src.deck.structure import Deck
 from src.files import Reader
@@ -37,14 +37,14 @@ class EngineAssets:
     templates: Mapping[str, Template]
 
 
-def load_assets(reader: Reader, patterns: Mapping[str, Pattern]) -> EngineAssets:
+def load_assets(reader: Reader, layouts: Mapping[str, Layout]) -> EngineAssets:
     """The engine's own files and partials, read through ``reader``, with the loaded
     layouts."""
     return EngineAssets(
         shell=reader.read_text(_HERE / "shell.html"),
         css=reader.read_text(_HERE / "deck.css"),
         js=reader.read_text(_HERE / "deck.js"),
-        templates={**load_partials(reader), **patterns},
+        templates={**load_partials(reader), **layouts},
     )
 
 

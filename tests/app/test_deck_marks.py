@@ -50,6 +50,9 @@ class FakeFiles:
     def list_names(self, folder: Path, suffix: str) -> list[str]:
         return FileSystem().list_names(folder, suffix)
 
+    def list_folders(self, folder: Path) -> list[str]:
+        return FileSystem().list_folders(folder)
+
     def write_text(self, path: Path, text: str) -> None:
         self.writes[path] = text
 

@@ -20,7 +20,7 @@ _EMPTY: tuple[Any, ...] = (None, "", [])
 _DECK = At(0, "deck")
 
 
-def validate_deck(deck: Any, patterns: Mapping[str, type[SlideBase]]) -> list[Finding]:
+def validate_deck(deck: Any, layouts: Mapping[str, type[SlideBase]]) -> list[Finding]:
     """Every finding in ``deck``; an empty list means the deck follows its definition."""
     if not isinstance(deck, Mapping):
         return [_DECK.finding("deck", "bad-type", "map")]
@@ -38,27 +38,27 @@ def validate_deck(deck: Any, patterns: Mapping[str, type[SlideBase]]) -> list[Fi
         findings.append(_DECK.finding("slides", "bad-type", "list"))
     elif isinstance(slides, list):
         for number, slide in enumerate(slides, 1):
-            findings += _slide(slide, number, patterns)
+            findings += _slide(slide, number, layouts)
     # Station names are deck-wide references, so they are checked once the deck holds.
     return findings or check_journey(deck["meta"], deck["slides"])
 
 
 def _slide(
-    slide: Any, number: int, patterns: Mapping[str, type[SlideBase]]
+    slide: Any, number: int, layouts: Mapping[str, type[SlideBase]]
 ) -> list[Finding]:
     at = At(number, f"slide {number}")
     if not isinstance(slide, Mapping):
         return [at.finding("slide", "bad-type", "map")]
     pattern = slide.get("pattern")
-    if not isinstance(pattern, str) or pattern not in patterns:
-        known = ", ".join(sorted(patterns))
+    if not isinstance(pattern, str) or pattern not in layouts:
+        known = ", ".join(sorted(layouts))
         problem = (
             "'pattern' is required"
             if pattern is None
             else f"unknown pattern {pattern!r}"
         )
         return [at.finding("pattern", "unknown-pattern", known, problem)]
-    model, at = patterns[pattern], At(number, f"{at.label} ({pattern})")
+    model, at = layouts[pattern], At(number, f"{at.label} ({pattern})")
     return _check(model, slide, at) or _rules(model, slide, at)
 
 

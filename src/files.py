@@ -20,6 +20,10 @@ class Reader(Protocol):
         """The sorted names (without ``suffix``) of the files in ``folder`` ending in it."""
         ...
 
+    def list_folders(self, folder: Path) -> list[str]:
+        """The sorted names of the folders directly in ``folder``."""
+        ...
+
 
 class Writer(Protocol):
     def write_text(self, path: Path, text: str) -> None: ...
@@ -50,6 +54,9 @@ class FileSystem:
 
     def list_names(self, folder: Path, suffix: str) -> list[str]:
         return sorted(p.name.removesuffix(suffix) for p in folder.glob(f"*{suffix}"))
+
+    def list_folders(self, folder: Path) -> list[str]:
+        return sorted(p.name for p in folder.iterdir() if p.is_dir())
 
     def write_text(self, path: Path, text: str) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)

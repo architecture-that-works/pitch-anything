@@ -1,4 +1,4 @@
-"""The everyday layouts of a talk (src/deck/patterns/, ADR-002, ADR-005): a deck naming them
+"""The everyday layouts of a talk (src/layouts/, ADR-002, ADR-005): a deck naming them
 builds into one page in which each slide's text appears, a slide that breaks its layout's
 fields fails the build, and layouts read colour and type from the style contract tokens
 only. All checked on the built HTML text (ADR-012)."""
@@ -13,7 +13,7 @@ import yaml
 from markupsafe import escape
 
 from src.deck.build import main
-from src.deck.contract import PATTERNS_DIR, load_patterns, models
+from src.deck.layouts import LAYOUTS_DIR, load_layouts, models
 from src.deck.loader import read_deck, to_deck
 from src.deck.words import visible_words
 from src.files import FileSystem
@@ -21,9 +21,9 @@ from src.styles.contract import MARK_SLOTS, OPTIONAL_TOKENS, SCRIM_TOKENS, TOKEN
 
 FIXTURES = Path(__file__).parent / "fixtures"
 CATALOG = FIXTURES / "catalog.yaml"
-ENGINE_CSS = PATTERNS_DIR.parents[1] / "html" / "deck.css"
-LAYOUT_FILES = sorted(PATTERNS_DIR.glob("*.html"))
-KNOWN = sorted(load_patterns(FileSystem()))
+ENGINE_CSS = LAYOUTS_DIR.parent / "html" / "deck.css"
+LAYOUT_FILES = sorted(LAYOUTS_DIR.glob("**/*.html"), key=lambda p: p.name)
+KNOWN = sorted(load_layouts(FileSystem()))
 # A raw colour: a hex colour or a colour function (ADR-005); layouts use tokens instead.
 RAW_COLOUR = re.compile(
     r"#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(",
@@ -356,7 +356,7 @@ def test_only_the_layouts_a_deck_uses_ship_their_css(tmp_path: Path) -> None:
 def _words(pattern: str) -> int:
     deck = catalog()
     deck["slides"] = [s for s in deck["slides"] if s["pattern"] == pattern]
-    (slide,) = to_deck(deck, models(load_patterns(FileSystem()))).slides
+    (slide,) = to_deck(deck, models(load_layouts(FileSystem()))).slides
     return visible_words(slide)
 
 
@@ -381,6 +381,6 @@ def test_visible_words_leave_out_link_targets_numbers_and_choices() -> None:
 def test_visible_words_ignore_the_common_slide_fields() -> None:
     deck = catalog()
     deck["slides"] = [{**_slide("quote"), "notes": "many words " * 20, "tags": ["x"]}]
-    (slide,) = to_deck(deck, models(load_patterns(FileSystem()))).slides
+    (slide,) = to_deck(deck, models(load_layouts(FileSystem()))).slides
 
     assert visible_words(slide) == _words("quote")

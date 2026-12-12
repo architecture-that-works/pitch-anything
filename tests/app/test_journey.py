@@ -13,13 +13,13 @@ from jsonschema import Draft202012Validator
 
 from src.deck import commands
 from src.deck.build import main
-from src.deck.contract import PATTERNS_DIR, load_patterns, models
+from src.deck.layouts import LAYOUTS_DIR, load_layouts, models
 from src.deck.loader import read_deck
 from src.deck.schema import build_deck_schema
 from src.files import FileSystem
 
 FIXTURES = Path(__file__).parent / "fixtures" / "journey"
-ENGINE_CSS = PATTERNS_DIR.parents[1] / "html" / "deck.css"
+ENGINE_CSS = LAYOUTS_DIR.parent / "html" / "deck.css"
 STATIONS = ["Market", "Sector", "Team", "Listener"]
 TRACKER = re.compile(
     r'<span class="tracker__station tracker__station--(\w+)" '
@@ -369,7 +369,7 @@ def test_a_timeline_of_years_gets_its_lessons_in_reverse(
 
 
 def test_the_journey_deck_passes_the_generated_schema() -> None:
-    schema = build_deck_schema(models(load_patterns(FileSystem())))
+    schema = build_deck_schema(models(load_layouts(FileSystem())))
 
     assert list(Draft202012Validator(schema).iter_errors(four_stations())) == []
     first = schema["properties"]["slides"]["items"]["allOf"][0]["then"]

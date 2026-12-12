@@ -9,14 +9,8 @@ import pytest
 from jsonschema import Draft202012Validator
 
 from src.deck.commands import main
-from src.deck.contract import (
-    layout_model,
-    load_partials,
-    load_patterns,
-    models,
-    split_contract,
-    split_style,
-)
+from src.deck.contract import layout_model, split_contract
+from src.deck.layouts import load_layouts, load_partials, models, split_style
 from src.deck.loader import read_deck
 from src.deck.schema import build_deck_schema
 from src.deck.structure import TYPES, DefinitionError, Status
@@ -24,7 +18,7 @@ from src.deck.validate import validate_deck
 from src.files import FileSystem
 
 FIXTURES = Path(__file__).parent / "fixtures" / "deck_structure"
-PATTERNS = models(load_patterns(FileSystem()))
+PATTERNS = models(load_layouts(FileSystem()))
 SCHEMA = Draft202012Validator(build_deck_schema(PATTERNS))
 INVALID = {
     "unknown_field": (1, "subtitel", "unknown-field"),
@@ -486,6 +480,19 @@ def test_a_partial_is_not_a_layout_and_carries_its_own_css() -> None:
     assert set(partials) == {"_heading"}
     assert ".head" in partials["_heading"].css
     assert not any(name.startswith("_") for name in PATTERNS)
+
+
+def test_a_folder_without_its_own_template_is_not_a_layout(tmp_path: Path) -> None:
+    (tmp_path / "note").mkdir()
+    (tmp_path / "note" / "note.html").write_text(
+        '<!-- contract\nfields:\n  - {name: line, type: str, use: "the line"}\n-->\n<p></p>\n',
+        encoding="utf-8",
+    )
+    (tmp_path / "__pycache__").mkdir()
+    (tmp_path / "stray").mkdir()
+    (tmp_path / "stray" / "other.html").write_text("<p></p>\n", encoding="utf-8")
+
+    assert list(load_layouts(FileSystem(), tmp_path)) == ["note"]
 
 
 # The contract's rules between fields (src/deck/rules.py): one vocabulary for every layout.

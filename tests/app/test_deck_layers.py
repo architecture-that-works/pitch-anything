@@ -1,4 +1,4 @@
-"""The layers layout (src/deck/patterns/layers.html, ADR-002, ADR-005): a platform map of
+"""The layers layout (src/layouts/layers/layers.html, ADR-002, ADR-005): a platform map of
 layers, lanes, shared bars, kinds, zones and steps builds to HTML in which each part sits at
 its declared place under a stable role-and-position name, kinds take their colour from the
 style's kind tokens, and every cell and chip counts as words. Checked on the built HTML text,
@@ -11,14 +11,15 @@ from typing import Any
 import yaml
 
 from src.deck.build import main
-from src.deck.contract import PATTERNS_DIR, load_patterns, models, split_contract
+from src.deck.contract import split_contract
+from src.deck.layouts import LAYOUTS_DIR, load_layouts, models
 from src.deck.loader import read_deck, to_deck
 from src.deck.words import visible_words
 from src.files import FileSystem
 from src.styles.contract import KIND_HUES
 
 FIXTURES = Path(__file__).parent / "fixtures"
-LAYERS = PATTERNS_DIR / "layers.html"
+LAYERS = LAYOUTS_DIR / "layers" / "layers.html"
 
 # The tracer bullet: two layers, two lanes, one kind, one empty cell.
 TRACER: dict[str, Any] = {
@@ -136,7 +137,7 @@ def test_two_bars_after_the_same_row_stack_in_their_order(tmp_path: Path) -> Non
 def test_every_cell_and_chip_counts_as_words_and_references_do_not() -> None:
     slide = catalog_layers()
     deck = {"meta": {"title": "T"}, "slides": [slide]}
-    (model,) = to_deck(deck, models(load_patterns(FileSystem()))).slides
+    (model,) = to_deck(deck, models(load_layouts(FileSystem()))).slides
     texts = [slide["kicker"], slide["title"], *slide["kinds"], slide["axis"]["label"]]
     texts += [v for r in slide["rows"] for v in r.values()]
     texts += [v for c in slide["columns"] for v in c.values()]

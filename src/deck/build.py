@@ -21,7 +21,7 @@ import sys
 from pathlib import Path
 
 from src.config import Settings, settings
-from src.deck.contract import load_patterns, models
+from src.deck.layouts import load_layouts, models
 from src.deck.loader import read_deck, start_style, to_deck
 from src.deck.marks import open_slides
 from src.deck.structure import DeckError
@@ -75,13 +75,13 @@ def main(
     except (StyleError, DeckError) as err:
         print(err, file=sys.stderr)
         return 1
-    patterns = load_patterns(files)
-    findings = validate_deck(data, models(patterns))
+    layouts = load_layouts(files)
+    findings = validate_deck(data, models(layouts))
     for finding in findings:
         print(f"{args.deck.name}: {finding.message}", file=sys.stderr)
     if findings:
         return 1
-    deck = to_deck(data, models(patterns))
+    deck = to_deck(data, models(layouts))
     try:
         start = start_style(deck, styles, args.deck)
         media = resolve_media(files, args.deck, out, deck)
@@ -95,7 +95,7 @@ def main(
         if still_open:
             return 1
     # A final build reaches here only with no open slide, so the page carries no mark.
-    page = render(deck, load_assets(files, patterns), styles, start, media)
+    page = render(deck, load_assets(files, layouts), styles, start, media)
     files.write_text(out, page)
     print(f"wrote {out} ({len(deck.slides)} slides)")
     for item in media.values():

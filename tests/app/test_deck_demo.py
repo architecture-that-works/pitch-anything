@@ -1,4 +1,4 @@
-"""The demo layout (src/deck/patterns/demo.html, src/html/media.py, ADR-002, ADR-003): a slide
+"""The demo layout (src/layouts/demo/demo.html, src/html/media.py, ADR-002, ADR-003): a slide
 showing a recorded demo builds into one HTML file with its poster inlined; a small clip is
 inlined, a large or online clip is linked and named by the build, and a slide without a clip
 shows where the clip lives. All checked on the built HTML text, no browser (ADR-012)."""
@@ -51,6 +51,9 @@ class FakeFiles:
 
     def list_names(self, folder: Path, suffix: str) -> list[str]:
         return FileSystem().list_names(folder, suffix)
+
+    def list_folders(self, folder: Path) -> list[str]:
+        return FileSystem().list_folders(folder)
 
     def write_text(self, path: Path, text: str) -> None:
         self.writes[path] = text

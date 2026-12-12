@@ -15,7 +15,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from src.deck.contract import load_patterns, models
+from src.deck.layouts import load_layouts, models
 from src.deck.loader import read_deck, to_deck
 from src.deck.marks import open_slides, owner_lines
 from src.deck.schema import build_deck_schema
@@ -38,12 +38,12 @@ def main(argv: list[str] | None = None, files: Files | None = None) -> int:
     schema.add_argument("-o", "--out", type=Path, help="output file (default: stdout)")
     args = parser.parse_args(argv)
     files = files or FileSystem()
-    patterns = models(load_patterns(files))
+    layouts = models(load_layouts(files))
     if args.command == "check":
-        return 0 if _checked(files, args.deck, patterns) is not None else 1
+        return 0 if _checked(files, args.deck, layouts) is not None else 1
     if args.command == "owners":
-        return _owners(files, args.deck, patterns)
-    text = json.dumps(build_deck_schema(patterns), indent=2) + "\n"
+        return _owners(files, args.deck, layouts)
+    text = json.dumps(build_deck_schema(layouts), indent=2) + "\n"
     if args.out is None:
         sys.stdout.write(text)
     else:
@@ -52,7 +52,7 @@ def main(argv: list[str] | None = None, files: Files | None = None) -> int:
 
 
 def _checked(
-    files: Files, deck: Path, patterns: Mapping[str, type[SlideBase]]
+    files: Files, deck: Path, layouts: Mapping[str, type[SlideBase]]
 ) -> dict[str, Any] | None:
     """The deck's data when it reads and passes the strict check; otherwise prints the error
     or one line per finding and returns None."""
@@ -61,17 +61,17 @@ def _checked(
     except DeckError as err:
         print(err)
         return None
-    findings = validate_deck(data, patterns)
+    findings = validate_deck(data, layouts)
     for finding in findings:
         print(finding.message)
     return None if findings else data
 
 
-def _owners(files: Files, deck: Path, patterns: Mapping[str, type[SlideBase]]) -> int:
-    data = _checked(files, deck, patterns)
+def _owners(files: Files, deck: Path, layouts: Mapping[str, type[SlideBase]]) -> int:
+    data = _checked(files, deck, layouts)
     if data is None:
         return 1
-    for line in owner_lines(open_slides(to_deck(data, patterns))):
+    for line in owner_lines(open_slides(to_deck(data, layouts))):
         print(line)
     return 0
 
