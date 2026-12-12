@@ -12,8 +12,13 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import cast
 
-from src.brand.colour import luminance
-from src.brand.contract import OPTIONAL_TOKENS, TOKENS, Gradient, Style
+from src.brand.colour import contrast_ratio, luminance, over
+from src.brand.contract import KIND_HUES, OPTIONAL_TOKENS, TOKENS, Gradient, Style
+
+# How strongly a kind's hue tints the background of its fill, at most, and the steps the edge
+# and the fill move in until they pass their contrast pair.
+KIND_TINT = 0.2
+_STEPS = 20
 
 
 @dataclass(frozen=True)
@@ -57,4 +62,28 @@ def resolve_tokens(style: Style) -> ResolvedTokens:
     pick("--scrim", darker)
     pick("--scrim-text", lighter)
     pick("--scrim-accent", t["--accent"])
+    stops = cast(Gradient, values["--bg-gradient"]).stops
+    for n, hue in enumerate(KIND_HUES, 1):
+        pick(f"--kind-{n}", kind_edge(hue, t["--text"], stops))
+        pick(f"--kind-{n}-fill", kind_fill(hue, t["--text"], t["--bg"]))
     return ResolvedTokens({k: values[k] for k in (*TOKENS, *OPTIONAL_TOKENS)})
+
+
+def kind_edge(hue: str, text: str, backgrounds: tuple[str, ...]) -> str:
+    """The hue, mixed toward the text colour only as far as it needs to reach 3:1 on every
+    background stop (ADR-008); the text colour itself passes, as --text passes on --bg."""
+    for step in range(_STEPS + 1):
+        edge = over(text, step / _STEPS, hue)
+        if all(contrast_ratio(edge, bg) >= 3.0 for bg in backgrounds):
+            return edge
+    return text
+
+
+def kind_fill(hue: str, text: str, bg: str) -> str:
+    """The hue laid over the background at KIND_TINT, lighter where the text would fall under
+    4.5:1 on it; at no tint it is the background, on which --text passes."""
+    for step in range(_STEPS, -1, -1):
+        fill = over(hue, KIND_TINT * step / _STEPS, bg)
+        if contrast_ratio(text, fill) >= 4.5:
+            return fill
+    return bg

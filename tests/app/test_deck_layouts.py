@@ -4,6 +4,7 @@ fields fails the build, and layouts read colour and type from the style contract
 only. All checked on the built HTML text (ADR-012)."""
 
 import re
+import shutil
 from pathlib import Path
 from typing import Any
 
@@ -11,14 +12,15 @@ import pytest
 import yaml
 from markupsafe import escape
 
-from src.brand.contract import MARK_SLOTS, OPTIONAL_TOKENS, TOKENS
+from src.brand.contract import MARK_SLOTS, OPTIONAL_TOKENS, SCRIM_TOKENS, TOKENS
 from src.deck.build import main
 from src.deck.contract import PATTERNS_DIR, load_patterns, models
 from src.deck.files import FileSystem
 from src.deck.loader import read_deck, to_deck
 from src.deck.words import visible_words
 
-CATALOG = Path(__file__).parent / "fixtures" / "catalog.yaml"
+FIXTURES = Path(__file__).parent / "fixtures"
+CATALOG = FIXTURES / "catalog.yaml"
 ENGINE_CSS = PATTERNS_DIR.parent / "engine" / "deck.css"
 LAYOUT_FILES = sorted(PATTERNS_DIR.glob("*.html"))
 KNOWN = sorted(load_patterns(FileSystem()))
@@ -26,8 +28,9 @@ KNOWN = sorted(load_patterns(FileSystem()))
 RAW_COLOUR = re.compile(
     r"#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(",
 )
-# Not shown on the slide: a choice that steers the layout, a link target, an index.
-HIDDEN_KEYS = {"pattern", "kind", "url", "current", "accent", "flip"}
+# Not shown on the slide: a choice that steers the layout, a link target, an index, a file
+# the page inlines, and the speaker notes.
+HIDDEN_KEYS = {"pattern", "kind", "url", "current", "accent", "flip", "poster", "notes"}
 
 
 def catalog() -> dict[str, Any]:
@@ -37,6 +40,7 @@ def catalog() -> dict[str, Any]:
 def build(tmp_path: Path, deck: dict[str, Any]) -> tuple[int, str]:
     source = tmp_path / "deck.yaml"
     source.write_text(yaml.safe_dump(deck, sort_keys=False), encoding="utf-8")
+    shutil.copy(FIXTURES / "poster.svg", tmp_path / "poster.svg")
     out = tmp_path / "deck.html"
     code = main([str(source), "-o", str(out)])
     return code, out.read_text(encoding="utf-8") if out.exists() else ""
@@ -47,8 +51,9 @@ def sections(page: str) -> list[str]:
 
 
 def shown(value: Any, key: str = "") -> list[str]:
-    """The text a slide shows: every string and number under its keys, minus hidden ones."""
-    if key in HIDDEN_KEYS or isinstance(value, bool):
+    """The text a slide shows: every string and number under its keys, minus hidden ones. An
+    empty place (null) shows nothing."""
+    if key in HIDDEN_KEYS or isinstance(value, bool) or value is None:
         return []
     if isinstance(value, dict):
         return [t for k, v in value.items() for t in shown(v, k)]
@@ -70,15 +75,16 @@ def test_the_catalog_builds_one_page_in_which_each_slide_shows_its_text(
         assert f'data-pattern="{slide["pattern"]}"' in section
         for text in shown(slide):
             assert str(escape(text)) in section, (slide["pattern"], text)
-    for resource in ("<link", " src=", "@import", "url("):
+    for resource in ("<link", "@import", "url("):
         assert resource not in page
+    assert page.count(" src=") == page.count(' src="data:')
 
 
 def test_the_catalog_holds_exactly_one_slide_per_known_layout() -> None:
     names = [s["pattern"] for s in catalog()["slides"]]
 
     assert sorted(names) == KNOWN
-    assert len(KNOWN) == 11
+    assert len(KNOWN) == 14
 
 
 def test_a_slide_without_a_title_has_no_title_attribute(tmp_path: Path) -> None:
@@ -92,8 +98,9 @@ def test_a_slide_without_a_title_has_no_title_attribute(tmp_path: Path) -> None:
 
 def test_layout_text_in_records_is_html_escaped(tmp_path: Path) -> None:
     deck = catalog()
-    deck["slides"][6]["cards"][0]["title"] = "<b>Bold & co</b>"
-    deck["slides"][10]["links"][0]["url"] = 'https://example.org/?a=1&b="2"'
+    slides = {s["pattern"]: s for s in deck["slides"]}
+    slides["cards"]["cards"][0]["title"] = "<b>Bold & co</b>"
+    slides["closing"]["links"][0]["url"] = 'https://example.org/?a=1&b="2"'
 
     _, page = build(tmp_path, deck)
 
@@ -163,6 +170,86 @@ def _with(pattern: str, path: str, value: Any) -> dict[str, Any]:
             "slide 1 (compare): 'rows' is required",
         ),
         (
+            _with("brief", "asks", list("abcde")),
+            "slide 1 (brief): 'asks' must have 1 to 4 items",
+        ),
+        (
+            _with("brief", "due", ["soon"]),
+            "slide 1 (brief): 'due' must be string",
+        ),
+        (
+            _with("layers", "rows", [{"label": str(n)} for n in range(6)]),
+            "slide 1 (layers): 'rows' must have 2 to 5 items",
+        ),
+        (
+            _with("layers", "columns", [{"head": str(n)} for n in range(6)]),
+            "slide 1 (layers): 'columns' must have 2 to 5 items",
+        ),
+        (
+            _with("layers", "bars", [{"name": "B", "after": 1}] * 4),
+            "slide 1 (layers): 'bars' must have at most 3 items",
+        ),
+        (
+            _with(
+                "layers",
+                "zones",
+                [{"label": "Z", "rows": [1, 1], "columns": [1, 1]}] * 4,
+            ),
+            "slide 1 (layers): 'zones' must have at most 3 items",
+        ),
+        (
+            _with("layers", "kinds", ["A", "B", "C", "D", "E"]),
+            "slide 1 (layers): 'kinds' must have at most 4 items",
+        ),
+        (
+            _with("layers", "cells.1.0.chips", list("abcdefg")),
+            "slide 1 (layers): 'cells[2][1].chips' must have 1 to 6 items",
+        ),
+        (
+            _with("layers", "cells.2.0.kind", "Rented"),
+            "slide 1 (layers): kind 'Rented' in 'cells[3][1].kind' is not in 'kinds'",
+        ),
+        (
+            _with("layers", "cells.0", [None, None]),
+            "slide 1 (layers): 'cells[1]' must hold 3 entries, one per item of 'columns'",
+        ),
+        (
+            _with("layers", "cells.1.1.span", 3),
+            "slide 1 (layers): 'cells[2][2].span' must end within the 3 columns",
+        ),
+        (
+            _with("layers", "cells.1.2", {"text": "Taken"}),
+            "slide 1 (layers): 'cells[2][3]' must be empty: the span of 'cells[2][2]'",
+        ),
+        (
+            _with("layers", "bars.0.after", 5),
+            "slide 1 (layers): 'bars[1].after' must be a position in 'rows', 1 to 4",
+        ),
+        (
+            _with("layers", "zones.0.columns", [2, 4]),
+            "slide 1 (layers): 'zones[1].columns' must be a range [from, to] in 'columns'",
+        ),
+        (
+            _with("layers", "cells.0.0.chips", ["Cart"]),
+            "slide 1 (layers): 'cells[1][1]' must hold exactly one of text, chips",
+        ),
+        (
+            _with("layers", "cells.0.0.text", ""),
+            "slide 1 (layers): 'cells[1][1]' must hold exactly one of text, chips",
+        ),
+        (
+            _with("layers", "cells.0.0.highlight", True),
+            "slide 1 (layers): unknown key 'highlight' in 'cells[1][1]'",
+        ),
+        (
+            _with("layers", "axis.along", "diagonal"),
+            "slide 1 (layers): 'axis.along' must be one of rows, columns",
+        ),
+        (
+            _with("layers", "cells.0.0.text", "word " * 100),
+            "slide 1 (layers): 157 words; the budget is 120",
+        ),
+        (
             {"pattern": "gallery", "title": "T"},
             "slide 1: unknown pattern 'gallery'; known patterns: " + ", ".join(KNOWN),
         ),
@@ -179,6 +266,25 @@ def _with(pattern: str, path: str, value: Any) -> dict[str, Any]:
         "script link",
         "upper-case scheme",
         "missing list",
+        "too many asks",
+        "due as a list",
+        "layers: sixth row",
+        "layers: sixth column",
+        "layers: fourth bar",
+        "layers: fourth zone",
+        "layers: fifth kind",
+        "layers: seventh chip",
+        "layers: undeclared kind",
+        "layers: short row",
+        "layers: span past the end",
+        "layers: span over text",
+        "layers: bar after no row",
+        "layers: zone outside the grid",
+        "layers: text and chips",
+        "layers: empty text",
+        "layers: a fifth emphasis step",
+        "layers: axis on no side",
+        "layers: over its budget",
         "unknown layout",
     ],
 )
@@ -207,10 +313,15 @@ def test_no_layout_or_engine_rule_holds_a_raw_colour(path: Path) -> None:
 @pytest.mark.parametrize("path", [*LAYOUT_FILES, ENGINE_CSS], ids=lambda p: p.name)
 def test_every_token_a_layout_reads_is_a_contract_token(path: Path) -> None:
     used = set(re.findall(r"var\((--[\w-]+)", path.read_text(encoding="utf-8")))
+    # Besides the contract, the engine's motion names: its :root timings and the entry index
+    # the page script sets from data-enter.
+    root = re.search(r":root \{([^}]*)\}", ENGINE_CSS.read_text(encoding="utf-8"))
+    assert root is not None
+    motion = {*re.findall(r"(--motion-[\w-]+):", root.group(1)), "--enter-index"}
     # A mark slot is a property the page sets from the family's mark, never a file name.
     marks = {f"--mark-{slot}" for slot in MARK_SLOTS}
 
-    assert used <= set(TOKENS) | set(OPTIONAL_TOKENS) | marks
+    assert used <= {*TOKENS, *OPTIONAL_TOKENS, *SCRIM_TOKENS, *motion, *marks}
 
 
 def test_only_the_layouts_a_deck_uses_ship_their_css(tmp_path: Path) -> None:

@@ -3,7 +3,7 @@ and common slide models, and the type table layout contracts are read through. P
 
 from dataclasses import dataclass
 from types import UnionType
-from typing import Annotated, Any, Literal, Union, get_args, get_origin
+from typing import Annotated, Any, ClassVar, Literal, Union, get_args, get_origin
 
 from pydantic import (
     AfterValidator,
@@ -67,6 +67,10 @@ Url = Annotated[
     WithJsonSchema({"type": "string", "pattern": "^(https?://|mailto:|#)"}),
 ]
 
+# Marks text that names an item of another field (a contract key with ``in``): a reference,
+# shown through the item it names, never counted as words of its own.
+REF = "ref"
+
 Purpose = Literal[
     "hook",
     "keynote",
@@ -81,8 +85,9 @@ Purpose = Literal[
 Status = Literal["draft", "review", "final"]
 Profile = Literal["exec-brief", "stage-keynote"]
 
-# The type names a layout contract may use, each mapped to the shared type it means.
-# Per-item checks on lists are out of scope, so a `list` holds any items.
+# The type names a layout contract may use, each mapped to the shared type it means. A
+# contract narrows a `list` with `items`, `min` and `max`, and ties fields together with the
+# rules of src/deck/rules.py.
 TYPES: dict[str, Any] = {
     "str": Text,
     "int": StrictInt,
@@ -129,6 +134,10 @@ class SlideBase(BaseModel):
     """The fields every slide shares; each layout adds its own fields to these."""
 
     model_config = _STRICT
+    # Set on each layout's model from its contract: its cross-field rules (src/deck/rules.py)
+    # and its own word budget, None when the layout declares none.
+    layout_rules: ClassVar[tuple[Any, ...]] = ()
+    word_budget: ClassVar[int | None] = None
 
     pattern: str = Field(description="the layout (patterns/<name>.html)")
     id: Text | None = Field(None, description="stable id for links")

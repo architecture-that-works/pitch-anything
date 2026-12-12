@@ -15,7 +15,7 @@ fields:
 -->
 <div class="timeline">
 {% include "_heading" %}  <ol class="timeline-list">
-{% for e in s.events %}    <li>
+{% for e in s.events %}    <li data-step>
       <span class="timeline-dot" aria-hidden="true"></span>
       <p class="timeline-when">{{ e.when }}</p>
       <h3>{{ e.title }}</h3>

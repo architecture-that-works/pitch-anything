@@ -7,7 +7,7 @@ fields:
 -->
 <div class="agenda">
 {% include "_heading" %}  <ol class="agenda-list">
-{% for p in s.points %}    <li{% if s.current == loop.index %} class="now" aria-current="step"{% elif s.current and loop.index < s.current %} class="done"{% endif %}>{{ p }}</li>
+{% for p in s.points %}    <li data-enter="{{ loop.index0 }}"{% if s.current == loop.index %} class="now" aria-current="step"{% elif s.current and loop.index < s.current %} class="done"{% endif %}>{{ p }}</li>
 {% endfor %}  </ol>
 </div>
 <style>

@@ -1,0 +1,270 @@
+"""Slide motion (issue #34, ADR-005): one shared entry, count-up numbers, build steps and a
+final state under reduced motion and print. Motion lives in the engine and the layouts, never
+in a style. Checked on the built HTML, CSS and script text (ADR-012)."""
+
+import re
+from pathlib import Path
+
+from src.brand.contract import OPTIONAL_TOKENS, TOKENS
+from src.brand.registry import load_styles
+from src.deck.build import main
+from src.deck.contract import PATTERNS_DIR
+from src.deck.files import FileSystem
+
+ENGINE_CSS = PATTERNS_DIR.parent / "engine" / "deck.css"
+LAYOUT_FILES = sorted(PATTERNS_DIR.glob("*.html"))
+
+MOTION = """\
+meta:
+  title: Moving pitch
+  style: {style}
+slides:
+  - pattern: stats
+    title: What we measured
+    profile: {profile}
+    stats:
+      - {{value: 40, suffix: "%", label: faster builds}}
+      - {{value: 2.5, prefix: "~", suffix: s, label: to build a deck}}
+  - pattern: timeline
+    title: How we got here
+    events:
+      - {{when: "2024", title: First draft}}
+      - {{when: "2025", title: Prototype}}
+      - {{when: "2026", title: Rebuild}}
+"""
+
+
+def build(
+    tmp_path: Path, style: str = "atw-night", profile: str = "stage-keynote"
+) -> str:
+    source = tmp_path / "deck.yaml"
+    source.write_text(MOTION.format(style=style, profile=profile), encoding="utf-8")
+    out = tmp_path / f"{style}-{profile}.html"
+    assert main([str(source), "-o", str(out)]) == 0
+    return out.read_text(encoding="utf-8")
+
+
+def section(page: str, n: int) -> str:
+    return page.split(f'id="slide-{n}"')[1].split("</section>")[0]
+
+
+def script(page: str) -> str:
+    return page.split("<script>")[1].split("</script>")[0]
+
+
+def final_state_block(page: str) -> str:
+    match = re.search(
+        r"@media \(prefers-reduced-motion: reduce\), print \{(.*?)\n\}", page, re.DOTALL
+    )
+    assert match is not None
+    return match.group(1)
+
+
+def motion_names() -> set[str]:
+    root = re.search(r":root \{([^}]*)\}", ENGINE_CSS.read_text(encoding="utf-8"))
+    assert root is not None
+    return set(re.findall(r"(--motion-[\w-]+):", root.group(1)))
+
+
+# The marks: counters, entry sequence and build steps, in the deck's order.
+
+
+def test_the_stats_numbers_are_marked_to_count_up_and_show_their_final_value(
+    tmp_path: Path,
+) -> None:
+    stats = section(build(tmp_path), 1)
+
+    assert '<p class="stat-num" data-count="40" data-suffix="%">40%</p>' in stats
+    assert (
+        '<p class="stat-num" data-count="2.5" data-prefix="~" data-suffix="s">~2.5s</p>'
+    ) in stats
+    assert 'data-profile="stage-keynote"' in stats
+    assert re.findall(r'class="stat" data-enter="(\d)"', stats) == ["0", "1"]
+
+
+def test_the_count_up_gate_follows_the_slide_profile_then_the_deck_profile(
+    tmp_path: Path,
+) -> None:
+    brief = section(build(tmp_path, profile="exec-brief"), 1)
+    inherited = MOTION.format(style="atw-night", profile="stage-keynote")
+    inherited = inherited.replace("    profile: stage-keynote\n", "").replace(
+        "  style: atw-night\n", "  style: atw-night\n  profile: stage-keynote\n"
+    )
+    bare = MOTION.format(style="atw-night", profile="x").replace("    profile: x\n", "")
+    pages = []
+    for name, text in (("inherited", inherited), ("bare", bare)):
+        (tmp_path / f"{name}.yaml").write_text(text, encoding="utf-8")
+        out = tmp_path / f"{name}.html"
+        assert main([str(tmp_path / f"{name}.yaml"), "-o", str(out)]) == 0
+        pages.append(section(out.read_text(encoding="utf-8"), 1))
+
+    assert 'data-count="40"' in brief and 'data-profile="exec-brief"' in brief
+    assert 'data-profile="stage-keynote"' in pages[0]
+    assert 'data-count="40"' in pages[1] and "data-profile" not in pages[1]
+
+
+def test_the_timeline_events_are_three_build_steps_in_the_deck_order(
+    tmp_path: Path,
+) -> None:
+    timeline = section(build(tmp_path), 2)
+
+    assert timeline.count("data-step") == 3
+    titles = re.findall(r"<li data-step>.*?<h3>(.*?)</h3>", timeline, re.DOTALL)
+    assert titles == ["First draft", "Prototype", "Rebuild"]
+
+
+def test_only_timeline_and_compare_declare_build_steps() -> None:
+    stepped = [p.name for p in LAYOUT_FILES if "data-step" in p.read_text("utf-8")]
+
+    assert stepped == ["compare.html", "timeline.html"]
+
+
+def test_stats_agenda_and_cards_enter_in_sequence() -> None:
+    sequenced = [p.name for p in LAYOUT_FILES if "data-enter" in p.read_text("utf-8")]
+
+    assert sequenced == ["agenda.html", "cards.html", "stats.html"]
+
+
+# The page script: steps before slides, jumps fully built, count-up on stage slides only.
+
+
+def test_the_next_key_reveals_a_step_before_the_next_slide(tmp_path: Path) -> None:
+    js = script(build(tmp_path))
+
+    assert "el.classList.toggle('is-revealed', j < n)" in js
+    assert "if (shown < steps(slides[current]).length)" in js
+    assert "activate(current + 1, false)" in js
+    for key in (
+        "ArrowRight: next",
+        "ArrowDown: next",
+        "PageDown: next",
+        "[SPACE]: next",
+    ):
+        assert key in js
+
+
+def test_the_previous_key_hides_this_visits_steps_then_enters_fully_built(
+    tmp_path: Path,
+) -> None:
+    js = script(build(tmp_path))
+
+    assert "if (revealed > 0)" in js
+    assert "activate(current - 1, true)" in js
+    for key in ("ArrowLeft: prev", "ArrowUp: prev", "PageUp: prev"):
+        assert key in js
+
+
+def test_home_end_and_the_slide_hash_show_their_slide_fully_built(
+    tmp_path: Path,
+) -> None:
+    js = script(build(tmp_path))
+
+    assert "Home: () => activate(0, true)" in js
+    assert "End: () => activate(slides.length - 1, true)" in js
+    assert r"/^#slide-(\d+)$/.exec(location.hash)" in js
+    assert "activate(Number(jump[1]) - 1, true)" in js
+
+
+def test_numbers_count_up_only_on_stage_slides_and_never_under_reduced_motion(
+    tmp_path: Path,
+) -> None:
+    js = script(build(tmp_path))
+
+    assert "matchMedia('(prefers-reduced-motion: reduce)')" in js
+    assert "reduced.matches" in js
+    assert '[data-profile="stage-keynote"]' in js
+    assert "getPropertyValue('--motion-count')" in js
+    assert "el.textContent = finals.get(el)" in js
+    assert "400" not in js  # the duration is read from the sheet, never repeated
+    assert "innerHTML" not in js
+
+
+# The final state: reduced motion and print show every slide whole, with nothing moving.
+
+
+def test_under_reduced_motion_and_print_nothing_animates_and_all_is_shown(
+    tmp_path: Path,
+) -> None:
+    block = final_state_block(build(tmp_path))
+
+    assert re.search(
+        r"\*, \*::before, \*::after \{ animation: none !important; "
+        r"transition: none !important; \}",
+        block,
+    )
+    assert re.search(
+        r"\[data-step\], \[data-enter\] \{ opacity: 1 !important; "
+        r"visibility: visible !important; \}",
+        block,
+    )
+
+
+# One definition: the timing names live once in the engine; no style or layout sets one.
+
+
+def test_every_timing_name_is_defined_once_in_the_engine_sheet() -> None:
+    names = motion_names()
+    css = ENGINE_CSS.read_text(encoding="utf-8")
+
+    assert names == {
+        "--motion-enter",
+        "--motion-stagger",
+        "--motion-stagger-max",
+        "--motion-step",
+        "--motion-count",
+        "--motion-ease",
+    }
+    for name in names:
+        assert css.count(f"{name}:") == 1
+        for layout in LAYOUT_FILES:
+            assert f"{name}:" not in layout.read_text(encoding="utf-8")
+
+
+def test_every_engine_animation_and_transition_reads_the_timing_names() -> None:
+    css = ENGINE_CSS.read_text(encoding="utf-8")
+    rules = re.findall(r"(?:animation|transition)(?:-delay)?: ([^;]+);", css)
+
+    assert rules
+    for value in rules:
+        if value.startswith("none"):
+            continue
+        assert "var(--motion-" in value, value
+        assert (
+            re.search(r"\d(?:ms|s)\b|cubic-bezier|(?<![\w-])ease\b", value) is None
+        ), value
+
+
+def test_no_layout_sets_its_own_duration_easing_or_effect() -> None:
+    motion = re.compile(
+        r"\b(?:animation|transition)[\w-]*\s*:|@keyframes|cubic-bezier|\d(?:ms|s)\b"
+    )
+    for layout in LAYOUT_FILES:
+        css = layout.read_text(encoding="utf-8").split("<style>")[-1]
+        assert motion.search(css) is None, layout.name
+
+
+def test_no_style_token_sets_a_duration_easing_or_effect(tmp_path: Path) -> None:
+    page = build(tmp_path)
+    blocks = re.findall(r':root\[data-style="[a-z-]+"\] \{([^}]*)\}', page)
+    word = re.compile(r"motion|transition|animation|duration|ease")
+
+    assert blocks
+    for token in (*TOKENS, *OPTIONAL_TOKENS):
+        assert word.search(token) is None, token
+    for body in blocks:
+        assert word.search(body) is None
+
+
+def test_the_page_is_identical_apart_from_the_style_whichever_style_starts_it(
+    tmp_path: Path,
+) -> None:
+    def masked(style: str) -> str:
+        page = build(tmp_path, style=style)
+        page = page.replace(f'<html lang="en" data-style="{style}">', "<html>", 1)
+        return re.sub(r'"start": \{[^}]*\}', '"start": {}', page)
+
+    styles = list(load_styles(FileSystem()).styles)
+    pages = {masked(s) for s in styles}
+
+    assert len(styles) == 4
+    assert len(pages) == 1

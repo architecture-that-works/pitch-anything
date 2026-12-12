@@ -12,6 +12,10 @@ class Reader(Protocol):
 
     def exists(self, path: Path) -> bool: ...
 
+    def size(self, path: Path) -> int:
+        """The file's size in bytes, without reading it."""
+        ...
+
     def list_names(self, folder: Path, suffix: str) -> list[str]:
         """The sorted names (without ``suffix``) of the files in ``folder`` ending in it."""
         ...
@@ -40,6 +44,9 @@ class FileSystem:
 
     def exists(self, path: Path) -> bool:
         return path.exists()
+
+    def size(self, path: Path) -> int:
+        return path.stat().st_size
 
     def list_names(self, folder: Path, suffix: str) -> list[str]:
         return sorted(p.name.removesuffix(suffix) for p in folder.glob(f"*{suffix}"))

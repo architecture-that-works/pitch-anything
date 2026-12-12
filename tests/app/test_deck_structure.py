@@ -184,12 +184,34 @@ def contract(*fields: str) -> str:
 def test_split_contract_returns_the_fields_and_the_body_without_the_header() -> None:
     text = contract("{name: title, type: str, required: true, use: the title}")
 
-    fields, body = split_contract("demo", text)
+    declared, body = split_contract("demo", text)
 
-    assert fields == [
+    assert declared.fields == [
         {"name": "title", "type": "str", "required": True, "use": "the title"}
     ]
+    assert declared.budget is None
     assert body == "<p>{{ s.title }}</p>\n"
+
+
+def test_a_contract_may_declare_its_own_word_budget_beside_its_fields() -> None:
+    text = contract("{name: title, type: str, use: u}").replace(
+        "<!-- contract\n", "<!-- contract\nbudget: 3\n"
+    )
+    declared, _ = split_contract("demo", text)
+    model = layout_model("demo", declared.fields, declared.budget)
+    deck = _one(None)
+    deck["slides"][0] = {"pattern": "demo", "title": "one two three four"}
+
+    (finding,) = validate_deck(deck, {"demo": model})
+
+    assert (finding.field, finding.code, finding.expected) == (
+        "slide",
+        "over-budget",
+        "3",
+    )
+    assert finding.message == "slide 1 (demo): 4 words; the budget is 3"
+    deck["slides"][0]["title"] = "one two three"
+    assert validate_deck(deck, {"demo": model}) == []
 
 
 @pytest.mark.parametrize(
@@ -243,7 +265,10 @@ def test_values_and_keys_become_checked_choices_and_map_keys() -> None:
     [
         ("<p>no header</p>", "no contract header"),
         ("<!-- contract\nfields: [unclosed\n-->\n", "not valid YAML"),
-        ("<!-- contract\nname: x\n-->\n", "only 'fields'"),
+        ("<!-- contract\nname: x\n-->\n", "must hold 'fields'"),
+        ("<!-- contract\nfields: []\nname: x\n-->\n", "only 'fields', 'budget'"),
+        ("<!-- contract\nfields: []\nbudget: 0\n-->\n", "'budget' must be a word"),
+        ("<!-- contract\nfields: []\nbudget: lots\n-->\n", "'budget' must be a"),
         ("<!-- contract\nfields: x\n-->\n", "list of mappings"),
         (contract("{name: x, type: text, use: u}"), "unknown type 'text'"),
         (
@@ -266,7 +291,79 @@ def test_values_and_keys_become_checked_choices_and_map_keys() -> None:
         (contract("{name: x, type: map, keys: a, use: u}"), "list of names"),
         (contract("{name: x, type: str, items: str, use: u}"), "has items but is not"),
         (contract("{name: x, type: str, max: 2, use: u}"), "has max but is not a list"),
-        (contract("{name: x, type: list, items: int, use: u}"), "str or a key table"),
+        (contract("{name: x, type: int, items: str, use: u}"), "has items but is not"),
+        (contract("{name: x, type: int, min: 3, max: 1, use: u}"), "min is above max"),
+        (contract("{name: x, type: str, in: y, use: u}"), "in must name a list field"),
+        (
+            contract(
+                "{name: k, type: list, use: u}", "{name: x, type: int, in: k, use: u}"
+            ),
+            "'x' has in but is not a str",
+        ),
+        (
+            contract("{name: x, type: int, within: title, use: u}"),
+            "within must name a list field of the layout, not 'title'",
+        ),
+        (
+            contract(
+                "{name: k, type: list, use: u}",
+                "{name: x, type: str, within: k, use: u}",
+            ),
+            "has within but is not an int",
+        ),
+        (
+            contract(
+                "{name: k, type: list, use: u}",
+                "{name: x, type: list, within: k, use: u}",
+            ),
+            "has within but is not an int or a list of two ints",
+        ),
+        (
+            contract(
+                "{name: k, type: list, use: u}",
+                "{name: x, type: list, items: str, within: k, use: u}",
+            ),
+            "has within but is not an int or a list of two ints",
+        ),
+        (
+            contract("{name: x, type: str, unique: true, use: u}"),
+            "unique must be true, on a list",
+        ),
+        (contract("{name: x, type: list, unique: 1, use: u}"), "unique must be true"),
+        (
+            contract("{name: x, type: int, span: true, use: u}"),
+            "span must be true, on an int key of a grid",
+        ),
+        (
+            contract(
+                "{name: x, type: list, grid: {rows: a}, items: {t: {type: str}}, use: u}"
+            ),
+            "grid must be a mapping of exactly rows and columns",
+        ),
+        (
+            contract(
+                "{name: r, type: list, use: u}",
+                "{name: x, type: list, grid: {rows: r, columns: r}, use: u}",
+            ),
+            "has grid but is not a list with a key table",
+        ),
+        (
+            contract(
+                "{name: x, type: list, grid: {rows: a, columns: b}, items: {t: {type: str}}, use: u}"
+            ),
+            "grid must name a list field of the layout, not 'a'",
+        ),
+        (
+            contract("{name: x, type: list, items: str, one_of: [a, b], use: u}"),
+            "one_of must list two",
+        ),
+        (
+            contract(
+                "{name: x, type: list, items: {a: {type: str}}, one_of: [a, b], use: u}"
+            ),
+            "one_of names a key its records do not have",
+        ),
+        (contract("{name: x, type: list, items: bool, use: u}"), "int or a key table"),
         (contract("{name: x, type: list, min: -1, use: u}"), "must be counts"),
         (contract("{name: x, type: list, max: true, use: u}"), "must be counts"),
         (contract("{name: x, type: list, min: 3, max: 2, use: u}"), "min is above max"),
@@ -282,8 +379,8 @@ def test_values_and_keys_become_checked_choices_and_map_keys() -> None:
 )
 def test_a_broken_contract_is_a_definition_error(text: str, error: str) -> None:
     with pytest.raises(DefinitionError, match=error):
-        fields, _ = split_contract("demo", text)
-        layout_model("demo", fields)
+        declared, _ = split_contract("demo", text)
+        layout_model("demo", declared.fields, declared.budget)
 
 
 def test_two_unknown_keys_in_a_source_map_name_both_keys() -> None:
@@ -389,3 +486,211 @@ def test_a_partial_is_not_a_layout_and_carries_its_own_css() -> None:
     assert set(partials) == {"_heading"}
     assert ".head" in partials["_heading"].css
     assert not any(name.startswith("_") for name in PATTERNS)
+
+
+# The contract's rules between fields (src/deck/rules.py): one vocabulary for every layout.
+
+PLACES = [
+    {"name": "rows", "type": "list", "items": "str", "min": 1, "use": "u"},
+    {"name": "cols", "type": "list", "items": "str", "min": 1, "use": "u"},
+    {"name": "labels", "type": "list", "items": "str", "unique": True, "use": "u"},
+    {
+        "name": "grid",
+        "type": "list",
+        "grid": {"rows": "rows", "columns": "cols"},
+        "one_of": ["text", "parts"],
+        "use": "u",
+        "items": {
+            "text": {"type": "str"},
+            "parts": {"type": "list", "items": "str", "max": 2},
+            "tag": {"type": "str", "in": "labels"},
+            "wide": {"type": "int", "min": 2, "span": True},
+        },
+    },
+    {
+        "name": "marks",
+        "type": "list",
+        "use": "u",
+        "items": {
+            "at": {"type": "int", "within": "rows"},
+            "cover": {
+                "type": "list",
+                "items": "int",
+                "min": 2,
+                "max": 2,
+                "within": "cols",
+            },
+        },
+    },
+]
+PLACES_MODEL = layout_model("demo", PLACES)
+
+
+def _places(**change: Any) -> dict[str, Any]:
+    slide = {
+        "pattern": "demo",
+        "rows": ["r1", "r2"],
+        "cols": ["c1", "c2", "c3"],
+        "labels": ["a", "b"],
+        "grid": [
+            [{"text": "x", "tag": "a", "wide": 2}, None, {"parts": ["p", "q"]}],
+            [None, None, {"text": "y", "tag": "b"}],
+        ],
+        "marks": [{"at": 2, "cover": [1, 3]}],
+        **change,
+    }
+    return {"meta": {"title": "T"}, "slides": [slide]}
+
+
+def _found(deck: dict[str, Any]) -> list[tuple[str, str, str]]:
+    return [
+        (f.field, f.code, f.message)
+        for f in validate_deck(deck, {"demo": PLACES_MODEL})
+    ]
+
+
+def test_places_that_follow_their_rules_pass() -> None:
+    assert _found(_places()) == []
+
+
+@pytest.mark.parametrize(
+    ("change", "field", "code", "text"),
+    [
+        (
+            {"grid": [[None, None, None]]},
+            "grid",
+            "out-of-range",
+            "'grid' must hold 2 entries, one per item of 'rows'",
+        ),
+        (
+            {"grid": [[None, None], [None, None, None]]},
+            "grid[1]",
+            "out-of-range",
+            "'grid[1]' must hold 3 entries, one per item of 'cols'",
+        ),
+        (
+            {"grid": [[None, {"text": "x", "wide": 3}, None], [None, None, None]]},
+            "grid[1][2].wide",
+            "out-of-range",
+            "'grid[1][2].wide' must end within the 3 columns",
+        ),
+        (
+            {
+                "grid": [
+                    [{"text": "x", "wide": 2}, {"text": "z"}, None],
+                    [None, None, None],
+                ]
+            },
+            "grid[1][2]",
+            "out-of-range",
+            "'grid[1][2]' must be empty: the span of 'grid[1][1]' covers it",
+        ),
+        (
+            {"grid": [[{"text": "x", "tag": "c"}, None, None], [None, None, None]]},
+            "grid[1][1].tag",
+            "unknown-ref",
+            "tag 'c' in 'grid[1][1].tag' is not in 'labels'",
+        ),
+        (
+            {"grid": [[{"text": "x", "parts": ["p"]}, None, None], [None] * 3]},
+            "grid[1][1]",
+            "out-of-range",
+            "'grid[1][1]' must hold exactly one of text, parts",
+        ),
+        (
+            {"grid": [[{"tag": "a"}, None, None], [None] * 3]},
+            "grid[1][1]",
+            "out-of-range",
+            "'grid[1][1]' must hold exactly one of text, parts",
+        ),
+        (
+            {"grid": [[{"text": "", "tag": "a"}, None, None], [None] * 3]},
+            "grid[1][1]",
+            "out-of-range",
+            "'grid[1][1]' must hold exactly one of text, parts",
+        ),
+        (
+            {"marks": [{"at": 3}]},
+            "marks[1].at",
+            "out-of-range",
+            "'marks[1].at' must be a position in 'rows', 1 to 2",
+        ),
+        (
+            {"marks": [{"cover": [3, 2]}]},
+            "marks[1].cover",
+            "out-of-range",
+            "'marks[1].cover' must be a range [from, to] in 'cols', 1 to 3",
+        ),
+        (
+            {"marks": [{"cover": [0, 1]}]},
+            "marks[1].cover",
+            "out-of-range",
+            "'marks[1].cover' must be a range [from, to] in 'cols', 1 to 3",
+        ),
+        (
+            {"labels": ["a", "b", "a"]},
+            "labels",
+            "out-of-range",
+            "'labels' must not repeat 'a'",
+        ),
+        (
+            {"grid": [[{"text": "x", "wide": 1}, None, None], [None] * 3]},
+            "grid[1][1].wide",
+            "bad-value",
+            "'grid[1][1].wide' must be at least 2",
+        ),
+        (
+            {"grid": [[{"parts": ["a", "b", "c"]}, None, None], [None] * 3]},
+            "grid[1][1].parts",
+            "bad-count",
+            "'grid[1][1].parts' must have at most 2 items",
+        ),
+        (
+            {"marks": [{"cover": [1]}]},
+            "marks[1].cover",
+            "bad-count",
+            "'marks[1].cover' must have 2 to 2 items",
+        ),
+    ],
+    ids=[
+        "too few rows",
+        "short row",
+        "span past the end",
+        "span over a place",
+        "unknown reference",
+        "both of one_of",
+        "neither of one_of",
+        "empty text of one_of",
+        "position outside",
+        "range backwards",
+        "range from zero",
+        "repeated item",
+        "int under its minimum",
+        "nested list too long",
+        "pair too short",
+    ],
+)
+def test_a_broken_rule_is_a_finding_naming_the_slide_and_the_place(
+    change: dict[str, Any], field: str, code: str, text: str
+) -> None:
+    (found,) = _found(_places(**change))
+
+    assert found == (field, code, f"slide 1 (demo): {text}")
+
+
+def test_the_rules_run_only_once_the_types_pass() -> None:
+    deck = _places(rows="r1", labels=["a", "a"])
+
+    assert [f[:2] for f in _found(deck)] == [("rows", "bad-type")]
+
+
+def test_the_schema_carries_bounds_nested_records_and_empty_places() -> None:
+    schema = build_deck_schema({"demo": PLACES_MODEL})
+    validator = Draft202012Validator(schema)
+    text = json.dumps(schema)
+
+    assert validator.is_valid(_places())
+    assert '"maxItems": 2' in text and '"minimum": 2' in text
+    assert not validator.is_valid(_places(grid=[[{"text": "x", "colour": "red"}]]))
+    assert not validator.is_valid(_places(marks=[{"cover": [1, 2, 3]}]))
+    assert validator.is_valid(_places(grid=[[None]]))  # counts against rows: the check

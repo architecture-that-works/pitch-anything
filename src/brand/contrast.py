@@ -6,7 +6,7 @@ inset composited source-over onto that stop (the inset onto the card first); a p
 from dataclasses import dataclass
 
 from src.brand.colour import contrast_ratio, over
-from src.brand.contract import CONTRAST_PAIRS, Style
+from src.brand.contract import CONTRAST_PAIRS, SCRIM, Scrim, Style
 from src.brand.tokens import ResolvedTokens, resolve_tokens
 
 _ON_BACKGROUND = ("--bg", "--card", "--inset")
@@ -94,3 +94,23 @@ def check_contrast(style: Style) -> list[ContrastFailure]:
         for w in worst.values()
         if w.ratio < w.required
     ]
+
+
+# (what lies on the scrim, required ratio): the play mark is a mark, duration and note text.
+_SCRIM_PARTS = (("play mark", 3.0), ("scrim text", 4.5))
+
+
+def check_scrim(
+    scrim: Scrim = SCRIM, posters: tuple[str, ...] = ("#FFFFFF", "#000000")
+) -> list[ContrastFailure]:
+    """Every mark on ``scrim`` that falls below its ratio on any of the ``posters``."""
+    failures = []
+    for poster in posters:
+        backing = over(scrim.backing, scrim.alpha, poster)
+        ratio = contrast_ratio(scrim.mark, backing)
+        for part, required in _SCRIM_PARTS:
+            if ratio < required:
+                failures.append(
+                    ContrastFailure(part, f"the scrim on {poster}", ratio, required)
+                )
+    return failures

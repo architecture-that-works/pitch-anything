@@ -4,7 +4,7 @@ data the page script reads. Both are read from the one registry. Pure."""
 import json
 
 from src.brand.colour import rgb_alpha
-from src.brand.contract import Gradient, StyleRegistry
+from src.brand.contract import SCRIM, Gradient, StyleRegistry
 from src.brand.tokens import ResolvedTokens, resolve_tokens
 
 # A translucent surface is emitted with its opacity folded in, ready to paint.
@@ -13,8 +13,10 @@ _OPACITY_OF = {"--card": "--card-opacity", "--inset": "--inset-opacity"}
 
 def style_css(registry: StyleRegistry) -> str:
     """One ``:root[data-style="<name>"]`` block per style, setting every resolved token and,
-    as ``--mark-<slot>``, each mark its family carries; so a mark follows the live switch."""
-    blocks = []
+    as ``--mark-<slot>``, each mark its family carries (so a mark follows the live switch),
+    after one ``:root`` block setting the engine scrim."""
+    scrim = rgb_alpha(SCRIM.backing, SCRIM.alpha)
+    blocks = [f":root {{ --scrim: {scrim}; --scrim-mark: {SCRIM.mark}; }}"]
     for style in registry.styles.values():
         resolved = resolve_tokens(style)
         marks = registry.family_of(style.name)[0].marks
