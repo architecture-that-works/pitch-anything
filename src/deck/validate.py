@@ -3,70 +3,21 @@
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any, Literal, get_args, get_origin
+from typing import Any, get_args, get_origin
 
 from pydantic import BaseModel, ValidationError
 from pydantic_core import ErrorDetails
 
 from src.deck import rules
+from src.deck.findings import At, Finding
+from src.deck.journey import check_journey
 from src.deck.structure import DeckMeta, SlideBase, describe, unwrap
 from src.deck.words import visible_words
 
-Code = Literal[
-    "unknown-field",
-    "missing-field",
-    "bad-type",
-    "bad-value",
-    "unknown-key",
-    "unknown-pattern",
-    "bad-count",
-    "unknown-ref",
-    "out-of-range",
-    "over-budget",
-]
 _TOP = ("meta", "slides")
-_TEXTS: dict[Code, str] = {
-    "unknown-field": "unknown field '{field}'",
-    "missing-field": "'{field}' is required",
-    "bad-type": "'{field}' must be {expected}",
-    "bad-value": "'{field}' must be {expected}",
-    "unknown-key": "unknown key {extra} in '{field}'",
-    "unknown-pattern": "{extra}; known patterns: {expected}",
-    "bad-count": "'{field}' must have {expected}",
-    "unknown-ref": "{extra} in '{field}' is not in '{expected}'",
-    "out-of-range": "'{field}' {expected}",
-    "over-budget": "{extra} words; the budget is {expected}",
-}
 _EMPTY: tuple[Any, ...] = (None, "", [])
 
-
-@dataclass(frozen=True)
-class Finding:
-    """One way the deck breaks its definition. ``slide`` is 1-based; 0 is the deck or meta.
-    ``field`` names a nested place by its path, items counted from 1: ``cards[2].title``."""
-
-    slide: int
-    field: str
-    code: Code
-    expected: str
-    message: str
-
-
-@dataclass(frozen=True)
-class _At:
-    """Where a finding is: the slide number (0 for the deck and meta) and its label."""
-
-    slide: int
-    label: str
-
-    def finding(
-        self, field: str, code: Code, expected: str = "", extra: Any = None
-    ) -> Finding:
-        text = _TEXTS[code].format(field=field, expected=expected, extra=extra)
-        return Finding(self.slide, field, code, expected, f"{self.label}: {text}")
-
-
-_DECK = _At(0, "deck")
+_DECK = At(0, "deck")
 
 
 def validate_deck(deck: Any, patterns: Mapping[str, type[SlideBase]]) -> list[Finding]:
@@ -81,20 +32,21 @@ def validate_deck(deck: Any, patterns: Mapping[str, type[SlideBase]]) -> list[Fi
     if meta not in _EMPTY and not isinstance(meta, Mapping):
         findings.append(_DECK.finding("meta", "bad-type", "map"))
     elif isinstance(meta, Mapping):
-        findings += _check(DeckMeta, meta, _At(0, "meta"))
+        findings += _check(DeckMeta, meta, At(0, "meta"))
     slides = deck.get("slides")
     if slides not in _EMPTY and not isinstance(slides, list):
         findings.append(_DECK.finding("slides", "bad-type", "list"))
     elif isinstance(slides, list):
         for number, slide in enumerate(slides, 1):
             findings += _slide(slide, number, patterns)
-    return findings
+    # Station names are deck-wide references, so they are checked once the deck holds.
+    return findings or check_journey(deck["meta"], deck["slides"])
 
 
 def _slide(
     slide: Any, number: int, patterns: Mapping[str, type[SlideBase]]
 ) -> list[Finding]:
-    at = _At(number, f"slide {number}")
+    at = At(number, f"slide {number}")
     if not isinstance(slide, Mapping):
         return [at.finding("slide", "bad-type", "map")]
     pattern = slide.get("pattern")
@@ -106,11 +58,11 @@ def _slide(
             else f"unknown pattern {pattern!r}"
         )
         return [at.finding("pattern", "unknown-pattern", known, problem)]
-    model, at = patterns[pattern], _At(number, f"{at.label} ({pattern})")
+    model, at = patterns[pattern], At(number, f"{at.label} ({pattern})")
     return _check(model, slide, at) or _rules(model, slide, at)
 
 
-def _rules(model: type[SlideBase], slide: Mapping[Any, Any], at: _At) -> list[Finding]:
+def _rules(model: type[SlideBase], slide: Mapping[Any, Any], at: At) -> list[Finding]:
     """What the types cannot say, on a slide whose types passed: the contract's cross-field
     rules, then its layout's own word budget (ADR-004)."""
     instance = model.model_validate(slide)
@@ -136,7 +88,7 @@ class _Spot:
     required: bool
 
 
-def _check(model: type[BaseModel], data: Mapping[Any, Any], at: _At) -> list[Finding]:
+def _check(model: type[BaseModel], data: Mapping[Any, Any], at: At) -> list[Finding]:
     try:
         model.model_validate(data)
     except ValidationError as err:
@@ -180,7 +132,7 @@ def _is_record(kind: Any) -> bool:
     return isinstance(kind, type) and issubclass(kind, BaseModel)
 
 
-def _classify(spot: _Spot, group: list[ErrorDetails], at: _At) -> Finding:
+def _classify(spot: _Spot, group: list[ErrorDetails], at: At) -> Finding:
     error = group[0]
     if spot.annotation is None:
         return at.finding(spot.label, "unknown-field")
