@@ -9,8 +9,8 @@ from pathlib import Path
 import pytest
 from brand_pack import PNG, SVG, write_pack
 
+from src.cli import main
 from src.config import Settings
-from src.deck.build import main
 from src.files import FileSystem
 from src.styles.contract import StyleError
 from src.styles.packs import load_marks
@@ -43,7 +43,9 @@ def build(
     deck.write_text(COVER, encoding="utf-8")
     out = tmp_path / "out.html"
     files = RecordingFiles()
-    code = main([str(deck), "-o", str(out), *options], files, config or Settings())
+    code = main(
+        ["build", str(deck), "-o", str(out), *options], files, config or Settings()
+    )
     return code, files, out
 
 

@@ -38,7 +38,8 @@ Navigation index for agents — how to use it is the Context Protocol in `AGENTS
 | utils | `src/utils/` | `src/utils/` | `m_*.py` modules — generic only |
 | tests | `tests/` | (cross-cutting) | `tests/README.md` — the map of the tests a project has and how to run them; `tests/conftest.py` — shared pytest fixtures; `tests/app/` — the sample application in `src/` by what it does (pytest, counted by the `src/` coverage gate); the template's own test folders are mapped in `TEMPLATE.md` |
 | ADRs (this project) | `docs/adr/` | `docs/adr/` | ADR-000 is the blank form; this project's ADRs start at ADR-001 |
-| deck | `src/deck/` | `src/` | `build.py`, `commands.py` (CLIs), `{structure,contract,rules,layouts,loader,check,findings,journey,open_slides,schema}.py` |
+| cli | `src/cli.py` | `src/` | `main` — the one command line, `uv run pitch build\|check\|owners\|schema`; the only module joining deck, styles and html |
+| deck | `src/deck/` | `src/` | `{structure,contract,rules,layouts,loader,check,findings,journey,open_slides,schema}.py`; `build.py` keeps `python -m src.deck.build` as another name for `pitch build` |
 | layouts | `src/layouts/` | `src/` | one folder per layout, `<name>/<name>.html` (contract header, markup, own CSS); `_<name>.html` = partial; loaded by `src/deck/layouts.py` (`load_layouts`) |
 | styles | `src/styles/` | `src/` | `styles.yaml`, `{contract,registry,packs,tokens,colour,contrast}.py` (`load_styles`, `load_packs`, `resolve_tokens`, `check_{contrast,scrim}`) |
 | html | `src/html/` | `src/` | `render.py` (`render`, `load_assets`, `style_css`), `media.py` (`resolve_media`), `shell.html`, `deck.css`, `deck.js` — the one HTML file a deck builds into |

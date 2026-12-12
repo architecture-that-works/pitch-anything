@@ -5,7 +5,7 @@ in a style. Checked on the built HTML, CSS and script text (ADR-012)."""
 import re
 from pathlib import Path
 
-from src.deck.build import main
+from src.cli import main
 from src.deck.layouts import LAYOUTS_DIR
 from src.files import FileSystem
 from src.styles.contract import OPTIONAL_TOKENS, TOKENS
@@ -40,7 +40,7 @@ def build(
     source = tmp_path / "deck.yaml"
     source.write_text(MOTION.format(style=style, profile=profile), encoding="utf-8")
     out = tmp_path / f"{style}-{profile}.html"
-    assert main([str(source), "-o", str(out)]) == 0
+    assert main(["build", str(source), "-o", str(out)]) == 0
     return out.read_text(encoding="utf-8")
 
 
@@ -95,7 +95,7 @@ def test_the_count_up_gate_follows_the_slide_profile_then_the_deck_profile(
     for name, text in (("inherited", inherited), ("bare", bare)):
         (tmp_path / f"{name}.yaml").write_text(text, encoding="utf-8")
         out = tmp_path / f"{name}.html"
-        assert main([str(tmp_path / f"{name}.yaml"), "-o", str(out)]) == 0
+        assert main(["build", str(tmp_path / f"{name}.yaml"), "-o", str(out)]) == 0
         pages.append(section(out.read_text(encoding="utf-8"), 1))
 
     assert 'data-count="40"' in brief and 'data-profile="exec-brief"' in brief

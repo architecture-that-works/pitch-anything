@@ -7,8 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from src.deck import commands
-from src.deck.build import main
+from src.cli import main
 from src.files import FileSystem
 
 TEAM = Path(__file__).parent / "fixtures" / "deck_marks" / "team.yaml"
@@ -63,12 +62,12 @@ def team() -> str:
 
 def build(deck_text: str, *flags: str) -> tuple[int, FakeFiles]:
     files = FakeFiles(deck_text)
-    return main([str(DECK), *flags], files), files
+    return main(["build", str(DECK), *flags], files), files
 
 
 def owners(deck_text: str) -> tuple[int, FakeFiles]:
     files = FakeFiles(deck_text)
-    return commands.main(["owners", str(DECK)], files), files
+    return main(["owners", str(DECK)], files), files
 
 
 def sections(page: str) -> list[str]:

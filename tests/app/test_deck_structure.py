@@ -8,8 +8,8 @@ from typing import Any, get_args
 import pytest
 from jsonschema import Draft202012Validator
 
+from src.cli import main
 from src.deck.check import check_deck
-from src.deck.commands import main
 from src.deck.contract import layout_model, split_contract
 from src.deck.layouts import load_layouts, load_partials, models, split_style
 from src.deck.loader import read_deck

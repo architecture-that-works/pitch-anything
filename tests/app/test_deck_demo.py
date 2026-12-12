@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 import yaml
 
-from src.deck.build import main
+from src.cli import main
 from src.files import FileSystem
 from src.html.media import EMBED_LIMIT
 
@@ -68,7 +68,7 @@ def build(
 ) -> tuple[int, FakeFiles, str]:
     deck = yaml.safe_dump({"meta": {"title": "T"}, "slides": list(slides)})
     files = FakeFiles({DECK: deck, DECK.parent / "poster.svg": POSTER, **(media or {})})
-    code = main([str(DECK)], files)
+    code = main(["build", str(DECK)], files)
     return code, files, files.writes.get(OUT, "")
 
 
@@ -102,7 +102,7 @@ def test_a_duration_written_without_quotes_is_shown_as_written(written: str) -> 
     )
     files = FakeFiles({DECK: deck, DECK.parent / "poster.svg": POSTER})
 
-    assert main([str(DECK)], files) == 0
+    assert main(["build", str(DECK)], files) == 0
     assert f">{written}<" in frame(files.writes[OUT])
 
 
@@ -134,7 +134,7 @@ def test_a_clip_over_the_limit_is_linked_beside_the_html_and_named(
     files = FakeFiles({DECK: deck, DECK.parent / "poster.svg": POSTER})
     files.sizes[clip] = EMBED_LIMIT + 1
 
-    code = main([str(DECK)], files)
+    code = main(["build", str(DECK)], files)
 
     assert code == 0
     assert 'data-clip="long.mp4"' in frame(files.writes[OUT])
@@ -158,7 +158,7 @@ def test_a_large_clip_on_another_drive_is_linked_by_an_absolute_file_url(
 
     # On Windows, relpath raises when the clip and the output sit on different drives.
     monkeypatch.setattr("src.html.media.os.path.relpath", other_drive)
-    code = main([str(DECK)], files)
+    code = main(["build", str(DECK)], files)
 
     assert code == 0
     url = clip.resolve().as_uri()

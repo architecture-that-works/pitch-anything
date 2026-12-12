@@ -126,7 +126,7 @@ Name one or more pack folders in either of two ways:
   the setting for that run:
 
   ```bash
-  uv run python -m src.deck.build talk/deck.yaml --brand-pack ~/brands/fernhollow
+  uv run pitch build talk/deck.yaml --brand-pack ~/brands/fernhollow
   ```
 
 A relative path is read from the current working directory.

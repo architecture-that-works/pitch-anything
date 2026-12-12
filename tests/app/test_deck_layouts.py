@@ -12,7 +12,7 @@ import pytest
 import yaml
 from markupsafe import escape
 
-from src.deck.build import main
+from src.cli import main
 from src.deck.check import visible_words
 from src.deck.layouts import LAYOUTS_DIR, load_layouts, models
 from src.deck.loader import read_deck, to_deck
@@ -42,7 +42,7 @@ def build(tmp_path: Path, deck: dict[str, Any]) -> tuple[int, str]:
     source.write_text(yaml.safe_dump(deck, sort_keys=False), encoding="utf-8")
     shutil.copy(FIXTURES / "poster.svg", tmp_path / "poster.svg")
     out = tmp_path / "deck.html"
-    code = main([str(source), "-o", str(out)])
+    code = main(["build", str(source), "-o", str(out)])
     return code, out.read_text(encoding="utf-8") if out.exists() else ""
 
 

@@ -11,8 +11,7 @@ import pytest
 import yaml
 from jsonschema import Draft202012Validator
 
-from src.deck import commands
-from src.deck.build import main
+from src.cli import main
 from src.deck.layouts import LAYOUTS_DIR, load_layouts, models
 from src.deck.loader import read_deck
 from src.deck.schema import build_deck_schema
@@ -35,7 +34,7 @@ def build(tmp_path: Path, deck: dict[str, Any]) -> tuple[int, str]:
     source = tmp_path / "deck.yaml"
     source.write_text(yaml.safe_dump(deck, sort_keys=False), encoding="utf-8")
     out = tmp_path / "deck.html"
-    code = main([str(source), "-o", str(out)])
+    code = main(["build", str(source), "-o", str(out)])
     return code, out.read_text(encoding="utf-8") if out.exists() else ""
 
 
@@ -148,7 +147,7 @@ def test_the_tracker_reads_its_colours_from_five_tracker_tokens_set_from_style_t
 def test_a_slide_at_an_unknown_station_fails_the_check_naming_the_known_stations(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    code = commands.main(["check", str(FIXTURES / "unknown_station.yaml")])
+    code = main(["check", str(FIXTURES / "unknown_station.yaml")])
 
     assert code == 1
     assert capsys.readouterr().out == (

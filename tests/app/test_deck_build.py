@@ -2,17 +2,21 @@
 
 import json
 import re
+import subprocess
+import sys
+import tomllib
 from pathlib import Path
 
 import pytest
 import yaml
 
-from src.deck.build import main
+from src.cli import main
 from src.files import FileSystem
 from src.styles.contract import OPTIONAL_TOKENS, TOKENS, Gradient
 from src.styles.registry import STYLES_PATH, load_styles
 from src.styles.tokens import resolve_tokens
 
+ROOT = Path(__file__).parents[2]
 DECK = Path("/decks/deck.yaml")
 OUT = Path("/decks/build/deck.html")
 
@@ -63,7 +67,7 @@ class FakeFiles:
 
 def build(deck_text: str) -> tuple[int, FakeFiles]:
     files = FakeFiles({DECK: deck_text})
-    return main([str(DECK)], files), files
+    return main(["build", str(DECK)], files), files
 
 
 def test_a_two_slide_deck_builds_into_one_offline_html_file(
@@ -246,7 +250,7 @@ def test_the_real_filesystem_writes_build_deck_html_beside_the_deck(
     deck.parent.mkdir()
     deck.write_text(TWO_COVERS, encoding="utf-8")
 
-    assert main([str(deck)]) == 0
+    assert main(["build", str(deck)]) == 0
 
     page = (tmp_path / "talk" / "build" / "deck.html").read_text(encoding="utf-8")
     assert "Closing act" in page
@@ -255,7 +259,7 @@ def test_the_real_filesystem_writes_build_deck_html_beside_the_deck(
 def test_a_deck_file_that_cannot_be_read_fails_with_one_line(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    assert main([str(tmp_path / "missing.yaml")]) == 1
+    assert main(["build", str(tmp_path / "missing.yaml")]) == 1
     assert capsys.readouterr().err.startswith("missing.yaml: cannot be read")
     assert list(tmp_path.iterdir()) == []
 
@@ -266,7 +270,7 @@ def test_a_deck_file_that_is_not_utf8_fails_with_one_line(
     deck = tmp_path / "deck.yaml"
     deck.write_bytes(b"meta:\n  title: Caf\xe9 pitch\nslides:\n" + SLIDE.encode())
 
-    assert main([str(deck)]) == 1
+    assert main(["build", str(deck)]) == 1
     assert capsys.readouterr().err == "deck.yaml: is not UTF-8 text\n"
     assert list(tmp_path.iterdir()) == [deck]
 
@@ -275,8 +279,37 @@ def test_the_output_path_can_be_chosen(tmp_path: Path) -> None:
     files = FakeFiles({DECK: TWO_COVERS})
     out = tmp_path / "elsewhere.html"
 
-    assert main([str(DECK), "-o", str(out)], files) == 0
+    assert main(["build", str(DECK), "-o", str(out)], files) == 0
     assert list(files.writes) == [out]
+
+
+# One command line: `pitch <verb>`; the first build command stays as another name for it.
+
+
+def test_the_pitch_command_is_the_one_command_line() -> None:
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+
+    assert project["project"]["scripts"] == {"pitch": "src.cli:main"}
+
+
+def test_the_first_build_command_builds_the_same_file_as_pitch_build(
+    tmp_path: Path,
+) -> None:
+    deck, first = tmp_path / "deck.yaml", tmp_path / "first.html"
+    deck.write_text(TWO_COVERS, encoding="utf-8")
+    assert main(["build", str(deck), "-o", str(tmp_path / "pitch.html")]) == 0
+
+    run = subprocess.run(
+        [sys.executable, "-m", "src.deck.build", str(deck), "-o", str(first)],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert (run.returncode, run.stderr) == (0, "")
+    assert run.stdout == f"wrote {first} (2 slides)\n"
+    assert first.read_bytes() == (tmp_path / "pitch.html").read_bytes()
 
 
 COVER = """\
@@ -368,7 +401,7 @@ def test_a_bad_style_registry_fails_the_build_and_writes_nothing(
     )
     files = FakeFiles({DECK: TWO_COVERS, STYLES_PATH: broken})
 
-    assert main([str(DECK)], files) == 1
+    assert main(["build", str(DECK)], files) == 1
     assert files.writes == {}
     assert capsys.readouterr().err == "neutral-light: token --muted is missing\n"
 
@@ -379,7 +412,7 @@ GLOW = COVER.format(style="glow-light")
 
 def build_with_styles(deck_text: str, styles_text: str) -> tuple[int, FakeFiles]:
     files = FakeFiles({DECK: deck_text, STYLES_PATH: styles_text})
-    return main([str(DECK)], files), files
+    return main(["build", str(DECK)], files), files
 
 
 def slides(page: str) -> str:
