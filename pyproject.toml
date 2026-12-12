@@ -1,6 +1,6 @@
 [project]
 name = "pitch-anything"
-description = "Turn a YAML outline into a single-file HTML pitch deck: slide patterns, themes and presenter tools, readable on a phone."
+description = "Turn a YAML outline into a single-file HTML pitch deck: slide layouts, styles and presenter tools, readable on a phone."
 version = "0.2.0"
 requires-python = "==3.14.*"
 dependencies = [
@@ -10,6 +10,10 @@ dependencies = [
     "pydantic-settings>=2.16.4",
     "pyyaml>=6.0.3",
 ]
+
+[project.scripts]
+# The one command line: `uv run pitch build|check|owners|schema` (src/cli.py).
+pitch = "src.cli:main"
 
 [dependency-groups]
 dev = [
@@ -24,12 +28,17 @@ dev = [
 ]
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+# A layout's own test sits beside it (src/layouts/<name>/test_<name>.py).
+testpaths = ["tests", "src/layouts"]
 # Evals call a model: opt in with `uv run pytest -m eval` (a later -m overrides this one).
 addopts = ["-m", "not eval"]
 markers = [
     "eval: runs one stage's instructions on a stored case and checks the outcome in code; calls Claude (run with -m eval)",
 ]
+
+[tool.coverage.run]
+# The tests beside the layouts are tests, not source the coverage gate measures.
+omit = ["src/layouts/*/test_*.py"]
 
 [tool.ruff]
 # docs/prototype/ is the v0.9.1 prototype kept as read-only reference (docs/prototype/README.md):

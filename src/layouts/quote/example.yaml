@@ -1,0 +1,9 @@
+# The example of the quote layout: a deck of one slide, invented content only (ADR-009).
+# See it: uv run pitch build src/layouts/quote/example.yaml -o build/quote.html
+meta:
+  title: The quote layout
+slides:
+  - pattern: quote
+    text: Show the thing working, then explain why it works.
+    cite: A workshop participant
+    role: Product lead, Example Corp

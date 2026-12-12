@@ -1,19 +1,17 @@
-"""Layout contracts: each pattern template declares its own fields once, in a YAML block inside
-an HTML comment at its top. They become a SlideBase subclass through the one type table."""
+"""Layout contracts: each layout template declares its own fields once, in a YAML block inside
+an HTML comment at its top. They become a SlideBase subclass through the one type table. Finding
+and loading the layout folders is src/deck/layouts.py."""
 
 import operator
 import re
-from collections.abc import Mapping
 from dataclasses import dataclass
 from functools import reduce
-from pathlib import Path
 from typing import Annotated, Any, Literal
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, create_model
 
 from src.deck import rules
-from src.deck.files import Reader
 from src.deck.structure import (
     REF,
     TYPES,
@@ -22,9 +20,7 @@ from src.deck.structure import (
     SlideBase,
 )
 
-PATTERNS_DIR = Path(__file__).parent / "patterns"
 _HEADER = re.compile(r"\A<!-- contract\n(?P<yaml>.*?)\n-->\n", re.DOTALL)
-_STYLE = re.compile(r"\n?<style>\n(?P<css>.*?)</style>\n?", re.DOTALL)
 # Type forms built at load time from a contract's data, so typed as Any for the checker.
 _LITERAL: Any = Literal
 
@@ -39,22 +35,6 @@ _KEY_KEYS = frozenset(
 # A key of a record (`keys` or `items` as a table) declares its kind as a field does, a nested
 # list of its own included, but no records of records.
 _FIELD_KEYS = _KEY_KEYS | {"name", "keys"}
-
-
-@dataclass(frozen=True)
-class Template:
-    """A template body and the CSS its file carries in one ``<style>`` block, which the
-    build collects into the page head instead of the slide."""
-
-    body: str
-    css: str
-
-
-@dataclass(frozen=True)
-class Pattern(Template):
-    """One layout: its template and the model a slide of it is checked against."""
-
-    model: type[SlideBase]
 
 
 @dataclass(frozen=True)
@@ -87,14 +67,6 @@ def split_contract(name: str, text: str) -> tuple[Contract, str]:
     if budget is not None and (type(budget) is not int or budget < 1):
         raise DefinitionError(f"{name}: contract 'budget' must be a word count")
     return Contract(fields, budget), text[match.end() :]
-
-
-def split_style(text: str) -> Template:
-    """The template without its ``<style>`` block, and the CSS that block held."""
-    match = _STYLE.search(text)
-    if match is None:
-        return Template(body=text, css="")
-    return Template(body=text[: match.start()] + text[match.end() :], css=match["css"])
 
 
 def layout_model(
@@ -243,38 +215,3 @@ def _keys_model(layout: str, field: str, keys: Any) -> type[BaseModel]:
     return create_model(
         _camel(layout, field), __config__=ConfigDict(extra="forbid"), **fields
     )
-
-
-def _templates(reader: Reader, folder: Path) -> dict[str, str]:
-    return {
-        n: reader.read_text(folder / f"{n}.html")
-        for n in reader.list_names(folder, ".html")
-    }
-
-
-def load_patterns(reader: Reader, folder: Path = PATTERNS_DIR) -> dict[str, Pattern]:
-    """Every layout in ``folder``: one ``<name>.html`` template each, contract first. A name
-    starting with ``_`` is a partial that layouts include, not a layout."""
-    patterns: dict[str, Pattern] = {}
-    for name, text in _templates(reader, folder).items():
-        if name.startswith("_"):
-            continue
-        declared, rest = split_contract(name, text)
-        template = split_style(rest)
-        model = layout_model(name, declared.fields, declared.budget)
-        patterns[name] = Pattern(body=template.body, css=template.css, model=model)
-    return patterns
-
-
-def load_partials(reader: Reader, folder: Path = PATTERNS_DIR) -> dict[str, Template]:
-    """The partials in ``folder`` (``_<name>.html``): shared markup layouts include."""
-    return {
-        name: split_style(text)
-        for name, text in _templates(reader, folder).items()
-        if name.startswith("_")
-    }
-
-
-def models(patterns: Mapping[str, Pattern]) -> dict[str, type[SlideBase]]:
-    """The model of each layout, by name."""
-    return {name: p.model for name, p in patterns.items()}

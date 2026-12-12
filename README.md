@@ -2,35 +2,82 @@
 
 ## Purpose
 
-Turn a YAML outline into a single-file HTML pitch deck: slide patterns, themes and presenter tools, readable on a phone.
+Turn a YAML outline into a single-file HTML pitch deck: slide layouts, styles and presenter tools, readable on a phone.
 
 ## Run it
 
-Install the dependencies, run every test, then start the server:
+Install the dependencies and build the starter deck:
 
 ```bash
 uv sync
-pwsh -NoProfile -File .github/orchestrator/test.ps1
-uv run python -m src.main
+uv run pitch build src/library/deck.yaml -o build/starter.html
 ```
 
-With the server running, open `http://localhost:8000` (the project page) and
-`curl http://localhost:8000/healthz` (`ok`).
+Open the file in a browser. The arrow keys move through the slides, `M` switches between
+light and dark, and `S` moves to the next style family.
 
-## How it works
+The other commands, each run as `uv run pitch <command>`:
 
-| Path | Holds |
+- `pitch check <deck.yaml>` checks a deck strictly without building it and prints one line per finding.
+- `pitch owners <deck.yaml>` lists the slides that are not final yet, per owner.
+- `pitch schema -o deck.schema.json` writes the JSON Schema of a deck, for an editor that checks YAML.
+
+To write your own deck, see a layout, or add a layout or a style, read
+[the guide](docs/guide.md).
+
+Run every test:
+
+```bash
+pwsh -NoProfile -File .github/orchestrator/test.ps1
+```
+
+## Where things are
+
+Two things live in this repository. **The application** is pitch-anything itself. **The
+workflow** turns issues into merged pull requests; it comes from the agentic-sdlc template and
+is not edited here.
+
+### The application
+
+| You are looking for | It lives in |
 |---|---|
-| `src/` | Application code: `src/main.py` (the server), `src/config.py` (typed settings from `.env`), `src/utils/` (generic `m_*.py` modules) |
-| [`docs/EXTENDING.md`](docs/EXTENDING.md) | How to extend the decks — make a brand pack that gives a deck an organisation's look without it entering this repository |
-| [`tests/README.md`](tests/README.md) | The map of what is tested where and how |
-| [`docs/adr/`](docs/adr/ADR-000-template-architecture-decision.md) | This project's Architecture Decision Records — ADR-000 is the blank form; add ADR-001 onwards |
-| [`CONTEXT.md`](CONTEXT.md) | Glossary, Module Map, architectural constraints — what the project *is* |
-| [`AGENTS.md`](AGENTS.md) | Standing instructions and skill index for AI agents |
-| [`.agents/skills/README.md`](.agents/skills/README.md) | What a skill is and how one is loaded |
+| The command line: `pitch build`, `check`, `owners`, `schema` | `src/cli.py`. `python -m src.deck.build` is an older name for `pitch build` and still works |
+| What a deck may hold: its `meta`, the fields every slide shares | `src/deck/structure.py`. `pitch schema` writes it as JSON Schema |
+| The strict check of a deck, and every message it prints | `src/deck/check.py`, `src/deck/findings.py` |
+| A layout: its fields, markup and CSS in one template, its example deck, its tests | its own folder, `src/layouts/<name>/` |
+| What a layout looks like | build its example: `uv run pitch build src/layouts/cards/example.yaml -o build/cards.html` |
+| A colour, a font, a style family (the dark-mode accent is `--accent` of the family's dark style) | `src/styles/styles.yaml` |
+| Which tokens a style must set, and which colour pairs must contrast | `src/styles/contract.py`; the contrast check itself is `src/styles/contrast.py` |
+| Brand packs: a client's look from a folder outside this repository | `src/styles/packs.py`; which packs a build loads is `--brand-pack` or `BRAND_PACKS` in `.env` |
+| The HTML page: its skeleton, stylesheet and script (keys, style switch, motion, tracker) | `src/html/shell.html`, `src/html/deck.css`, `src/html/deck.js` |
+| Turning a checked deck into that page; inlining posters and clips | `src/html/render.py`, `src/html/media.py` |
+| The starter deck, and later the default slides a deck can use by name | `src/library/` |
+| Your own decks | anywhere, inside or outside the repository. A build writes `build/deck.html` beside the deck unless `-o` names a file; git ignores every `build/` folder |
+| Settings read from `.env` | `src/config.py` |
+| The tests, by what the application does, and the decks they use | `tests/app/`, `tests/app/fixtures/`; a layout's own test sits in its folder |
+| How to write a deck, switch styles, load a brand pack, add a layout or a style | [`docs/guide.md`](docs/guide.md) |
+| Why it is built this way | the decision records in `docs/adr/`; this structure is [ADR-013](docs/adr/ADR-013-structure-grows-by-adding-folders.md) |
+| What is built next | [`docs/ROADMAP.md`](docs/ROADMAP.md) |
+| The v0.9.1 prototype, kept as reference and never imported | [`docs/prototype/`](docs/prototype/README.md) |
 
-Issues become merged pull requests through the agentic orchestrator. How to set it up, run
-it and take a newer template is in [the orchestrator guide](.github/orchestrator/README.md).
+Adding a layout adds one folder. Adding a style adds lines to one file. Neither changes a
+shared file.
+
+### The workflow (from the agentic-sdlc template)
+
+| You are looking for | It lives in |
+|---|---|
+| The map of the application for agents: glossary, Module Map, which files to read for which work | [`CONTEXT.md`](CONTEXT.md) (this project's own) |
+| Standing instructions for AI agents | [`AGENTS.md`](AGENTS.md) |
+| The template's map of itself | [`TEMPLATE.md`](TEMPLATE.md) |
+| The stages an issue passes through, as skills | [`.agents/skills/`](.agents/skills/README.md) |
+| The orchestrator, its checks and the CI workflows | [`.github/orchestrator/`](.github/orchestrator/README.md), `.github/checks/`, `.github/workflows/` |
+| The workflow's own tests | `tests/journeys/`, `tests/decisions/`, `tests/fakes/`, `tests/evals/`, `tests/repository/` |
+| The sample server the template ships and its tests still need (`uv run python -m src.main`) | `src/main.py`, `src/utils/`, `Dockerfile` |
+| What is tested where, and how to run it | [`tests/README.md`](tests/README.md) |
+
+How to set the orchestrator up, run it and take a newer template is in
+[the orchestrator guide](.github/orchestrator/README.md).
 
 ## Status
 

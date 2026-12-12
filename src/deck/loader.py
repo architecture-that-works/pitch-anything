@@ -1,5 +1,5 @@
 """Loading a deck: parse the YAML safely, turn a checked deck into typed models and resolve
-its starting style against the brand registry."""
+its starting style against the style registry."""
 
 import re
 from collections.abc import Mapping
@@ -8,9 +8,9 @@ from typing import Any
 
 import yaml
 
-from src.brand.contract import StyleRegistry
-from src.deck.files import DeckSource
 from src.deck.structure import Deck, DeckError, DeckMeta, SlideBase
+from src.files import Reader
+from src.styles.contract import StyleRegistry
 
 
 class _DeckLoader(yaml.SafeLoader):
@@ -30,7 +30,7 @@ _DeckLoader.yaml_implicit_resolvers = {
 }
 
 
-def read_deck(source: DeckSource, path: Path) -> Any:
+def read_deck(source: Reader, path: Path) -> Any:
     """The parsed YAML at ``path``, or DeckError naming the file and why it cannot be read."""
     try:
         return yaml.load(source.read_text(path), Loader=_DeckLoader)
@@ -43,11 +43,11 @@ def read_deck(source: DeckSource, path: Path) -> Any:
         raise DeckError(f"{path.name}: not valid YAML ({first})") from err
 
 
-def to_deck(data: Mapping[str, Any], patterns: Mapping[str, type[SlideBase]]) -> Deck:
-    """The typed deck; call it once ``validate_deck`` has no findings for ``data``."""
+def to_deck(data: Mapping[str, Any], layouts: Mapping[str, type[SlideBase]]) -> Deck:
+    """The typed deck; call it once ``check_deck`` has no findings for ``data``."""
     return Deck(
         meta=DeckMeta.model_validate(data["meta"]),
-        slides=tuple(patterns[s["pattern"]].model_validate(s) for s in data["slides"]),
+        slides=tuple(layouts[s["pattern"]].model_validate(s) for s in data["slides"]),
     )
 
 

@@ -1,0 +1,13 @@
+# The example of the closing layout: a deck of one slide, invented content only (ADR-009).
+# See it: uv run pitch build src/layouts/closing/example.yaml -o build/closing.html
+meta:
+  title: The closing layout
+slides:
+  - pattern: closing
+    kicker: Your turn
+    title: What will your next deck say?
+    sub: Start from one layout and grow.
+    byline: The deck team
+    links:
+      - {label: example.org/decks, url: "https://example.org/decks"}
+      - {label: Write to us, url: "mailto:team@example.org"}

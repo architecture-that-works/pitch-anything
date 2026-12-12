@@ -10,7 +10,7 @@ from src.deck.structure import DeckMeta, SlideBase
 DIALECT = "https://json-schema.org/draft/2020-12/schema"
 
 
-def build_deck_schema(patterns: Mapping[str, type[SlideBase]]) -> dict[str, Any]:
+def build_deck_schema(layouts: Mapping[str, type[SlideBase]]) -> dict[str, Any]:
     """A draft 2020-12 schema: ``meta`` from DeckMeta, and per pattern one if/then branch
     holding the common plus layout fields, their required list and no other properties."""
     defs: dict[str, Any] = {}
@@ -19,7 +19,7 @@ def build_deck_schema(patterns: Mapping[str, type[SlideBase]]) -> dict[str, Any]
             "if": {"properties": {"pattern": {"const": name}}, "required": ["pattern"]},
             "then": _object(model, defs),
         }
-        for name, model in sorted(patterns.items())
+        for name, model in sorted(layouts.items())
     ]
     schema: dict[str, Any] = {
         "$schema": DIALECT,
@@ -35,7 +35,7 @@ def build_deck_schema(patterns: Mapping[str, type[SlideBase]]) -> dict[str, Any]
                 "items": {
                     "type": "object",
                     "required": ["pattern"],
-                    "properties": {"pattern": {"enum": sorted(patterns)}},
+                    "properties": {"pattern": {"enum": sorted(layouts)}},
                     "allOf": branches,
                 },
             },

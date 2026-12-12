@@ -1,0 +1,12 @@
+# The example of the cards layout: a deck of one slide, invented content only (ADR-009).
+# See it: uv run pitch build src/layouts/cards/example.yaml -o build/cards.html
+meta:
+  title: The cards layout
+slides:
+  - pattern: cards
+    kicker: The options
+    title: Three ways forward
+    cards:
+      - {tag: Option A, title: Rebuild, body: Start fresh on a new base.}
+      - {tag: Option B, title: Refactor, body: Improve the current system in place.}
+      - {tag: Option C, title: Replace, body: Buy a ready-made product.}

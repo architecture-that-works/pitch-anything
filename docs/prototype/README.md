@@ -27,12 +27,12 @@ That is why this folder is excluded from ruff and pyright in `pyproject.toml`.
 
 | Prototype folder | What it holds | Proposed home |
 |---|---|---|
-| `scripts/build.py`, `scripts/_lib.py` | Loading a deck and rendering it to one HTML file | `src/deck/` |
-| `engine/` | Shell and slide templates, `deck.js` navigation, `deck.css` | `src/deck/` |
-| `patterns/` | 33 layouts, each with a field contract in its header | `src/deck/` |
-| `design/` | Central definitions: slide fields, purposes, styles, the design contract and adapters | `src/brand/` |
-| `themes/` | The CSS of each style | `src/brand/` |
-| `scripts/schema.py`, `scripts/check.py`, `scripts/contrast.py` | Strict structure checks, word budgets, contrast | `src/deck/`, `src/brand/` |
+| `scripts/build.py`, `scripts/_lib.py` | Loading a deck and rendering it to one HTML file | `src/cli.py`, `src/deck/`, `src/html/` |
+| `engine/` | Shell and slide templates, `deck.js` navigation, `deck.css` | `src/html/` |
+| `patterns/` | 33 layouts, each with a field contract in its header | `src/layouts/` |
+| `design/` | Central definitions: slide fields, purposes, styles, the design contract and adapters | `src/deck/`, `src/styles/` |
+| `themes/` | The CSS of each style | `src/styles/` |
+| `scripts/schema.py`, `scripts/check.py`, `scripts/contrast.py` | Strict structure checks, word budgets, contrast | `src/deck/`, `src/styles/` |
 | `library/`, `scripts/library.py`, `scripts/new_deck.py` | Reusable concepts, snippets and storylines | `src/library/` |
 | `studio/`, `scripts/studio.py`, `scripts/_events.py` | Deck Studio, the live editor | `src/studio/` |
 | `scripts/export.py`, `scripts/_browser.py` | PDF, PNG and PowerPoint export | `src/deck/` |

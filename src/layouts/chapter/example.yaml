@@ -1,0 +1,9 @@
+# The example of the chapter layout: a deck of one slide, invented content only (ADR-009).
+# See it: uv run pitch build src/layouts/chapter/example.yaml -o build/chapter.html
+meta:
+  title: The chapter layout
+slides:
+  - pattern: chapter
+    part: Part two
+    title: Options on the table
+    line: Each one priced, each one tested

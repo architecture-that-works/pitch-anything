@@ -1,0 +1,12 @@
+# The example of the timeline layout: a deck of one slide, invented content only (ADR-009).
+# See it: uv run pitch build src/layouts/timeline/example.yaml -o build/timeline.html
+meta:
+  title: The timeline layout
+slides:
+  - pattern: timeline
+    kicker: The road
+    title: From pilot to rollout
+    events:
+      - {when: Q1, title: Pilot, body: One team tries it.}
+      - {when: Q2, title: Review, body: Keep what worked.}
+      - {when: Q3, title: Rollout}

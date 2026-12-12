@@ -13,7 +13,7 @@ One folder per kind of test. Each folder of the repository, and where it is test
 
 | Folder of the repository | Tested in | How |
 |---|---|---|
-| `src/` (`main.py`, `config.py`), `src/utils/`, `src/deck/`, `src/brand/` | `tests/app/` | pytest, by what the code does: the HTTP server answers requests, the schema accepts and rejects states, a deck builds into one offline HTML file, a deck is checked strictly against its one structure definition and its JSON Schema (fixtures in `tests/app/fixtures/`), every layout renders its fields from contract tokens only (`tests/app/fixtures/catalog.yaml` holds one slide per layout; a new layout adds its slide there), the layers layout places each part of a platform map under its role-and-position name and checks its cross-field rules (`tests/app/test_deck_layers.py`; contract rules in `tests/app/test_deck_structure.py`), the style registry loads only styles that set every token and pass the contrast check, a brand pack written at test time outside the source tree (`tests/app/brand_pack.py`, an invented brand) builds a deck in its own styles and marks or fails naming the pack. Counted by the 80% coverage gate for `src/` |
+| `src/` — the application: `cli.py`, `deck/`, `layouts/`, `styles/`, `html/`, `library/` and the sample server (`main.py`, `config.py`, `utils/`) | `tests/app/`, and beside a layout in `src/layouts/<name>/` | pytest, one file per behaviour: a deck builds into one offline HTML file (`test_build.py`), a deck is checked strictly against its one structure definition and its JSON Schema (`test_check.py`, fixtures in `tests/app/fixtures/`), a layout contract declares fields and rules (`test_contract.py`), every layout builds its own example and reads colour and type from tokens only (`test_layouts.py` reads each `src/layouts/<name>/example.yaml`, a deck of one slide, and the `breaks` rows of the `tests.yaml` beside it that must fail the build; a new layout adds its folder and no line to a test), a layout with behaviour of its own has a test beside it (`src/layouts/<name>/test_<name>.py`: the layers map, the demo clip), the style registry loads only styles that set every token and pass the contrast check (`test_styles.py`, `test_style_tokens.py`), a brand pack written at test time outside the source tree (`brand_pack.py`, an invented brand) builds a deck in its own styles and marks or fails naming the pack (`test_brand_packs.py`), open slides and `--final` (`test_open_slides.py`), motion (`test_motion.py`), stations and tracker (`test_talk_journey.py`), every library deck builds (`test_library.py`), the shape of `src/` holds (`test_repo_shape.py`), the sample server answers requests (`test_main.py`, `test_log.py`). Counted by the 80% coverage gate for `src/`; the tests beside layouts are left out of the measured source |
 | `docs/adr/`, `AGENTS.md`, `CONTEXT.md` and the other documents | `.github/checks/` | the checks job, not a test |
 | the PowerShell scripts as source: the Library/Runnable contract, the GraphQL budget, the engine boundary, the settings table | `.github/checks/` | the checks job, not a test |
 | the size of the Python code: a module under `src/`, and every function's complexity, arguments and statements | `.github/checks/`; the `[tool.ruff.lint]` section of `pyproject.toml` | the checks job and the lint job, not a test |
@@ -44,8 +44,8 @@ measured line coverage and the floor, and exits non-zero when either runner fail
 **The application** (pytest):
 
 ```bash
-uv run pytest tests/app                                              # quick pass
-uv run pytest tests/app --cov=src --cov-report=term-missing --cov-fail-under=80
+uv run pytest tests/app src/layouts                                  # quick pass
+uv run pytest tests/app src/layouts --cov=src --cov-report=term-missing --cov-fail-under=80
 uv run pytest -x tests/app/test_main.py                              # one file, stop on first failure
 ```
 
@@ -105,7 +105,7 @@ Use pytest's built-in `tmp_path` fixture for tests that write or read files. Nev
 
 ## Test Naming and Structure
 
-- Test files: `test_<module>.py`
+- Test files: `test_<behaviour>.py` in `tests/app/`; `test_<layout>.py` beside a layout. Every test file name is unique across both places: pytest imports them by name
 - Test functions: `test_<behaviour>` — describe what the test asserts, not what it calls
 - Group related tests in a class only when shared setup (e.g. a `setup_method`) justifies it; otherwise use plain functions
 

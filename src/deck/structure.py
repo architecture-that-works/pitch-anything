@@ -172,7 +172,7 @@ class DeckMeta(BaseModel):
     profile: Profile | None = Field(None, description="delivery mode")
     style: Text | None = Field(
         None,
-        description="the starting style, a style name from src/brand/styles.yaml "
+        description="the starting style, a style name from src/styles/styles.yaml "
         "(default: the registry's default)",
     )
     journey: Journey | None = Field(
@@ -190,7 +190,7 @@ class SlideBase(BaseModel):
     layout_rules: ClassVar[tuple[Any, ...]] = ()
     word_budget: ClassVar[int | None] = None
 
-    pattern: str = Field(description="the layout (patterns/<name>.html)")
+    pattern: str = Field(description="the layout (src/layouts/<name>/<name>.html)")
     id: Text | None = Field(None, description="stable id for links")
     purpose: Purpose | None = Field(
         None, description="why this slide exists (overrides meta.purpose)"
