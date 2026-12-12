@@ -1,6 +1,7 @@
 """Loading a deck: parse the YAML safely, turn a checked deck into typed models and resolve
 its starting style against the brand registry."""
 
+import re
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
@@ -13,12 +14,18 @@ from src.deck.structure import Deck, DeckError, DeckMeta, SlideBase
 
 
 class _DeckLoader(yaml.SafeLoader):
-    """Safe YAML that keeps dates as written (``updated: 2026-12-01`` is text), as an editor
-    validating against the JSON Schema sees them."""
+    """Safe YAML that keeps dates and clock times as written (``updated: 2026-12-01`` and
+    ``duration: 1:42`` are text, not YAML 1.1 base-60 numbers), as an editor validating
+    against the JSON Schema (YAML 1.2) sees them."""
 
 
+_CLOCK = (
+    "tag:yaml.org,2002:str",
+    re.compile(r"^[-+]?[0-9][0-9_]*(?::[0-5]?[0-9])+(?:\.[0-9_]*)?$"),
+)
 _DeckLoader.yaml_implicit_resolvers = {
-    first: [(tag, rx) for tag, rx in resolvers if tag != "tag:yaml.org,2002:timestamp"]
+    first: ([_CLOCK] if first in "-+0123456789" else [])
+    + [(tag, rx) for tag, rx in resolvers if tag != "tag:yaml.org,2002:timestamp"]
     for first, resolvers in yaml.SafeLoader.yaml_implicit_resolvers.items()
 }
 

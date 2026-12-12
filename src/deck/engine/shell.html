@@ -14,7 +14,7 @@
 <body>
 <div class="progress" aria-hidden="true"><i id="hud-bar"></i></div>
 <main id="deck">
-{% for s in deck.slides %}{% set n = loop.index %}<section class="slide" id="slide-{{ n }}" data-pattern="{{ s.pattern }}"{% if s.title is defined and s.title %} data-title="{{ s.title }}"{% endif %} aria-label="Slide {{ n }} of {{ deck.slides|length }}">
+{% for s in deck.slides %}{% set n = loop.index %}{% set m = media.get(n) %}<section class="slide" id="slide-{{ n }}" data-pattern="{{ s.pattern }}"{% if s.title is defined and s.title %} data-title="{{ s.title }}"{% endif %} aria-label="Slide {{ n }} of {{ deck.slides|length }}">
 {% include s.pattern %}
 </section>
 {% endfor %}</main>

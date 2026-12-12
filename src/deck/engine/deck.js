@@ -4,6 +4,7 @@
   const bar = document.getElementById('hud-bar');
   const counter = document.getElementById('hud-count');
   const SPACE = ' '; // Space
+  const PLAY = 'Enter'; // plays the active slide's demo clip; not a navigation key
   const MODES = ['light', 'dark'];
   const looks = JSON.parse(document.getElementById('deck-styles').textContent);
   const families = looks.families;
@@ -30,8 +31,37 @@
     m: () => setStyle(family, mode === 'dark' ? 'light' : 'dark'),
   };
 
+  // A demo frame loads its clip only when played, and drops it when its slide is left.
+  function stopClips() {
+    document.querySelectorAll('.demo-player').forEach((p) => p.remove());
+    document.querySelectorAll('.demo-frame.is-playing')
+      .forEach((f) => f.classList.remove('is-playing'));
+  }
+
+  function play(frame) {
+    if (!frame || !frame.dataset.clip || frame.classList.contains('is-playing')) return;
+    const youtube = frame.dataset.kind === 'youtube';
+    const player = document.createElement(youtube ? 'iframe' : 'video');
+    player.className = 'demo-player';
+    if (youtube) {
+      player.allow = 'autoplay; fullscreen';
+      player.allowFullscreen = true;
+      player.src = `${frame.dataset.clip}?autoplay=1`;
+    } else {
+      player.controls = true;
+      player.autoplay = true;
+      player.src = frame.dataset.clip;
+    }
+    frame.classList.add('is-playing');
+    frame.append(player);
+  }
+
+  document.querySelectorAll('.demo-frame[data-clip]')
+    .forEach((f) => f.addEventListener('click', () => play(f)));
+
   function activate(i) {
     current = Math.max(0, Math.min(slides.length - 1, i));
+    stopClips();
     slides.forEach((s, j) => s.classList.toggle('is-active', j === current));
     bar.style.width = `${((current + 1) / slides.length) * 100}%`;
     counter.textContent = `${current + 1} / ${slides.length}`;
@@ -60,6 +90,13 @@
     if (look) {
       e.preventDefault();
       look();
+      return;
+    }
+    if (e.key === PLAY) {
+      const frame = slides[current] && slides[current].querySelector('.demo-frame[data-clip]');
+      if (!frame) return;
+      e.preventDefault();
+      play(frame);
       return;
     }
     const move = moves[e.key];

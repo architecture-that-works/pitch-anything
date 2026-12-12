@@ -42,6 +42,12 @@ class FakeFiles:
             return self.files[path]
         return FileSystem().read_text(path)
 
+    def read_bytes(self, path: Path) -> bytes:
+        return FileSystem().read_bytes(path)
+
+    def size(self, path: Path) -> int:
+        return FileSystem().size(path)
+
     def list_names(self, folder: Path, suffix: str) -> list[str]:
         return FileSystem().list_names(folder, suffix)
 
@@ -155,7 +161,7 @@ SLIDE = "  - pattern: cover\n    title: A\n"
             "meta:\n  title: T\nslides:\n  - pattern: gallery\n    title: A\n",
             (
                 "slide 1: unknown pattern 'gallery'; known patterns: agenda, cards, "
-                "chapter, closing, compare, cover, quote, split, statement, stats, timeline"
+                "chapter, closing, compare, cover, demo, quote, split, statement, stats, timeline"
             ),
         ),
         (
