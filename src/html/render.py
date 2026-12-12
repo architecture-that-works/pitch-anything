@@ -12,7 +12,7 @@ from jinja2 import DictLoader, Environment, StrictUndefined, meta
 from markupsafe import Markup
 
 from src.deck.layouts import Layout, Template, load_partials
-from src.deck.marks import open_slides
+from src.deck.open_slides import open_slides
 from src.deck.structure import Deck
 from src.files import Reader
 from src.html.media import SlideMedia
@@ -60,7 +60,7 @@ def render(
     escaped. ``media`` holds each demo slide's resolved poster and clip, by slide number.
     The root starts in style ``start``; the page script switches it. Every layout reads
     ``marks.<slot>``, true when a family on the page has that brand mark; never a file. Each
-    open slide (src/deck/marks.py) carries its owner chip and, while any is open, every slide
+    open slide (src/deck/open_slides.py) carries its owner chip and, while any is open, every slide
     the draft note; a deck with no open slide carries no working mark."""
     bodies = {name: t.body for name, t in assets.templates.items()}
     env = Environment(

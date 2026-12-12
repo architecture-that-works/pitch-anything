@@ -11,7 +11,7 @@ finding; a deck that cannot be read, an unknown ``meta.style`` or a poster or cl
 be read prints one line naming what fails; a deck with findings prints one line per finding,
 prefixed with the deck file, to stderr. Either way it writes nothing and exits 1.
 
-While a deck is in the making, each open slide (src/deck/marks.py) carries an owner chip and
+While a deck is in the making, each open slide (src/deck/open_slides.py) carries an owner chip and
 every slide a draft note. ``--final`` refuses a deck with any open slide, printing one line per
 open slide to stderr, writing nothing and exiting 1; otherwise it writes no working mark.
 """
@@ -21,11 +21,11 @@ import sys
 from pathlib import Path
 
 from src.config import Settings, settings
+from src.deck.check import check_deck
 from src.deck.layouts import load_layouts, models
 from src.deck.loader import read_deck, start_style, to_deck
-from src.deck.marks import open_slides
+from src.deck.open_slides import open_slides
 from src.deck.structure import DeckError
-from src.deck.validate import validate_deck
 from src.files import Files, FileSystem
 from src.html.media import resolve_media
 from src.html.render import load_assets, render
@@ -76,7 +76,7 @@ def main(
         print(err, file=sys.stderr)
         return 1
     layouts = load_layouts(files)
-    findings = validate_deck(data, models(layouts))
+    findings = check_deck(data, models(layouts))
     for finding in findings:
         print(f"{args.deck.name}: {finding.message}", file=sys.stderr)
     if findings:

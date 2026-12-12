@@ -8,13 +8,13 @@ from typing import Any, get_args
 import pytest
 from jsonschema import Draft202012Validator
 
+from src.deck.check import check_deck
 from src.deck.commands import main
 from src.deck.contract import layout_model, split_contract
 from src.deck.layouts import load_layouts, load_partials, models, split_style
 from src.deck.loader import read_deck
 from src.deck.schema import build_deck_schema
 from src.deck.structure import TYPES, DefinitionError, Status
-from src.deck.validate import validate_deck
 from src.files import FileSystem
 
 FIXTURES = Path(__file__).parent / "fixtures" / "deck_structure"
@@ -37,13 +37,13 @@ def fixture(name: str) -> Any:
 def test_the_valid_fixture_passes_the_check_and_the_schema() -> None:
     deck = fixture("valid")
 
-    assert validate_deck(deck, PATTERNS) == []
+    assert check_deck(deck, PATTERNS) == []
     assert list(SCHEMA.iter_errors(deck)) == []
 
 
 @pytest.mark.parametrize("name", sorted(INVALID))
 def test_each_invalid_fixture_fails_naming_the_slide_and_field(name: str) -> None:
-    findings = validate_deck(fixture(name), PATTERNS)
+    findings = check_deck(fixture(name), PATTERNS)
 
     assert [(f.slide, f.field, f.code) for f in findings] == [INVALID[name]]
 
@@ -54,7 +54,7 @@ def test_the_generated_schema_rejects_each_invalid_fixture(name: str) -> None:
 
 
 def test_a_value_outside_the_allowed_list_names_the_allowed_values() -> None:
-    (finding,) = validate_deck(fixture("bad_value"), PATTERNS)
+    (finding,) = check_deck(fixture("bad_value"), PATTERNS)
 
     assert finding.expected == "one of " + ", ".join(get_args(Status))
     assert finding.message == (
@@ -86,7 +86,7 @@ def test_a_value_outside_the_allowed_list_names_the_allowed_values() -> None:
 def test_a_malformed_deck_is_a_finding_not_a_crash(
     deck: Any, code: str, field: str
 ) -> None:
-    findings = validate_deck(deck, PATTERNS)
+    findings = check_deck(deck, PATTERNS)
 
     assert (code, field) in [(f.code, f.field) for f in findings]
 
@@ -105,7 +105,7 @@ def test_a_required_text_field_rejects_empty_and_non_text_values(
 ) -> None:
     deck = {"meta": {"title": "T"}, "slides": [{"pattern": "cover", "title": title}]}
 
-    (finding,) = validate_deck(deck, PATTERNS)
+    (finding,) = check_deck(deck, PATTERNS)
 
     assert (finding.slide, finding.field, finding.code) == (1, "title", code)
 
@@ -113,10 +113,10 @@ def test_a_required_text_field_rejects_empty_and_non_text_values(
 def test_a_text_field_accepts_a_number_and_rejects_a_bool() -> None:
     deck = {"meta": {"title": 2026}, "slides": [{"pattern": "cover", "title": 3.5}]}
 
-    assert validate_deck(deck, PATTERNS) == []
+    assert check_deck(deck, PATTERNS) == []
     assert SCHEMA.is_valid(deck)
     deck["meta"]["title"] = True
-    assert [f.code for f in validate_deck(deck, PATTERNS)] == ["bad-type"]
+    assert [f.code for f in check_deck(deck, PATTERNS)] == ["bad-type"]
     assert not SCHEMA.is_valid(deck)
 
 
@@ -196,7 +196,7 @@ def test_a_contract_may_declare_its_own_word_budget_beside_its_fields() -> None:
     deck = _one(None)
     deck["slides"][0] = {"pattern": "demo", "title": "one two three four"}
 
-    (finding,) = validate_deck(deck, {"demo": model})
+    (finding,) = check_deck(deck, {"demo": model})
 
     assert (finding.field, finding.code, finding.expected) == (
         "slide",
@@ -205,7 +205,7 @@ def test_a_contract_may_declare_its_own_word_budget_beside_its_fields() -> None:
     )
     assert finding.message == "slide 1 (demo): 4 words; the budget is 3"
     deck["slides"][0]["title"] = "one two three"
-    assert validate_deck(deck, {"demo": model}) == []
+    assert check_deck(deck, {"demo": model}) == []
 
 
 @pytest.mark.parametrize(
@@ -227,9 +227,9 @@ def test_every_type_name_maps_to_a_checked_type(
     patterns = {"demo": model}
 
     for value in valid:
-        assert validate_deck(_one(value), patterns) == [], value
+        assert check_deck(_one(value), patterns) == [], value
     for value in invalid:
-        (finding,) = validate_deck(_one(value), patterns)
+        (finding,) = check_deck(_one(value), patterns)
         assert (finding.field, finding.code) == ("x", "bad-type"), value
     assert set(type_name.split("|")) <= set(TYPES)
 
@@ -249,7 +249,7 @@ def test_values_and_keys_become_checked_choices_and_map_keys() -> None:
     deck = {"meta": {"title": "T"}, "slides": [{"pattern": "demo", "tone": "x"}]}
     deck["slides"][0]["link"] = {"href": "a", "rel": "b"}
 
-    codes = [f.code for f in validate_deck(deck, {"demo": model})]
+    codes = [f.code for f in check_deck(deck, {"demo": model})]
 
     assert codes == ["bad-value", "unknown-key"]
 
@@ -382,7 +382,7 @@ def test_two_unknown_keys_in_a_source_map_name_both_keys() -> None:
     deck = {"meta": {"title": "T"}, "slides": [{"pattern": "cover", "title": "A"}]}
     deck["slides"][0]["source"] = source
 
-    (finding,) = validate_deck(deck, PATTERNS)
+    (finding,) = check_deck(deck, PATTERNS)
 
     assert (finding.slide, finding.field, finding.code) == (1, "source", "unknown-key")
     assert finding.message == (
@@ -398,7 +398,7 @@ def test_two_unknown_keys_in_a_layout_map_are_unknown_keys() -> None:
     deck = _one(None)
     deck["slides"][0] = {"pattern": "demo", "link": {"href": "a", "rel": "b", "x": 1}}
 
-    (finding,) = validate_deck(deck, {"demo": model})
+    (finding,) = check_deck(deck, {"demo": model})
 
     assert (finding.field, finding.code) == ("link", "unknown-key")
     assert "'rel', 'x'" in finding.message
@@ -410,7 +410,7 @@ def test_a_required_list_field_counts_an_empty_list_as_missing(value: Any) -> No
         "demo", [{"name": "x", "type": "list", "required": True, "use": "u"}]
     )
 
-    (finding,) = validate_deck(_one(value), {"demo": model})
+    (finding,) = check_deck(_one(value), {"demo": model})
 
     assert (finding.field, finding.code) == ("x", "missing-field")
 
@@ -436,14 +436,14 @@ def test_items_min_and_max_make_a_bounded_list_of_text_or_records() -> None:
     )
     rows = [{"left": "a", "n": 1, "go": "https://example.org"}, {"left": 2}]
     ok = {"meta": {"title": "T"}, "slides": [{"pattern": "demo", "rows": rows}]}
-    assert validate_deck(ok, {"demo": model}) == []
+    assert check_deck(ok, {"demo": model}) == []
 
     ok["slides"][0] = {
         "pattern": "demo",
         "points": ["a", True, "c"],
         "rows": [{"left": "", "n": "1", "go": "javascript:x"}, {"left": "b"}],
     }
-    findings = validate_deck(ok, {"demo": model})
+    findings = check_deck(ok, {"demo": model})
 
     assert [(f.field, f.code, f.expected) for f in findings] == [
         ("points", "bad-count", "at most 2 items"),
@@ -456,7 +456,7 @@ def test_items_min_and_max_make_a_bounded_list_of_text_or_records() -> None:
         ),
     ]
     ok["slides"][0] = {"pattern": "demo", "rows": [{"left": "a"}]}
-    (finding,) = validate_deck(ok, {"demo": model})
+    (finding,) = check_deck(ok, {"demo": model})
     assert finding.message == "slide 1 (demo): 'rows' must have at least 2 items"
 
 
@@ -551,8 +551,7 @@ def _places(**change: Any) -> dict[str, Any]:
 
 def _found(deck: dict[str, Any]) -> list[tuple[str, str, str]]:
     return [
-        (f.field, f.code, f.message)
-        for f in validate_deck(deck, {"demo": PLACES_MODEL})
+        (f.field, f.code, f.message) for f in check_deck(deck, {"demo": PLACES_MODEL})
     ]
 
 

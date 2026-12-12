@@ -4,7 +4,7 @@
 
 ``check`` prints one line per finding and exits 1 if there is any, 0 otherwise. ``owners``
 checks the deck the same way, then prints one line per owner with their open slides
-(src/deck/marks.py), or ``no open slides``, and exits 0. ``schema`` writes the deck's JSON
+(src/deck/open_slides.py), or ``no open slides``, and exits 0. ``schema`` writes the deck's JSON
 Schema, built from the same definition, to FILE or to stdout.
 """
 
@@ -15,12 +15,12 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
+from src.deck.check import check_deck
 from src.deck.layouts import load_layouts, models
 from src.deck.loader import read_deck, to_deck
-from src.deck.marks import open_slides, owner_lines
+from src.deck.open_slides import open_slides, owner_lines
 from src.deck.schema import build_deck_schema
 from src.deck.structure import DeckError, SlideBase
-from src.deck.validate import validate_deck
 from src.files import Files, FileSystem
 
 
@@ -61,7 +61,7 @@ def _checked(
     except DeckError as err:
         print(err)
         return None
-    findings = validate_deck(data, layouts)
+    findings = check_deck(data, layouts)
     for finding in findings:
         print(finding.message)
     return None if findings else data

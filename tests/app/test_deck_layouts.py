@@ -13,9 +13,9 @@ import yaml
 from markupsafe import escape
 
 from src.deck.build import main
+from src.deck.check import visible_words
 from src.deck.layouts import LAYOUTS_DIR, load_layouts, models
 from src.deck.loader import read_deck, to_deck
-from src.deck.words import visible_words
 from src.files import FileSystem
 from src.styles.contract import MARK_SLOTS, OPTIONAL_TOKENS, SCRIM_TOKENS, TOKENS
 

@@ -1,9 +1,11 @@
-"""The strict deck check (ADR-006): every slide against the common fields plus its layout's.
-``validate_deck`` is pure: it reads the mapping a loader returned and the layout models."""
+"""The strict deck check (ADR-006): every slide against the common fields plus its layout's,
+its contract's cross-field rules and its word budget (ADR-004), which counts the words the
+layout shows. ``check_deck`` is pure: it reads the mapping a loader returned and the layout
+models."""
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any, get_args, get_origin
+from typing import Any, Literal, get_args, get_origin
 
 from pydantic import BaseModel, ValidationError
 from pydantic_core import ErrorDetails
@@ -11,8 +13,7 @@ from pydantic_core import ErrorDetails
 from src.deck import rules
 from src.deck.findings import At, Finding
 from src.deck.journey import check_journey
-from src.deck.structure import DeckMeta, SlideBase, describe, unwrap
-from src.deck.words import visible_words
+from src.deck.structure import LINK, REF, DeckMeta, SlideBase, describe, unwrap
 
 _TOP = ("meta", "slides")
 _EMPTY: tuple[Any, ...] = (None, "", [])
@@ -20,7 +21,7 @@ _EMPTY: tuple[Any, ...] = (None, "", [])
 _DECK = At(0, "deck")
 
 
-def validate_deck(deck: Any, layouts: Mapping[str, type[SlideBase]]) -> list[Finding]:
+def check_deck(deck: Any, layouts: Mapping[str, type[SlideBase]]) -> list[Finding]:
     """Every finding in ``deck``; an empty list means the deck follows its definition."""
     if not isinstance(deck, Mapping):
         return [_DECK.finding("deck", "bad-type", "map")]
@@ -32,7 +33,7 @@ def validate_deck(deck: Any, layouts: Mapping[str, type[SlideBase]]) -> list[Fin
     if meta not in _EMPTY and not isinstance(meta, Mapping):
         findings.append(_DECK.finding("meta", "bad-type", "map"))
     elif isinstance(meta, Mapping):
-        findings += _check(DeckMeta, meta, At(0, "meta"))
+        findings += _fields(DeckMeta, meta, At(0, "meta"))
     slides = deck.get("slides")
     if slides not in _EMPTY and not isinstance(slides, list):
         findings.append(_DECK.finding("slides", "bad-type", "list"))
@@ -59,7 +60,7 @@ def _slide(
         )
         return [at.finding("pattern", "unknown-pattern", known, problem)]
     model, at = layouts[pattern], At(number, f"{at.label} ({pattern})")
-    return _check(model, slide, at) or _rules(model, slide, at)
+    return _fields(model, slide, at) or _rules(model, slide, at)
 
 
 def _rules(model: type[SlideBase], slide: Mapping[Any, Any], at: At) -> list[Finding]:
@@ -88,7 +89,7 @@ class _Spot:
     required: bool
 
 
-def _check(model: type[BaseModel], data: Mapping[Any, Any], at: At) -> list[Finding]:
+def _fields(model: type[BaseModel], data: Mapping[Any, Any], at: At) -> list[Finding]:
     try:
         model.model_validate(data)
     except ValidationError as err:
@@ -176,3 +177,35 @@ def _count(annotation: Any) -> str:
     if high is not None:
         return f"at most {high} items"
     return f"at least {low} items"
+
+
+def visible_words(slide: SlideBase) -> int:
+    """Words in the slide's layout fields: text, list-of-text items and the text keys of
+    records, in nested lists too. Numbers, integers, booleans, choices, link targets and
+    references to another field's items are not words, empty places count none, and the
+    common slide fields (notes, source, tags …) are not shown by the layout."""
+    fields = type(slide).model_fields
+    return sum(
+        _words(getattr(slide, name), info.rebuild_annotation())
+        for name, info in fields.items()
+        if name not in SlideBase.model_fields
+    )
+
+
+def _words(value: Any, annotation: Any) -> int:
+    kind, metadata = unwrap(annotation)
+    if LINK in metadata or REF in metadata or get_origin(kind) is Literal:
+        return 0
+    if isinstance(value, str):
+        return len(value.split())
+    if isinstance(value, BaseModel):
+        record = type(value).model_fields
+        return sum(
+            _words(getattr(value, k), f.rebuild_annotation()) for k, f in record.items()
+        )
+    if isinstance(value, list):
+        item = get_args(kind)[0] if get_origin(kind) is list else Any
+        return sum(_words(v, item) for v in value)
+    if isinstance(value, dict):
+        return sum(_words(v, Any) for v in value.values())
+    return 0

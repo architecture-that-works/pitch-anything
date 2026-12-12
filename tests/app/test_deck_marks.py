@@ -1,4 +1,4 @@
-"""Working marks (src/deck/marks.py, ADR-006): while a deck is in the making, each open slide
+"""Working marks (src/deck/open_slides.py, ADR-006): while a deck is in the making, each open slide
 shows an owner chip and every slide a draft note; ``--final`` refuses a deck with open slides
 and otherwise writes no mark; ``owners`` lists each owner's open slides. Checked on the built
 HTML text, the exit codes and the printed lines (ADR-012)."""

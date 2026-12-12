@@ -11,10 +11,10 @@ from typing import Any
 import yaml
 
 from src.deck.build import main
+from src.deck.check import visible_words
 from src.deck.contract import split_contract
 from src.deck.layouts import LAYOUTS_DIR, load_layouts, models
 from src.deck.loader import read_deck, to_deck
-from src.deck.words import visible_words
 from src.files import FileSystem
 from src.styles.contract import KIND_HUES
 

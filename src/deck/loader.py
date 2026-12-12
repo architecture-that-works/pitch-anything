@@ -44,7 +44,7 @@ def read_deck(source: DeckSource, path: Path) -> Any:
 
 
 def to_deck(data: Mapping[str, Any], layouts: Mapping[str, type[SlideBase]]) -> Deck:
-    """The typed deck; call it once ``validate_deck`` has no findings for ``data``."""
+    """The typed deck; call it once ``check_deck`` has no findings for ``data``."""
     return Deck(
         meta=DeckMeta.model_validate(data["meta"]),
         slides=tuple(layouts[s["pattern"]].model_validate(s) for s in data["slides"]),
