@@ -26,32 +26,60 @@ STYLES_PATH = Path(__file__).parent / "styles.yaml"
 _TOP_KEYS = ("default", "families", "styles")
 _FAMILY_KEYS = ("label", *MODES)
 _HEX = re.compile(r"#[0-9A-Fa-f]{6}")
+_NAME = re.compile(r"[a-z0-9][a-z0-9-]*")
 # A font stack is inlined into CSS: nothing that could end the declaration or the block.
 _FONT = re.compile(r"[^;{}<>\\]+")
 
 
 def load_styles(reader: Reader, path: Path = STYLES_PATH) -> StyleRegistry:
     """The checked registry at ``path``, or StyleError naming what fails."""
+    data = read_yaml(reader, path)
+    _check_keys(data, _TOP_KEYS, "the style registry")
+    return parse_registry(data["families"], data["styles"], data["default"])
+
+
+def read_yaml(reader: Reader, path: Path) -> Any:
+    """The YAML at ``path``, parsed safely, or StyleError naming the file."""
     try:
-        data = yaml.safe_load(reader.read_text(path))
+        return yaml.safe_load(reader.read_text(path))
     except (OSError, UnicodeDecodeError, yaml.YAMLError) as err:
         raise StyleError(f"{path.name}: cannot be loaded ({err})") from err
-    _check_keys(data, _TOP_KEYS, "the style registry")
-    styles = _mapping(data["styles"], "styles")
+
+
+def parse_registry(
+    families: Any, styles: Any, default: str | None = None, by_variant: bool = False
+) -> StyleRegistry:
+    """The checked registry of ``families`` and ``styles`` in the shape of styles.yaml, the
+    one check every style passes. It starts in ``default``, or the first family's light style.
+    A finding names the style, or with ``by_variant`` its ``<family>/<variant>`` as a brand
+    pack's findings do; every contrast failure is one line."""
+    styles = _mapping(styles, "styles")
+    checked = _families(_mapping(families, "families"), styles)
+    label = {
+        getattr(f, mode): f"{f.name}/{mode}" if by_variant else getattr(f, mode)
+        for f in checked
+        for mode in MODES
+    }
     registry = StyleRegistry(
-        families=_families(_mapping(data["families"], "families"), styles),
-        styles={name: _style(str(name), tokens) for name, tokens in styles.items()},
-        default=data["default"],
+        families=checked,
+        styles={
+            str(name): _style(str(name), tokens, label[name])
+            for name, tokens in styles.items()
+        },
+        default=default or checked[0].light,
     )
     if registry.default not in registry.styles:
         known = ", ".join(registry.names())
         raise StyleError(
             f"default {registry.default!r} is unknown; known styles: {known}"
         )
-    for style in registry.styles.values():
-        failures = check_contrast(style)
-        if failures:
-            raise StyleError(f"{style.name}: {'; '.join(map(str, failures))}")
+    lines = [
+        f"{label[style.name]}: {failure}"
+        for style in registry.styles.values()
+        for failure in check_contrast(style)
+    ]
+    if lines:
+        raise StyleError("\n".join(lines))
     return registry
 
 
@@ -76,6 +104,10 @@ def _families(data: dict[Any, Any], styles: dict[Any, Any]) -> tuple[Family, ...
     owner: dict[str, str] = {}
     families = []
     for name, body in data.items():
+        _check_name(name, "family")
+        for mode in MODES:
+            if isinstance(body, dict) and body.get(mode) in (None, ""):
+                raise StyleError(f"{name}/{mode}: missing variant")
         _check_keys(body, _FAMILY_KEYS, f"family {name}")
         for mode in MODES:
             style = body[mode]
@@ -92,29 +124,41 @@ def _families(data: dict[Any, Any], styles: dict[Any, Any]) -> tuple[Family, ...
             Family(str(name), str(body["label"]), body["light"], body["dark"])
         )
     for style in styles:
+        _check_name(style, "style")
         if style not in owner:
             raise StyleError(f"{style}: is in no family")
     return tuple(families)
 
 
-def _style(name: str, data: Any) -> Style:
+def _check_name(name: Any, kind: str) -> None:
+    # A name becomes a CSS selector and an HTML attribute value, so it is kept plain.
+    if not isinstance(name, str) or not _NAME.fullmatch(name):
+        raise StyleError(
+            f"{kind} {name!r}: a name is lowercase letters, digits and hyphens"
+        )
+
+
+def _style(name: str, data: Any, label: str) -> Style:
+    """The style ``name``; every finding is prefixed with ``label``."""
     if not isinstance(data, dict):
-        raise StyleError(f"{name}: must be a mapping of tokens")
+        raise StyleError(f"{label}: must be a mapping of tokens")
     unknown = sorted(
         str(k) for k in data if k not in TOKENS and k not in OPTIONAL_TOKENS
     )
     if unknown:
-        raise StyleError(f"{name}: token {unknown[0]} is not in the contract")
+        raise StyleError(f"{label}: token {unknown[0]} is not in the contract")
     for token, kind in TOKENS.items():
         if token not in data:
-            raise StyleError(f"{name}: token {token} is missing")
+            raise StyleError(f"{label}: token {token} is missing")
         value = data[token]
         pattern = _HEX if kind == COLOR else _FONT
         if not isinstance(value, str) or not pattern.fullmatch(value.strip()):
             expected = "a #rrggbb colour" if kind == COLOR else "a font-family stack"
-            raise StyleError(f"{name}: token {token} must be {expected}, got {value!r}")
+            raise StyleError(
+                f"{label}: token {token} must be {expected}, got {value!r}"
+            )
     optional = {
-        token: _optional(name, token, kind, data[token])
+        token: _optional(label, token, kind, data[token])
         for token, kind in OPTIONAL_TOKENS.items()
         if token in data
     }

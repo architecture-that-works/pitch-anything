@@ -12,7 +12,7 @@ import pytest
 import yaml
 from markupsafe import escape
 
-from src.brand.contract import OPTIONAL_TOKENS, SCRIM_TOKENS, TOKENS
+from src.brand.contract import MARK_SLOTS, OPTIONAL_TOKENS, SCRIM_TOKENS, TOKENS
 from src.deck.build import main
 from src.deck.contract import PATTERNS_DIR, load_patterns, models
 from src.deck.files import FileSystem
@@ -326,8 +326,18 @@ def test_every_token_a_layout_reads_is_a_contract_or_tracker_token(path: Path) -
     roots = re.findall(r":root \{([^}]*)\}", ENGINE_CSS.read_text(encoding="utf-8"))
     assert roots
     motion = {*re.findall(r"(--motion-[\w-]+):", "".join(roots)), "--enter-index"}
+    # A mark slot is a property the page sets from the family's mark, never a file name.
+    marks = {f"--mark-{slot}" for slot in MARK_SLOTS}
 
-    assert used <= {*TOKENS, *OPTIONAL_TOKENS, *SCRIM_TOKENS, *TRACKER_TOKENS, *motion}
+    allowed = {
+        *TOKENS,
+        *OPTIONAL_TOKENS,
+        *SCRIM_TOKENS,
+        *TRACKER_TOKENS,
+        *motion,
+        *marks,
+    }
+    assert used <= allowed
 
 
 def test_only_the_layouts_a_deck_uses_ship_their_css(tmp_path: Path) -> None:

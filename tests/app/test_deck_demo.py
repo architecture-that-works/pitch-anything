@@ -41,6 +41,9 @@ class FakeFiles:
             raise FileNotFoundError(2, "No such file or directory")
         return value
 
+    def exists(self, path: Path) -> bool:
+        return path in self.files or FileSystem().exists(path)
+
     def size(self, path: Path) -> int:
         if path in self.sizes:
             return self.sizes[path]

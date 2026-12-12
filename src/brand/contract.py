@@ -110,6 +110,11 @@ SCRIM_TOKENS = ("--scrim", "--scrim-mark")
 Mode = Literal["light", "dark"]
 MODES: tuple[Mode, ...] = ("light", "dark")
 
+# The named places a layout puts a brand pack's marks; never a file name. The page carries a
+# slot's mark as the CSS property ``--mark-<slot>`` of each style whose family has it.
+MARK_SLOTS: tuple[str, ...] = ("primary", "secondary")
+BUILT_IN = "built-in"
+
 
 class StyleError(Exception):
     """A style registry that cannot be used; the message names the style and the token, or
@@ -140,10 +145,15 @@ class Style:
 
 @dataclass(frozen=True)
 class Family:
+    """A family's light and dark style, where it comes from (``built-in`` or a brand pack's
+    name) and its marks: slot -> a ``data:`` URI, inlined so the page stays one file."""
+
     name: str
     label: str
     light: str
     dark: str
+    source: str = BUILT_IN
+    marks: Mapping[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)

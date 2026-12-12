@@ -41,6 +41,9 @@ class FakeFiles:
     def read_bytes(self, path: Path) -> bytes:
         return FileSystem().read_bytes(path)
 
+    def exists(self, path: Path) -> bool:
+        return path == DECK or FileSystem().exists(path)
+
     def size(self, path: Path) -> int:
         return FileSystem().size(path)
 
