@@ -5,11 +5,12 @@ holds the contract header, the markup and the layout's own CSS in one ``<style>`
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
+from functools import cache
 from pathlib import Path
 
 from src.deck.contract import layout_model, split_contract
 from src.deck.structure import SlideBase
-from src.files import Reader
+from src.files import FileSystem, Reader
 
 LAYOUTS_DIR = Path(__file__).parents[1] / "layouts"
 _STYLE = re.compile(r"\n?<style>\n(?P<css>.*?)</style>\n?", re.DOTALL)
@@ -41,7 +42,20 @@ def split_style(text: str) -> Template:
 
 def load_layouts(reader: Reader, folder: Path = LAYOUTS_DIR) -> dict[str, Layout]:
     """Every layout in ``folder``, by name: each folder holding its own ``<name>.html``,
-    contract first. A folder without that file is not a layout and is passed over."""
+    contract first. A folder without that file is not a layout and is passed over. From the
+    real file system a folder is read once per process: its layouts do not change while a
+    command runs, and reading them is most of what a build costs."""
+    if type(reader) is FileSystem:
+        return dict(_layouts_on_disk(folder))
+    return _read_layouts(reader, folder)
+
+
+@cache
+def _layouts_on_disk(folder: Path) -> dict[str, Layout]:
+    return _read_layouts(FileSystem(), folder)
+
+
+def _read_layouts(reader: Reader, folder: Path) -> dict[str, Layout]:
     layouts: dict[str, Layout] = {}
     for name in reader.list_folders(folder):
         path = folder / name / f"{name}.html"
