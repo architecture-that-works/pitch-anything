@@ -7,7 +7,7 @@ from pathlib import Path
 from jinja2 import DictLoader, Environment, StrictUndefined, meta
 from markupsafe import Markup
 
-from src.brand.contract import StyleRegistry
+from src.brand.contract import MARK_SLOTS, StyleRegistry
 from src.brand.page import style_css, switch_data
 from src.deck.contract import Pattern, Template, load_partials
 from src.deck.files import Reader
@@ -43,7 +43,8 @@ def load_assets(reader: Reader, patterns: Mapping[str, Pattern]) -> EngineAssets
 def render(deck: Deck, assets: EngineAssets, styles: StyleRegistry, start: str) -> str:
     """One HTML5 document: every style, the engine CSS, the CSS of each layout the deck uses
     (and of the partials those include), script and every slide inlined, all deck text
-    escaped. The root starts in style ``start``; the page script switches it."""
+    escaped. The root starts in style ``start``; the page script switches it. Every layout
+    reads ``marks.<slot>``, true when a family on the page has that mark; never a file."""
     bodies = {name: t.body for name, t in assets.templates.items()}
     env = Environment(
         loader=DictLoader({_SHELL: assets.shell, **bodies}),
@@ -73,4 +74,7 @@ def render(deck: Deck, assets: EngineAssets, styles: StyleRegistry, start: str) 
         js=Markup(assets.js),
         style_css=Markup(style_css(styles)),
         switch_data=Markup(switch_data(styles, start)),
+        marks={
+            slot: any(slot in f.marks for f in styles.families) for slot in MARK_SLOTS
+        },
     )

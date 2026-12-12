@@ -16,5 +16,9 @@ class Settings(BaseSettings):
     log_line_width: int = 120
     log_dir: Path = Path("logs")
 
+    # Brand pack folders, outside this repository (ADR-001, ADR-009); JSON in the environment,
+    # e.g. BRAND_PACKS='["/path/to/pack"]'. The build's --brand-pack option replaces it.
+    brand_packs: list[Path] = []
+
 
 settings = Settings()

@@ -22,6 +22,7 @@ With the server running, open `http://localhost:8000` (the project page) and
 | Path | Holds |
 |---|---|
 | `src/` | Application code: `src/main.py` (the server), `src/config.py` (typed settings from `.env`), `src/utils/` (generic `m_*.py` modules) |
+| [`docs/EXTENDING.md`](docs/EXTENDING.md) | How to extend the decks — make a brand pack that gives a deck an organisation's look without it entering this repository |
 | [`tests/README.md`](tests/README.md) | The map of what is tested where and how |
 | [`docs/adr/`](docs/adr/ADR-000-template-architecture-decision.md) | This project's Architecture Decision Records — ADR-000 is the blank form; add ADR-001 onwards |
 | [`CONTEXT.md`](CONTEXT.md) | Glossary, Module Map, architectural constraints — what the project *is* |

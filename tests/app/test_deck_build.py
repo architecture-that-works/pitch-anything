@@ -42,6 +42,12 @@ class FakeFiles:
             return self.files[path]
         return FileSystem().read_text(path)
 
+    def read_bytes(self, path: Path) -> bytes:
+        return FileSystem().read_bytes(path)
+
+    def exists(self, path: Path) -> bool:
+        return path in self.files or FileSystem().exists(path)
+
     def list_names(self, folder: Path, suffix: str) -> list[str]:
         return FileSystem().list_names(folder, suffix)
 
@@ -430,4 +436,7 @@ def test_a_style_failing_contrast_on_a_gradient_fails_the_build(
     assert err.startswith(
         "glow-light: --text on --card over --bg-gradient stop 2 (#C9C3E0) is "
     )
-    assert err.count("\n") == 1
+    # One line per failing pair, each naming the style.
+    lines = err.splitlines()
+    assert len(lines) == 4
+    assert all(line.startswith("glow-light: --") for line in lines)
