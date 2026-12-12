@@ -1,4 +1,4 @@
-"""The demo layout (src/deck/patterns/demo.html, src/deck/media.py, ADR-002, ADR-003): a slide
+"""The demo layout (src/deck/patterns/demo.html, src/html/media.py, ADR-002, ADR-003): a slide
 showing a recorded demo builds into one HTML file with its poster inlined; a small clip is
 inlined, a large or online clip is linked and named by the build, and a slide without a clip
 shows where the clip lives. All checked on the built HTML text, no browser (ADR-012)."""
@@ -11,8 +11,8 @@ import pytest
 import yaml
 
 from src.deck.build import main
-from src.deck.files import FileSystem
-from src.deck.media import EMBED_LIMIT
+from src.files import FileSystem
+from src.html.media import EMBED_LIMIT
 
 DECK = Path("/decks/deck.yaml")
 OUT = Path("/decks/build/deck.html")
@@ -154,7 +154,7 @@ def test_a_large_clip_on_another_drive_is_linked_by_an_absolute_file_url(
         raise ValueError("path is on mount 'D:', start on mount 'C:'")
 
     # On Windows, relpath raises when the clip and the output sit on different drives.
-    monkeypatch.setattr("src.deck.media.os.path.relpath", other_drive)
+    monkeypatch.setattr("src.html.media.os.path.relpath", other_drive)
     code = main([str(DECK)], files)
 
     assert code == 0

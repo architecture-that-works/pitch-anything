@@ -17,11 +17,11 @@ from src.deck.contract import (
     split_contract,
     split_style,
 )
-from src.deck.files import FileSystem
 from src.deck.loader import read_deck
 from src.deck.schema import build_deck_schema
 from src.deck.structure import TYPES, DefinitionError, Status
 from src.deck.validate import validate_deck
+from src.files import FileSystem
 
 FIXTURES = Path(__file__).parent / "fixtures" / "deck_structure"
 PATTERNS = models(load_patterns(FileSystem()))

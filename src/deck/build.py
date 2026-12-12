@@ -22,13 +22,13 @@ from pathlib import Path
 
 from src.config import Settings, settings
 from src.deck.contract import load_patterns, models
-from src.deck.files import Files, FileSystem
 from src.deck.loader import read_deck, start_style, to_deck
 from src.deck.marks import open_slides
-from src.deck.media import resolve_media
-from src.deck.render import load_assets, render
 from src.deck.structure import DeckError
 from src.deck.validate import validate_deck
+from src.files import Files, FileSystem
+from src.html.media import resolve_media
+from src.html.render import load_assets, render
 from src.styles.contract import StyleError, StyleRegistry
 from src.styles.packs import load_packs
 from src.styles.registry import load_styles

@@ -10,8 +10,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
-from src.deck.files import Reader
 from src.deck.structure import Deck, DeckError
+from src.files import Reader
 
 # The largest local clip inlined into the HTML; a larger one is linked beside it.
 EMBED_LIMIT = 25 * 1024 * 1024

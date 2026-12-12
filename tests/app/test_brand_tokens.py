@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from src.deck.files import FileSystem
+from src.files import FileSystem
 from src.styles.colour import contrast_ratio, luminance, over
 from src.styles.contract import (
     KIND_HUES,

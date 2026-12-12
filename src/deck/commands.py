@@ -16,12 +16,12 @@ from pathlib import Path
 from typing import Any
 
 from src.deck.contract import load_patterns, models
-from src.deck.files import Files, FileSystem
 from src.deck.loader import read_deck, to_deck
 from src.deck.marks import open_slides, owner_lines
 from src.deck.schema import build_deck_schema
 from src.deck.structure import DeckError, SlideBase
 from src.deck.validate import validate_deck
+from src.files import Files, FileSystem
 
 
 def main(argv: list[str] | None = None, files: Files | None = None) -> int:

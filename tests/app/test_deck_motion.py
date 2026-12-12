@@ -7,11 +7,11 @@ from pathlib import Path
 
 from src.deck.build import main
 from src.deck.contract import PATTERNS_DIR
-from src.deck.files import FileSystem
+from src.files import FileSystem
 from src.styles.contract import OPTIONAL_TOKENS, TOKENS
 from src.styles.registry import load_styles
 
-ENGINE_CSS = PATTERNS_DIR.parent / "engine" / "deck.css"
+ENGINE_CSS = PATTERNS_DIR.parents[1] / "html" / "deck.css"
 LAYOUT_FILES = sorted(PATTERNS_DIR.glob("*.html"))
 
 MOTION = """\

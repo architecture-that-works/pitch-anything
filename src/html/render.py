@@ -1,5 +1,9 @@
-"""Rendering a deck into one self-contained HTML document. ``render`` is pure: no I/O."""
+"""Rendering a deck into one self-contained HTML document: the page shell, the engine CSS and
+script beside this file, each used layout, and what the page carries of the style registry (one
+scoped CSS block per style and the switch data the page script reads). ``render`` is pure: no
+I/O."""
 
+import json
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -8,15 +12,18 @@ from jinja2 import DictLoader, Environment, StrictUndefined, meta
 from markupsafe import Markup
 
 from src.deck.contract import Pattern, Template, load_partials
-from src.deck.files import Reader
 from src.deck.marks import open_slides
-from src.deck.media import SlideMedia
 from src.deck.structure import Deck
-from src.styles.contract import MARK_SLOTS, StyleRegistry
-from src.styles.page import style_css, switch_data
+from src.files import Reader
+from src.html.media import SlideMedia
+from src.styles.colour import rgb_alpha
+from src.styles.contract import MARK_SLOTS, SCRIM, Gradient, StyleRegistry
+from src.styles.tokens import ResolvedTokens, resolve_tokens
 
 _HERE = Path(__file__).parent
 _SHELL = "shell"
+# A translucent surface is emitted with its opacity folded in, ready to paint.
+_OPACITY_OF = {"--card": "--card-opacity", "--inset": "--inset-opacity"}
 
 
 @dataclass(frozen=True)
@@ -33,11 +40,10 @@ class EngineAssets:
 def load_assets(reader: Reader, patterns: Mapping[str, Pattern]) -> EngineAssets:
     """The engine's own files and partials, read through ``reader``, with the loaded
     layouts."""
-    engine = _HERE / "engine"
     return EngineAssets(
-        shell=reader.read_text(engine / "shell.html"),
-        css=reader.read_text(engine / "deck.css"),
-        js=reader.read_text(engine / "deck.js"),
+        shell=reader.read_text(_HERE / "shell.html"),
+        css=reader.read_text(_HERE / "deck.css"),
+        js=reader.read_text(_HERE / "deck.js"),
         templates={**load_partials(reader), **patterns},
     )
 
@@ -91,3 +97,44 @@ def render(
             slot: any(slot in f.marks for f in styles.families) for slot in MARK_SLOTS
         },
     )
+
+
+def style_css(registry: StyleRegistry) -> str:
+    """One ``:root[data-style="<name>"]`` block per style, setting every resolved token and,
+    as ``--mark-<slot>``, each mark its family carries (so a mark follows the live switch),
+    after one ``:root`` block setting the engine scrim."""
+    scrim = rgb_alpha(SCRIM.backing, SCRIM.alpha)
+    blocks = [f":root {{ --scrim: {scrim}; --scrim-mark: {SCRIM.mark}; }}"]
+    for style in registry.styles.values():
+        resolved = resolve_tokens(style)
+        marks = registry.family_of(style.name)[0].marks
+        body = " ".join(
+            [f"{token}: {_css_value(resolved, token)};" for token in resolved.values]
+            + [f'--mark-{slot}: url("{uri}");' for slot, uri in marks.items()]
+        )
+        blocks.append(f':root[data-style="{style.name}"] {{ {body} }}')
+    return "\n".join(blocks)
+
+
+def _css_value(resolved: ResolvedTokens, token: str) -> str:
+    value = resolved.values[token]
+    if isinstance(value, Gradient):
+        return f"linear-gradient({value.angle:g}deg, {', '.join(value.stops)})"
+    if not isinstance(value, str):
+        return f"{value:g}"
+    if token in _OPACITY_OF:
+        return rgb_alpha(value, resolved.opacity(_OPACITY_OF[token]))
+    return value
+
+
+def switch_data(registry: StyleRegistry, start_style: str) -> str:
+    """The families and the starting family and mode, as JSON safe inside a script block."""
+    family, mode = registry.family_of(start_style)
+    data = {
+        "families": [
+            {"name": f.name, "label": f.label, "light": f.light, "dark": f.dark}
+            for f in registry.families
+        ],
+        "start": {"family": family.name, "mode": mode},
+    }
+    return json.dumps(data).replace("<", "\\u003c")

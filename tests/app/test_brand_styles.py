@@ -6,11 +6,11 @@ from pathlib import Path
 import pytest
 import yaml
 
-from src.deck.files import FileSystem
+from src.files import FileSystem
+from src.html.render import style_css
 from src.styles.colour import contrast_ratio, over
 from src.styles.contract import SCRIM, TOKENS, Scrim, Style, StyleError
 from src.styles.contrast import check_contrast, check_scrim
-from src.styles.page import style_css
 from src.styles.registry import STYLES_PATH, load_styles
 
 REGISTRY = Path("/brand/styles.yaml")

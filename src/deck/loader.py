@@ -8,8 +8,8 @@ from typing import Any
 
 import yaml
 
-from src.deck.files import DeckSource
 from src.deck.structure import Deck, DeckError, DeckMeta, SlideBase
+from src.files import DeckSource
 from src.styles.contract import StyleRegistry
 
 

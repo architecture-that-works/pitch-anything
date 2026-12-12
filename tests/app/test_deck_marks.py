@@ -9,7 +9,7 @@ import pytest
 
 from src.deck import commands
 from src.deck.build import main
-from src.deck.files import FileSystem
+from src.files import FileSystem
 
 TEAM = Path(__file__).parent / "fixtures" / "deck_marks" / "team.yaml"
 DECK = Path("/decks/team.yaml")

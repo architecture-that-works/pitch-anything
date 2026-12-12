@@ -13,7 +13,6 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field, create_model
 
 from src.deck import rules
-from src.deck.files import Reader
 from src.deck.structure import (
     REF,
     TYPES,
@@ -21,6 +20,7 @@ from src.deck.structure import (
     RequiredText,
     SlideBase,
 )
+from src.files import Reader
 
 PATTERNS_DIR = Path(__file__).parent / "patterns"
 _HEADER = re.compile(r"\A<!-- contract\n(?P<yaml>.*?)\n-->\n", re.DOTALL)

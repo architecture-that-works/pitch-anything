@@ -14,14 +14,14 @@ from markupsafe import escape
 
 from src.deck.build import main
 from src.deck.contract import PATTERNS_DIR, load_patterns, models
-from src.deck.files import FileSystem
 from src.deck.loader import read_deck, to_deck
 from src.deck.words import visible_words
+from src.files import FileSystem
 from src.styles.contract import MARK_SLOTS, OPTIONAL_TOKENS, SCRIM_TOKENS, TOKENS
 
 FIXTURES = Path(__file__).parent / "fixtures"
 CATALOG = FIXTURES / "catalog.yaml"
-ENGINE_CSS = PATTERNS_DIR.parent / "engine" / "deck.css"
+ENGINE_CSS = PATTERNS_DIR.parents[1] / "html" / "deck.css"
 LAYOUT_FILES = sorted(PATTERNS_DIR.glob("*.html"))
 KNOWN = sorted(load_patterns(FileSystem()))
 # A raw colour: a hex colour or a colour function (ADR-005); layouts use tokens instead.

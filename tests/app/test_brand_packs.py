@@ -11,7 +11,7 @@ from brand_pack import PNG, SVG, write_pack
 
 from src.config import Settings
 from src.deck.build import main
-from src.deck.files import FileSystem
+from src.files import FileSystem
 from src.styles.contract import StyleError
 from src.styles.packs import load_marks
 

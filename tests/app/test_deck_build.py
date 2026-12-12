@@ -8,7 +8,7 @@ import pytest
 import yaml
 
 from src.deck.build import main
-from src.deck.files import FileSystem
+from src.files import FileSystem
 from src.styles.contract import OPTIONAL_TOKENS, TOKENS, Gradient
 from src.styles.registry import STYLES_PATH, load_styles
 from src.styles.tokens import resolve_tokens
@@ -321,9 +321,7 @@ def test_a_built_deck_holds_every_style_and_starts_in_meta_style() -> None:
 
 
 def test_the_engine_css_uses_contract_tokens_only() -> None:
-    css = (Path(__file__).parents[2] / "src/deck/engine/deck.css").read_text(
-        encoding="utf-8"
-    )
+    css = (Path(__file__).parents[2] / "src/html/deck.css").read_text(encoding="utf-8")
 
     assert re.search(r"#[0-9A-Fa-f]{3,8}\b", css) is None
     assert "rgb" not in css and "hsl" not in css
