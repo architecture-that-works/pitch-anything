@@ -1,4 +1,5 @@
-"""Building a deck.yaml into one self-contained HTML file (src/deck/), by what the build does."""
+"""Building a deck.yaml into one self-contained HTML file (`pitch build`: src/cli.py, src/html/),
+by what the build does."""
 
 import json
 import re
@@ -11,12 +12,19 @@ import pytest
 import yaml
 
 from src.cli import main
+from src.deck import build as first_build
+from src.deck.layouts import load_layouts
 from src.files import FileSystem
 from src.styles.contract import OPTIONAL_TOKENS, TOKENS, Gradient
 from src.styles.registry import STYLES_PATH, load_styles
 from src.styles.tokens import resolve_tokens
 
 ROOT = Path(__file__).parents[2]
+# Every layout and every style is named in a message or carried by the page: read from the
+# layout folders and the registry, so that adding one changes no line here.
+LAYOUT_NAMES = ", ".join(sorted(load_layouts(FileSystem())))
+STYLES = load_styles(FileSystem())
+STYLE_NAMES = ", ".join(sorted(STYLES.styles))
 DECK = Path("/decks/deck.yaml")
 OUT = Path("/decks/build/deck.html")
 
@@ -169,11 +177,7 @@ SLIDE = "  - pattern: cover\n    title: A\n"
         ),
         (
             "meta:\n  title: T\nslides:\n  - pattern: gallery\n    title: A\n",
-            (
-                "slide 1: unknown pattern 'gallery'; known patterns: agenda, brief, cards, "
-                "chapter, closing, compare, cover, demo, journey, layers, quote, split, "
-                "statement, stats, timeline"
-            ),
+            f"slide 1: unknown pattern 'gallery'; known patterns: {LAYOUT_NAMES}",
         ),
         (
             "meta:\n  title: T\nslides:\n  - title: A\n",
@@ -181,7 +185,7 @@ SLIDE = "  - pattern: cover\n    title: A\n"
         ),
         (
             "meta:\n  title: T\nslides:\n  - pattern: [cover]\n    title: A\n",
-            "known patterns: agenda, brief, cards",
+            f"known patterns: {LAYOUT_NAMES}",
         ),
         (
             "meta:\n  title: T\nslides:\n  - pattern: cover\n",
@@ -198,10 +202,7 @@ SLIDE = "  - pattern: cover\n    title: A\n"
         ("meta: [unclosed\n", "not valid YAML"),
         (
             "meta:\n  title: T\n  style: x\nslides:\n" + SLIDE,
-            (
-                "deck.yaml: meta.style 'x' is unknown; known styles: "
-                "atw-chartroom, atw-night, neutral-dark, neutral-light"
-            ),
+            f"deck.yaml: meta.style 'x' is unknown; known styles: {STYLE_NAMES}",
         ),
         (
             "meta:\n  title: T\n  style: [x]\nslides:\n" + SLIDE,
@@ -310,6 +311,9 @@ def test_the_first_build_command_builds_the_same_file_as_pitch_build(
     assert (run.returncode, run.stderr) == (0, "")
     assert run.stdout == f"wrote {first} (2 slides)\n"
     assert first.read_bytes() == (tmp_path / "pitch.html").read_bytes()
+    # Called as a function it is the same command.
+    assert first_build.main([str(deck), "-o", str(tmp_path / "called.html")]) == 0
+    assert (tmp_path / "called.html").read_bytes() == first.read_bytes()
 
 
 COVER = """\
@@ -335,12 +339,7 @@ def test_a_built_deck_holds_every_style_and_starts_in_meta_style() -> None:
 
     assert '<html lang="en" data-style="neutral-light">' in page
     blocks = dict(re.findall(r':root\[data-style="([a-z-]+)"\] \{([^}]*)\}', page))
-    assert sorted(blocks) == [
-        "atw-chartroom",
-        "atw-night",
-        "neutral-dark",
-        "neutral-light",
-    ]
+    assert sorted(blocks) == sorted(STYLES.styles)
     for body in blocks.values():
         for token in (*TOKENS, *OPTIONAL_TOKENS):
             assert f"{token}: " in body
@@ -350,8 +349,7 @@ def test_a_built_deck_holds_every_style_and_starts_in_meta_style() -> None:
     assert data is not None
     looks = json.loads(data.group(1))
     assert [(f["name"], f["light"], f["dark"]) for f in looks["families"]] == [
-        ("atw", "atw-chartroom", "atw-night"),
-        ("neutral", "neutral-light", "neutral-dark"),
+        (f.name, f.light, f.dark) for f in STYLES.families
     ]
     assert looks["start"] == {"family": "neutral", "mode": "light"}
 

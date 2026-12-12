@@ -33,19 +33,20 @@ def load(data: dict):
     return load_styles(FakeReader(yaml.safe_dump(data, sort_keys=False)), REGISTRY)
 
 
-def test_the_shipped_registry_holds_four_styles_in_two_families() -> None:
+def test_the_shipped_registry_holds_the_first_two_families_and_every_style_passes() -> (
+    None
+):
     registry = load_styles(FileSystem())
 
-    assert [(f.name, f.light, f.dark) for f in registry.families] == [
+    # The families the first talks were written in stay; a new family is added beside them.
+    assert [(f.name, f.light, f.dark) for f in registry.families][:2] == [
         ("atw", "atw-chartroom", "atw-night"),
         ("neutral", "neutral-light", "neutral-dark"),
     ]
-    assert registry.names() == [
-        "atw-chartroom",
-        "atw-night",
-        "neutral-dark",
-        "neutral-light",
-    ]
+    assert registry.names() == sorted(registry.styles)
+    assert {s for f in registry.families for s in (f.light, f.dark)} == set(
+        registry.styles
+    )
     assert registry.default == "atw-night"
     for style in registry.styles.values():
         assert set(style.tokens) == set(TOKENS)

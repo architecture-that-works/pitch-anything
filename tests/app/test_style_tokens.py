@@ -68,15 +68,15 @@ def test_compositing_and_contrast_follow_wcag() -> None:
     assert contrast_ratio("#000000", "#FFFFFF") == pytest.approx(21.0)
 
 
-@pytest.mark.parametrize(
-    ("name", "dark_page"),
-    [
-        ("atw-night", True),
-        ("atw-chartroom", False),
-        ("neutral-dark", True),
-        ("neutral-light", False),
-    ],
-)
+# Every shipped style, by name and whether it is its family's dark one: read from the registry.
+SHIPPED = [
+    (name, mode == "dark")
+    for family in load_styles(FileSystem()).families
+    for mode, name in (("dark", family.dark), ("light", family.light))
+]
+
+
+@pytest.mark.parametrize(("name", "dark_page"), SHIPPED)
 def test_every_default_is_computed_from_the_required_tokens(
     name: str, dark_page: bool
 ) -> None:
@@ -117,9 +117,7 @@ def test_every_default_is_computed_from_the_required_tokens(
 KINDS = [f"--kind-{n}" for n in range(1, 5)]
 
 
-@pytest.mark.parametrize(
-    "name", ["atw-night", "atw-chartroom", "neutral-dark", "neutral-light"]
-)
+@pytest.mark.parametrize("name", [name for name, _ in SHIPPED])
 def test_kind_defaults_tint_the_background_and_pass_their_pairs(name: str) -> None:
     style = load_styles(FileSystem()).get(name)
     bg, text = style.tokens["--bg"], style.tokens["--text"]

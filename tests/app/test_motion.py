@@ -113,16 +113,16 @@ def test_the_timeline_events_are_three_build_steps_in_the_deck_order(
     assert titles == ["First draft", "Prototype", "Rebuild"]
 
 
-def test_only_timeline_and_compare_declare_build_steps() -> None:
+def test_timeline_and_compare_declare_build_steps() -> None:
     stepped = [p.name for p in LAYOUT_FILES if "data-step" in p.read_text("utf-8")]
 
-    assert stepped == ["compare.html", "timeline.html"]
+    assert {"compare.html", "timeline.html"} <= set(stepped)
 
 
 def test_stats_agenda_and_cards_enter_in_sequence() -> None:
     sequenced = [p.name for p in LAYOUT_FILES if "data-enter" in p.read_text("utf-8")]
 
-    assert sequenced == ["agenda.html", "cards.html", "stats.html"]
+    assert {"agenda.html", "cards.html", "stats.html"} <= set(sequenced)
 
 
 # The page script: steps before slides, jumps fully built, count-up on stage slides only.
@@ -266,5 +266,5 @@ def test_the_page_is_identical_apart_from_the_style_whichever_style_starts_it(
     styles = list(load_styles(FileSystem()).styles)
     pages = {masked(s) for s in styles}
 
-    assert len(styles) == 4
+    assert len(styles) >= 4
     assert len(pages) == 1
