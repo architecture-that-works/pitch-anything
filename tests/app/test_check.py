@@ -30,6 +30,7 @@ INVALID = {
     "bad_value": (1, "status", "bad-value"),
     "missing_field": (0, "title", "missing-field"),
     "unknown_key": (1, "source", "unknown-key"),
+    "unknown_deck_key": (0, "appendix", "unknown-field"),
     "unknown_pattern": (2, "pattern", "unknown-pattern"),
 }
 
