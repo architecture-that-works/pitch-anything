@@ -1,0 +1,7 @@
+# The example of the chapter layout, invented content only (ADR-009). The layout tests build
+# `slide` and check that the page shows its text.
+slide:
+  pattern: chapter
+  part: Part two
+  title: Options on the table
+  line: Each one priced, each one tested

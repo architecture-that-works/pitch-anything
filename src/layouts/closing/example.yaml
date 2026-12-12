@@ -1,0 +1,21 @@
+# The example of the closing layout, invented content only (ADR-009). The layout tests build
+# `slide` and check that the page shows its text; each `breaks` row changes it and names
+# the one line the build then fails with.
+slide:
+  pattern: closing
+  kicker: Your turn
+  title: What will your next deck say?
+  sub: Start from one layout and grow.
+  byline: The deck team
+  links:
+    - {label: example.org/decks, url: "https://example.org/decks"}
+    - {label: Write to us, url: "mailto:team@example.org"}
+# Fields that steer the layout or name a file or a link target: not shown as text.
+not_shown: [url]
+breaks:
+  - case: script link
+    set: {links.0.url: "javascript:alert(1)"}
+    fails: "'links[1].url' must be a link starting with http"
+  - case: upper-case scheme
+    set: {links.0.url: "HTTPS://example.org"}
+    fails: "'links[1].url' must be a link starting with http"

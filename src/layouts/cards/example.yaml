@@ -1,0 +1,15 @@
+# The example of the cards layout, invented content only (ADR-009). The layout tests build
+# `slide` and check that the page shows its text; each `breaks` row changes it and names
+# the one line the build then fails with.
+slide:
+  pattern: cards
+  kicker: The options
+  title: Three ways forward
+  cards:
+    - {tag: Option A, title: Rebuild, body: Start fresh on a new base.}
+    - {tag: Option B, title: Refactor, body: Improve the current system in place.}
+    - {tag: Option C, title: Replace, body: Buy a ready-made product.}
+breaks:
+  - case: unknown record key
+    set: {cards.1.colour: red}
+    fails: "unknown key 'colour' in 'cards[2]'"

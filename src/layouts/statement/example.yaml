@@ -1,0 +1,7 @@
+# The example of the statement layout, invented content only (ADR-009). The layout tests build
+# `slide` and check that the page shows its text.
+slide:
+  pattern: statement
+  kicker: The core message
+  text: Small steps, checked every time, beat one big leap.
+  sub: Every slide in this catalog follows the same rule.

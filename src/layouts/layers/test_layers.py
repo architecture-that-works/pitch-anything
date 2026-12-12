@@ -13,13 +13,13 @@ import yaml
 from src.cli import main
 from src.deck.check import visible_words
 from src.deck.contract import split_contract
-from src.deck.layouts import LAYOUTS_DIR, load_layouts, models
+from src.deck.layouts import load_layouts, models
 from src.deck.loader import read_deck, to_deck
 from src.files import FileSystem
 from src.styles.contract import KIND_HUES
 
-FIXTURES = Path(__file__).parent / "fixtures"
-LAYERS = LAYOUTS_DIR / "layers" / "layers.html"
+HERE = Path(__file__).parent
+LAYERS = HERE / "layers.html"
 
 # The tracer bullet: two layers, two lanes, one kind, one empty cell.
 TRACER: dict[str, Any] = {
@@ -53,9 +53,9 @@ def part(page: str, name: str) -> str:
     return match.group(0)
 
 
-def catalog_layers() -> dict[str, Any]:
-    deck = read_deck(FileSystem(), FIXTURES / "catalog.yaml")
-    return next(s for s in deck["slides"] if s["pattern"] == "layers")
+def example_map() -> dict[str, Any]:
+    """The layout's example slide (example.yaml beside this file)."""
+    return read_deck(FileSystem(), HERE / "example.yaml")["slide"]
 
 
 def test_the_tracer_map_builds_with_its_kind_coloured_from_the_style_tokens(
@@ -84,7 +84,7 @@ def test_an_empty_cell_stays_empty_and_keeps_its_place(tmp_path: Path) -> None:
 
 
 def test_chips_steps_and_plain_cells_carry_their_names(tmp_path: Path) -> None:
-    _, page = build(tmp_path, catalog_layers())
+    _, page = build(tmp_path, example_map())
 
     assert part(page, "chip r2c1-3").endswith(">Payments</li>")
     assert part(page, "step r3c3").endswith(">3</span>")
@@ -97,7 +97,7 @@ def test_chips_steps_and_plain_cells_carry_their_names(tmp_path: Path) -> None:
 def test_spans_bars_zones_and_the_axis_land_at_their_declared_places(
     tmp_path: Path,
 ) -> None:
-    _, page = build(tmp_path, catalog_layers())
+    _, page = build(tmp_path, example_map())
 
     # Grid lines: 1 the heads, 2-3 rows 1-2, 4 the bar after row 2, 5-6 rows 3-4;
     # grid columns: 1 a rows axis, 2 the rail, 3-5 the lanes.
@@ -135,7 +135,7 @@ def test_two_bars_after_the_same_row_stack_in_their_order(tmp_path: Path) -> Non
 
 
 def test_every_cell_and_chip_counts_as_words_and_references_do_not() -> None:
-    slide = catalog_layers()
+    slide = example_map()
     deck = {"meta": {"title": "T"}, "slides": [slide]}
     (model,) = to_deck(deck, models(load_layouts(FileSystem()))).slides
     texts = [slide["kicker"], slide["title"], *slide["kinds"], slide["axis"]["label"]]
@@ -164,7 +164,7 @@ def test_the_layout_declares_its_budget_and_as_many_kinds_as_there_are_kind_hues
 
 
 def test_two_maps_in_one_deck_ship_the_layout_css_once(tmp_path: Path) -> None:
-    code, page = build(tmp_path, catalog_layers(), TRACER)
+    code, page = build(tmp_path, example_map(), TRACER)
 
     assert code == 0
     assert page.count('data-pattern="layers"') == 2
