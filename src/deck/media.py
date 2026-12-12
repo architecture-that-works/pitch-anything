@@ -30,9 +30,9 @@ class SlideMedia:
     ``notice`` names what must be present when the deck is shown, for a linked clip."""
 
     poster: str
-    clip: str | None = None
-    kind: ClipKind | None = None
-    notice: str | None = None
+    clip: str | None
+    kind: ClipKind | None
+    notice: str | None
 
 
 def resolve_media(
@@ -79,7 +79,7 @@ def _clip(
         rel = Path(os.path.relpath(path, out_path.parent)).as_posix()
     except ValueError:  # another drive (Windows): no relative path exists
         rel = path.resolve().as_uri()
-    notice = f"{slide}: clip linked; keep {rel} next to the HTML"
+    notice = f"{slide}: clip linked as {rel}; keep it where the HTML can reach it"
     return rel, "video", notice
 
 

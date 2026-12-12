@@ -88,6 +88,18 @@ def test_a_demo_without_a_clip_shows_the_inlined_poster_and_where_the_clip_lives
     assert capsys.readouterr().out.count("\n") == 1
 
 
+@pytest.mark.parametrize("written", ["1:42", "0:30", "12:05", "1:02:03"])
+def test_a_duration_written_without_quotes_is_shown_as_written(written: str) -> None:
+    deck = (
+        "meta:\n  title: T\nslides:\n  - pattern: demo\n    title: See it run\n"
+        f"    poster: poster.svg\n    duration: {written}\n"
+    )
+    files = FakeFiles({DECK: deck, DECK.parent / "poster.svg": POSTER})
+
+    assert main([str(DECK)], files) == 0
+    assert f">{written}<" in frame(files.writes[OUT])
+
+
 def test_without_a_location_the_note_says_the_clip_is_not_in_the_file() -> None:
     _, _, page = build(demo())
 
@@ -122,7 +134,9 @@ def test_a_clip_over_the_limit_is_linked_beside_the_html_and_named(
     assert 'data-clip="long.mp4"' in frame(files.writes[OUT])
     assert clip not in files.read
     out = capsys.readouterr().out.splitlines()
-    assert out[1:] == ["slide 1 (demo): clip linked; keep long.mp4 next to the HTML"]
+    assert out[1:] == [
+        "slide 1 (demo): clip linked as long.mp4; keep it where the HTML can reach it"
+    ]
 
 
 def test_a_large_clip_on_another_drive_is_linked_by_an_absolute_file_url(
@@ -144,7 +158,9 @@ def test_a_large_clip_on_another_drive_is_linked_by_an_absolute_file_url(
     url = clip.resolve().as_uri()
     assert f'data-clip="{url}"' in frame(files.writes[OUT])
     out = capsys.readouterr().out.splitlines()
-    assert out[1:] == [f"slide 1 (demo): clip linked; keep {url} next to the HTML"]
+    assert out[1:] == [
+        f"slide 1 (demo): clip linked as {url}; keep it where the HTML can reach it"
+    ]
 
 
 @pytest.mark.parametrize(

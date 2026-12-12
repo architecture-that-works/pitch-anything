@@ -69,7 +69,7 @@ slides:
     kicker: Watch it run
     title: One deck, built in a minute
     poster: poster.svg
-    duration: "1:42"
+    duration: 1:42
     clip_location: Team drive, demos/build-run.mp4
     points:
       - {label: The check, line: A broken slide stops the build.}
