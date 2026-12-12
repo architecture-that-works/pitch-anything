@@ -18,7 +18,7 @@ fields:
 {% include "_heading" %}  <table class="compare-table">
     <thead><tr><th scope="col">{{ s.left_label }}</th><th scope="col">{{ s.right_label }}</th></tr></thead>
     <tbody>
-{% for r in s.rows %}      <tr><td>{{ r.left }}</td><td>{{ r.right }}</td></tr>
+{% for r in s.rows %}      <tr data-step><td>{{ r.left }}</td><td>{{ r.right }}</td></tr>
 {% endfor %}    </tbody>
   </table>
 </div>

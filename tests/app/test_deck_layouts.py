@@ -223,8 +223,13 @@ def test_no_layout_or_engine_rule_holds_a_raw_colour(path: Path) -> None:
 @pytest.mark.parametrize("path", [*LAYOUT_FILES, ENGINE_CSS], ids=lambda p: p.name)
 def test_every_token_a_layout_reads_is_a_contract_token(path: Path) -> None:
     used = set(re.findall(r"var\((--[\w-]+)", path.read_text(encoding="utf-8")))
+    # Besides the contract, the engine's motion names: its :root timings and the entry index
+    # the page script sets from data-enter.
+    root = re.search(r":root \{([^}]*)\}", ENGINE_CSS.read_text(encoding="utf-8"))
+    assert root is not None
+    motion = {*re.findall(r"(--motion-[\w-]+):", root.group(1)), "--enter-index"}
 
-    assert used <= {*TOKENS, *OPTIONAL_TOKENS, *SCRIM_TOKENS}
+    assert used <= {*TOKENS, *OPTIONAL_TOKENS, *SCRIM_TOKENS, *motion}
 
 
 def test_only_the_layouts_a_deck_uses_ship_their_css(tmp_path: Path) -> None:

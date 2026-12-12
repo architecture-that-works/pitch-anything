@@ -16,10 +16,10 @@ fields:
       accent: {type: bool, use: "show this number in the accent"}
   - {name: note, type: str, use: "one line under the numbers"}
 -->
-<div class="stats">
+{% set profile = s.profile or deck.meta.profile %}<div class="stats"{% if profile %} data-profile="{{ profile }}"{% endif %}>
 {% include "_heading" %}  <div class="stats-row">
-{% for st in s.stats %}    <div class="stat{% if st.accent %} accent{% endif %}">
-      <p class="stat-num">{{ st.prefix or "" }}{{ "%.15g"|format(st.value) }}{{ st.suffix or "" }}</p>
+{% for st in s.stats %}{% set value = "%.15g"|format(st.value) %}    <div class="stat{% if st.accent %} accent{% endif %}" data-enter="{{ loop.index0 }}">
+      <p class="stat-num" data-count="{{ value }}"{% if st.prefix %} data-prefix="{{ st.prefix }}"{% endif %}{% if st.suffix %} data-suffix="{{ st.suffix }}"{% endif %}>{{ st.prefix or "" }}{{ value }}{{ st.suffix or "" }}</p>
       <p class="stat-label">{{ st.label }}</p>
     </div>
 {% endfor %}  </div>
