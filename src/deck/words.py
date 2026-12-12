@@ -5,12 +5,13 @@ from typing import Any, Literal, get_args, get_origin
 
 from pydantic import BaseModel
 
-from src.deck.structure import LINK, SlideBase, unwrap
+from src.deck.structure import LINK, REF, SlideBase, unwrap
 
 
 def visible_words(slide: SlideBase) -> int:
     """Words in the slide's layout fields: text, list-of-text items and the text keys of
-    records. Numbers, integers, booleans, choices and link targets are not words, and the
+    records, in nested lists too. Numbers, integers, booleans, choices, link targets and
+    references to another field's items are not words, empty places count none, and the
     common slide fields (notes, source, tags …) are not shown by the layout."""
     fields = type(slide).model_fields
     return sum(
@@ -22,7 +23,7 @@ def visible_words(slide: SlideBase) -> int:
 
 def _words(value: Any, annotation: Any) -> int:
     kind, metadata = unwrap(annotation)
-    if LINK in metadata or get_origin(kind) is Literal:
+    if LINK in metadata or REF in metadata or get_origin(kind) is Literal:
         return 0
     if isinstance(value, str):
         return len(value.split())

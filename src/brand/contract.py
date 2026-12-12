@@ -43,7 +43,16 @@ OPTIONAL_TOKENS: dict[str, str] = {
     "--scrim": COLOR,  # the opaque dark surface laid on a picture
     "--scrim-text": COLOR,
     "--scrim-accent": COLOR,
+    # A kind of thing on an architecture map (the layers layout): an edge and a tinted fill
+    # per kind, bound to a slide's kinds by their order.
+    **{f"--kind-{n}": COLOR for n in range(1, 5)},
+    **{f"--kind-{n}-fill": COLOR for n in range(1, 5)},
 }
+
+# The one definition of the kind hues: the Okabe-Ito colour-blind-safe blue, orange, reddish
+# purple and sky blue. src/brand/tokens.py turns each into a default edge and fill that read on
+# the style's own background, light or dark; a style may set either token instead.
+KIND_HUES: tuple[str, ...] = ("#0072B2", "#E69F00", "#CC79A7", "#56B4E9")
 
 # (foreground, surface, required ratio): WCAG 1.4.3 for text, ADR-008 for accent marks and
 # tracker states. A pair on --bg, --card or --inset is judged at every --bg-gradient stop, with
@@ -72,6 +81,14 @@ CONTRAST_PAIRS: tuple[tuple[str, str, float], ...] = (
     ("--tracker-passed", "--bg", 3.0),
     ("--tracker-current", "--bg", 3.0),
     ("--tracker-upcoming", "--bg", 3.0),
+    *(
+        pair
+        for n in range(1, 5)
+        for pair in (
+            ("--text", f"--kind-{n}-fill", 4.5),  # cell text on a kind's tint
+            (f"--kind-{n}", "--bg", 3.0),  # a kind's edge and legend swatch
+        )
+    ),
 )
 
 

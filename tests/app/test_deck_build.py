@@ -161,8 +161,8 @@ SLIDE = "  - pattern: cover\n    title: A\n"
             "meta:\n  title: T\nslides:\n  - pattern: gallery\n    title: A\n",
             (
                 "slide 1: unknown pattern 'gallery'; known patterns: agenda, brief, cards, "
-                "chapter, closing, compare, cover, demo, quote, split, statement, stats, "
-                "timeline"
+                "chapter, closing, compare, cover, demo, layers, quote, split, statement, "
+                "stats, timeline"
             ),
         ),
         (
@@ -408,7 +408,7 @@ def test_the_gradient_fixture_deck_has_the_same_slide_markup_as_a_plain_one() ->
     code, files = build_with_styles(GLOW, fixture)
     plain = yaml.safe_load(fixture)
     for token in OPTIONAL_TOKENS:
-        del plain["styles"]["glow-light"][token]
+        plain["styles"]["glow-light"].pop(token, None)
     plain_code, plain_files = build_with_styles(GLOW, yaml.safe_dump(plain))
 
     assert (code, plain_code) == (0, 0)
