@@ -1,6 +1,6 @@
 [project]
 name = "pitch-anything"
-description = "Turn a YAML outline into a single-file HTML pitch deck: slide patterns, themes and presenter tools, readable on a phone."
+description = "Turn a YAML outline into a single-file HTML pitch deck: slide layouts, styles and presenter tools, readable on a phone."
 version = "0.2.0"
 requires-python = "==3.14.*"
 dependencies = [

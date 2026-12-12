@@ -1,0 +1,277 @@
+# The guide
+
+The one guide to using and extending pitch-anything (ADR-006). Every definition named here
+lives in one place in `src/`; this guide points to it and never copies it. Where each thing
+lives is in the README, under "Where things are".
+
+| You want to | Go to |
+|---|---|
+| write a talk | [Write a deck](#write-a-deck) |
+| change how it looks | [Switch styles](#switch-styles) |
+| present in a client's look | [Load a brand pack](#load-a-brand-pack) |
+| add a kind of slide | [Add a layout](#add-a-layout) |
+| add a look of your own | [Add a style](#add-a-style) |
+
+## Write a deck
+
+A deck is one YAML file: `meta` for the talk, `slides` for its slides. Each slide names a
+layout with `pattern:` and fills in that layout's fields.
+
+```yaml
+meta:
+  title: A talk in one file
+slides:
+  - pattern: cover
+    title: A talk in one file
+  - pattern: statement
+    text: One message per slide.
+```
+
+Start from the starter deck, `src/library/deck.yaml`: build it as it is, or copy it beside
+your talk and change it.
+
+```bash
+uv run pitch build talk/deck.yaml            # writes talk/build/deck.html
+uv run pitch build talk/deck.yaml -o out.html
+uv run pitch check talk/deck.yaml            # the strict check only, one line per finding
+uv run pitch schema -o deck.schema.json      # the JSON Schema, for an editor that checks YAML
+```
+
+The build writes one HTML file with every style, every used layout and every poster inside.
+Only a clip that is online or too large to inline is linked, and the build prints a line naming
+it. The strict check runs first; a deck with a finding writes nothing, and each finding is one
+line naming the slide and the field.
+
+What you can write:
+
+- **The fields of `meta` and the fields every slide shares** (notes, status, owner, source,
+  station and the rest) are defined once, in `src/deck/structure.py`.
+- **The fields of a layout** are declared at the top of its template, in the contract header
+  of `src/layouts/<name>/<name>.html`. Its `example.yaml` beside it shows a filled-in slide.
+- **A field that is not declared is an error**, as is a missing required one (ADR-006).
+
+While a deck is in the making, a slide with `status: draft` or `status: review`, and every
+`brief` slide, is an open slide: the page shows who owns it and a draft note.
+`uv run pitch owners talk/deck.yaml` lists the open slides per owner, and
+`uv run pitch build talk/deck.yaml --final` refuses to build while one is open.
+
+A talk with stations names them once in `meta.journey`; a slide with `station:` then shows the
+tracker, and the `journey` layout draws the overview.
+
+## Switch styles
+
+A built deck carries every built-in style. `meta.style` in the deck names the one it starts
+in; left out, it starts in the registry's default.
+
+On the page:
+
+- `M` switches between light and dark.
+- `S` moves to the next style family.
+- `?style=<family>&mode=<light|dark>` at the end of the address picks the starting look.
+
+The families and styles are listed in `src/styles/styles.yaml`. Motion belongs to the layouts
+and the engine, never to a style, so a deck moves the same way in every style (ADR-005).
+
+## Load a brand pack
+
+A brand pack gives a deck the look of an organisation you present for: its colours in light
+and dark, its marks and, later, its PowerPoint template. The pack is a folder **outside this
+repository**. The build reads it in place and never copies it (ADR-001). Nothing of a real
+organisation is ever written into this repository (ADR-009). That covers its colours, its logo
+and its name, in tests, fixtures and documents alike.
+
+The example below is an invented brand, *Fernhollow Studio*. The tests write the same pack
+into a temporary folder at run time (`tests/app/brand_pack.py`).
+
+### The folder
+
+```text
+~/brands/fernhollow/          # anywhere outside the repository
+├── pack.yaml                 # the manifest (required)
+├── mark.svg                  # the primary mark (optional)
+└── template.pptx             # a PowerPoint template (optional)
+```
+
+### The manifest, `pack.yaml`
+
+```yaml
+name: fernhollow-studio          # required: the pack's id, named in every error line
+families:                        # required: at least one family
+  fernhollow:
+    label: Fernhollow Studio
+    light: fernhollow-light
+    dark: fernhollow-dark
+styles:                          # required: every style of those families
+  fernhollow-light:
+    --bg: "#FFFFFF"
+    --surface: "#F4F6F2"
+    --text: "#13201A"
+    --muted: "#3F5248"
+    --accent: "#337D5A"
+    --accent-text: "#2A5F46"
+    --track: "#D9DED9"
+    --font-display: "ui-sans-serif, system-ui, sans-serif"
+    --font-body: "ui-sans-serif, system-ui, sans-serif"
+    --font-mono: "ui-monospace, Menlo, Consolas, monospace"
+  fernhollow-dark:
+    --bg: "#10201A"
+    --surface: "#0A1712"
+    --text: "#F1F5F2"
+    --muted: "#C3D0C8"
+    --accent: "#5FC49A"
+    --accent-text: "#8FDAB8"
+    --track: "#24372E"
+    --font-display: "ui-sans-serif, system-ui, sans-serif"
+    --font-body: "ui-sans-serif, system-ui, sans-serif"
+    --font-mono: "ui-monospace, Menlo, Consolas, monospace"
+marks:                           # optional: slot -> file in the pack, SVG or PNG
+  primary: mark.svg
+pptx_template: template.pptx     # optional: checked to exist; see below
+```
+
+The manifest is checked strictly. Any other key is an error.
+
+`families` and `styles` have exactly the shape of the built-in registry,
+`src/styles/styles.yaml`. The tokens come from the one contract in `src/styles/contract.py`:
+every token in `TOKENS` is required, and a style may also set any token in `OPTIONAL_TOKENS`.
+Every family has a `light` and a `dark` variant (ADR-005).
+
+Family ids and style names use lowercase letters, digits and hyphens. A pack only adds
+families. A family id or style name that is already used by a built-in family or by an earlier
+pack fails the build, and the error names both sources.
+
+### The checks
+
+A pack passes exactly the check a built-in family passes. That is the contrast pairs in
+`CONTRAST_PAIRS` (`src/styles/contract.py`):
+
+- Text must reach **4.5:1** on its surface. This includes `--accent-text` on `--bg`, on
+  `--surface` and on the card.
+- Accent marks, rules and tracker states must reach **3:1** (ADR-008).
+
+Brand colours often fail as text. A mid-blue accent can reach 3:1 as a rule and still fall
+short of 4.5:1 as a small kicker. In that case, set a darker `--accent-text` and keep the
+brand colour as `--accent`.
+
+A failing pack stops the build. The build writes nothing and exits 1, and prints one line per
+finding in this form:
+
+```text
+fernhollow-studio: fernhollow/light: --accent-text on --bg is 3.34:1, needs 4.5:1
+fernhollow-studio: fernhollow/dark: missing variant
+fernhollow-studio: pptx_template: template.pptx: not found
+```
+
+### Marks
+
+A layout places a mark through a named slot, `primary` or `secondary`, and never names a file.
+The cover layout places the primary mark.
+
+Mark files are inlined as `data:` URIs, so the built HTML stays one offline file (ADR-003).
+Only SVG and PNG files are accepted. Any other format fails, naming the pack and the slot. A
+slot with no mark renders nothing.
+
+In a layout, `{% if marks.primary %}` tells whether a family on the page has that mark. The CSS
+property `--mark-primary` paints it for the current style.
+
+### The PowerPoint template
+
+The build checks only that the file named by `pptx_template` exists. A later issue covers the
+PowerPoint export that builds on the template's masters, keeping the master's own footer and
+label shapes.
+
+### Use a pack
+
+Name one or more pack folders in either of two ways:
+
+- **The setting.** Set `BRAND_PACKS` in `.env` or the environment, as JSON. This is read
+  through `src/config.py`:
+
+  ```bash
+  BRAND_PACKS='["/home/me/brands/fernhollow"]'
+  ```
+
+- **The build option.** The `--brand-pack` option is repeatable. When you give it, it replaces
+  the setting for that run:
+
+  ```bash
+  uv run pitch build talk/deck.yaml --brand-pack ~/brands/fernhollow
+  ```
+
+A relative path is read from the current working directory.
+
+A folder that does not exist, or that has no `pack.yaml`, fails the build with one line naming
+the path.
+
+When a pack is named, the built file carries **only the packs' families**. The live switch
+(`S` for the family, `M` for light and dark) moves between those families only. The deck
+starts in the first pack family's light style. A `meta.style` in the deck must therefore name
+one of the pack's styles. With no pack named, the build carries the built-in families.
+
+## Add a layout
+
+A layout is one folder in `src/layouts/`. The build and the tests find it there; no other file
+lists the layouts, so adding one changes no shared file.
+
+```text
+src/layouts/<name>/
+├── <name>.html       # the contract header, the markup and the layout's own CSS (required)
+├── example.yaml      # the example slide and the ways to break it (required)
+└── test_<name>.py    # only when the layout has behaviour of its own (optional)
+```
+
+Copy a small one to start from, such as `src/layouts/statement/`.
+
+**`<name>.html`** has three parts, in this order (ADR-002):
+
+1. The contract header, `<!-- contract ... -->`: a YAML list of `fields`, each with a `name`, a
+   `type` and a `use` line, and optionally `budget`, the layout's own word budget. The type
+   names are the keys of `TYPES` in `src/deck/structure.py`; what else a field may declare
+   (`required`, `values`, `items`, `keys`, `min`, `max`) is read in `src/deck/contract.py`, and
+   the rules between fields (`in`, `within`, `grid`, `one_of`, `unique`, `span`) in
+   `src/deck/rules.py`. A malformed contract stops every build with an error naming the layout.
+2. The markup, a Jinja template. It reads the slide as `s`, the deck as `deck`, a demo slide's
+   media as `m` and the brand mark slots as `marks`. `{% include "_heading" %}` draws the
+   shared kicker and title (`src/layouts/_heading.html`; a file starting with `_` beside the
+   folders is a partial, not a layout).
+3. One `<style>` block with the layout's own CSS. Colour and type come from the style tokens
+   only (`var(--accent)`), never a raw colour (ADR-005). `data-step` on an element makes it a
+   build step, and `data-enter` lets it enter in sequence; the timing lives in the engine.
+
+**`example.yaml`** holds:
+
+- `slide`: one filled-in slide of the layout, with invented content only (ADR-009).
+- `breaks` (optional): rows that each change the slide (`set`, a path such as `cards.1.tag`
+  with its new value, or `without`, fields to leave out) and name in `fails` the one line the
+  build must then print.
+- `not_shown` (optional): fields that steer the layout or name a file or a link target, so
+  their value is not text on the slide.
+- `meta` (optional): what the deck's `meta` must hold for the slide to build.
+- `files` (optional): files beside the example that the slide names, such as a poster.
+
+Then run the layout tests. They build the example, look for its text on the page, run each
+`breaks` row and check that the CSS reads tokens only:
+
+```bash
+uv run pytest tests/app/test_layouts.py tests/app/test_structure.py
+```
+
+## Add a style
+
+A style is a set of token values; a family is a light and a dark style that belong together.
+Both live in one file, `src/styles/styles.yaml`: add the family under `families` and its two
+styles under `styles`.
+
+- Every style sets every token in `TOKENS` and may set any in `OPTIONAL_TOKENS`
+  (`src/styles/contract.py`). A token left out of the optional ones is computed from the
+  required ones (`src/styles/tokens.py`).
+- Every style passes the contrast pairs in `CONTRAST_PAIRS` (`src/styles/contract.py`), or the
+  registry does not load and every build fails naming the style, the pair and the ratio.
+- Nothing else changes: the build carries the new family, and `S` reaches it.
+
+```bash
+uv run pytest tests/app/test_styles.py tests/app/test_style_tokens.py
+```
+
+A look that belongs to a client does not go into this file: it is a
+[brand pack](#load-a-brand-pack), outside the repository (ADR-009).
