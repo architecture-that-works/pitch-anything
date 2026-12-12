@@ -1,5 +1,5 @@
 """Loading a deck: parse the YAML safely, turn a checked deck into typed models and resolve
-its starting style against the brand registry."""
+its starting style against the style registry."""
 
 import re
 from collections.abc import Mapping

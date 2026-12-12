@@ -183,10 +183,10 @@ One name per concept. The folder and file names follow from the "Name" column.
 | One thing a check reports | **finding** | finding | `src/deck/findings.py` | keep |
 | The deck's JSON Schema | **schema** | schema | `commands schema`, `schema.py` | keep |
 | Turning a deck into a file | **build** | build | `build.py` | the verb `pitch build` |
-| The HTML page and its own CSS and script | **html** (the output), **engine** (its stylesheet and script) | engine, shell, page, render | `src/deck/engine/`, `render.py`, `brand/page.py` | one folder, `src/html/`; "engine" stays the word for `deck.css` and `deck.js` |
+| The HTML page and its own CSS and script | **html** (the output folder), **page** (the file, its skeleton, stylesheet and script) | engine, shell, page, render | `src/deck/engine/`, `render.py`, `brand/page.py` | one folder, `src/html/`; "page" in code, tests and docs. "Engine" is retired (review): the README used it for the workflow as well |
 | Pictures and clips of a slide | **media** | media | `src/deck/media.py` | keep; it is HTML-specific, so `src/html/media.py` |
 | Default slides to start a talk from | **library** | library (roadmap, #35) | not built | reserved: `src/library/` |
-| A layout's example slide | **example** | catalog slide, fixture | `tests/app/fixtures/catalog.yaml` | `example.yaml` beside the layout |
+| A layout's example slide | **example** | catalog slide, fixture | `tests/app/fixtures/catalog.yaml` | `example.yaml` beside the layout: a deck of one slide that builds as it is (review); the rows its tests run are `tests.yaml` |
 | One page showing every layout | **catalog** | catalog | the fixture | assembled from the examples, no file |
 | Shared markup layouts include | **partial** | partial | `_heading.html` | keep |
 | Another file format | **export** | export | ADR-003, #17 | later: `src/pptx/`, beside `src/html/` |
@@ -247,7 +247,8 @@ src/
 │   ├── _heading.html       a partial layouts include
 │   └── <name>/
 │       ├── <name>.html     contract, markup, CSS and motion marks (ADR-002)
-│       ├── example.yaml    its example slide and the ways to break it
+│       ├── example.yaml    a deck of one slide that shows the layout
+│       ├── tests.yaml      what the layout tests check on it: not_shown, breaks rows
 │       └── test_<name>.py  only when the layout has behaviour of its own (demo, layers)
 ├── styles/                 THE STYLES                                                  (conv. 4)
 │   ├── styles.yaml         the built-in families and styles — the one place for a colour
@@ -259,11 +260,11 @@ src/
 │   └── packs.py            brand packs from outside the repo, and their marks
 ├── html/                   THE HTML OUTPUT (later: pptx/ beside it)                     (conv. 2b)
 │   ├── shell.html          the page skeleton
-│   ├── deck.css            the engine's stylesheet and motion timings
-│   ├── deck.js             the engine's script
+│   ├── deck.css            the page's stylesheet and motion timings
+│   ├── deck.js             the page's script
 │   ├── render.py           one HTML document from a deck, its layouts and the styles
 │   └── media.py            posters and clips, inlined or linked
-├── library/                DECKS AND DEFAULT SLIDES TO START FROM (#35 fills it)
+├── library/                WHAT A TALK STARTS FROM (#35 adds the default slides)
 │   └── deck.yaml           the starter deck
 ├── main.py                 the template's sample server (kept: template tests need it)
 └── utils/m_log.py          its logging
@@ -275,10 +276,11 @@ tests/app/                  the application by what it does                     
 ├── test_styles.py          the registry and the contrast check
 ├── test_style_tokens.py    optional tokens and their defaults
 ├── test_brand_packs.py     a brand pack from outside the repo
-├── test_working_marks.py   open slides, --final, owners
+├── test_open_slides.py     open slides, --final, owners
 ├── test_motion.py          motion
-├── test_journey.py         stations, tracker, overview
-├── test_structure.py       the guardrail: Module Map rows, complete layout folders
+├── test_talk_journey.py    stations, tracker, overview (the name leaves test_journey.py to the layout)
+├── test_library.py         every deck in the library builds
+├── test_repo_shape.py      the guardrail: Module Map rows, complete layout folders
 ├── test_main.py, test_log.py   the sample server
 ├── brand_pack.py           writes an invented brand pack
 └── fixtures/               decks and a registry the tests read
@@ -294,7 +296,7 @@ docs/
 |---|---|---|---|
 | D1 | Concept folders at the top of `src/`: `deck/`, `layouts/`, `styles/`, `html/`, `library/` | Keep one package `src/deck/` and tidy inside it | `deck/` became the catch-all that way. The owner's questions are about concepts; each now has a folder with that name |
 | D2 | A layout is a folder holding its one file plus its example | Keep one flat file per layout and keep the catalog fixture | The flat file is what makes the catalog and the test files shared. ADR-002's one file per layout stays: the folder adds what ADR-002 called "plus its tests" |
-| D3 | `example.yaml` holds the example slide and its `breaks:` rows; one runner tests every folder | One `test_<name>.py` per layout | Thirty-six near-identical Python files is the sprawl this change is meant to stop. Rows are a decision table (conv. 6). A layout with behaviour of its own still gets a Python test beside it |
+| D3 | `example.yaml` is a deck of one slide, `tests.yaml` holds its `breaks:` rows; one runner tests every folder | One `test_<name>.py` per layout | Thirty-six near-identical Python files is the sprawl this change is meant to stop. Rows are a decision table (conv. 6). A layout with behaviour of its own still gets a Python test beside it |
 | D4 | Rich layout tests sit beside the layout (`src/layouts/<name>/test_<name>.py`) | `tests/app/layouts/test_<name>.py` | Two places per layout. The cost is one line in `pyproject.toml` (`testpaths`) and a coverage omit so test code does not count as covered source |
 | D5 | `src/brand/` becomes `src/styles/` | Keep `src/brand/` | The folder holds `styles.yaml` and the style registry; "brand" appears only in "brand pack". One name per concept |
 | D6 | Module names inside `styles/` do not change | Rename `contract.py` to `tokens.py` and `tokens.py` to `defaults.py`, which ends the second `contract.py` | A file that keeps its name but changes its meaning misleads anyone who knew the old tree. The two contracts are told apart by their folder and by the glossary |
@@ -304,7 +306,7 @@ docs/
 | D10 | No `__all__` manifest and no API check | `__init__.py` with `__all__` per package, and a test that outside code imports only those names | An index nobody enforces rots; enforcing it is the machinery the task says not to copy. The Module Map names two or three entry points per package |
 | D11 | `journey.py`, `findings.py` and `schema.py` stay small modules | Merge all into `check.py` | 339 lines, over the limit. And "where is the schema" must have a one-word answer |
 | D12 | The tests under `tests/app/` are named after behaviour, flat | `tests/app/journeys/` and `tests/app/decisions/` | Table 3 row 6 |
-| D13 | The pinned lists in shared tests ("exactly these 15 layouts", "exactly these 4 styles", "only timeline and compare have steps") are read from the folders or loosened to "at least" | Keep them pinned | A pinned list is a shared file every new layout or style must edit. What they guard stays guarded: each named layout and style is still asserted |
+| D13 | The pinned lists in shared tests ("exactly these 15 layouts", "exactly these 4 styles", "only timeline and compare have steps") are read from the folders or loosened to "at least" | Keep them pinned | A pinned list is a shared file every new layout or style must edit. What they guard stays guarded: each named layout and style is still asserted, and which of the first layouts move is pinned exactly (review) |
 | D14 | `src/library/` exists now and holds one starter deck | Create nothing until #35 | The task asks for a place that is ready. A folder needs a file; a starter deck gives the guide and the build test a real subject, and #35 grows it |
 | D15 | ADR-013 records this structure | Leave it in the pull request only | The ADRs record decisions; a pull request body is not in the repo |
 
@@ -362,7 +364,10 @@ Known, intended differences in text that is not HTML (recorded in the pull reque
 
 - `--help` names the command `pitch build` instead of `python -m src.deck.build`.
 - Two field descriptions in the JSON Schema name a moved path
-  (`src/brand/styles.yaml`, `patterns/<name>.html`).
+  (`src/brand/styles.yaml`, `patterns/<name>.html`): 16 lines of `pitch schema`, because the
+  `pattern` description repeats per layout.
+- `python -m src.deck.commands` is gone; `pitch check|owners|schema` replace it.
+- A usage error of the alias names `pitch build`.
 
 ## 9. Review phase
 
@@ -393,3 +398,20 @@ Stop and report instead of continuing when:
 - the full test run fails for a reason this change did not cause and cannot fix in project-owned
   files;
 - the conference build (`python -m src.deck.build` on a `pattern:` deck) cannot be kept working.
+
+## 11. What the build and the review changed in this plan
+
+- `test_journey.py` became `test_talk_journey.py`: pytest imports test files by name, and the
+  `journey` layout may get a `test_journey.py` of its own.
+- `.gitignore` gained `build/`: the README's first command writes there.
+- Review, code: `pitch check|owners|schema` read the settings after the two command lines
+  merged; only a build does again. The motion test that pinned which layouts step was loosened
+  too far; it is exact again for the first layouts.
+- Review, structure: an example that could not be built was a test wrapper, not an example; it
+  is a deck now, and its test rows are `tests.yaml`. "Engine" meant two things; it is "page".
+  `test_structure.py` (the repository's shape) read like the test of `structure.py`; it is
+  `test_repo_shape.py`. The open-slide test and fixtures carry the module's name. Two `Reader`
+  protocols; the styles' one is `TextReader`.
+- Review, recorded and not done: tests beside layouts stay (the task's design rule), with their
+  costs written into ADR-013; `journey.py` keeps its name; `docs/prototype/`, the sample server
+  and the `pattern:` key are the owner's decisions.

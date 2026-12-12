@@ -47,7 +47,9 @@ What you can write:
 - **The fields of `meta` and the fields every slide shares** (notes, status, owner, source,
   station and the rest) are defined once, in `src/deck/structure.py`.
 - **The fields of a layout** are declared at the top of its template, in the contract header
-  of `src/layouts/<name>/<name>.html`. Its `example.yaml` beside it shows a filled-in slide.
+  of `src/layouts/<name>/<name>.html`. The `example.yaml` beside it is a deck of one slide:
+  build it to see the layout, for example
+  `uv run pitch build src/layouts/cards/example.yaml -o build/cards.html`.
 - **A field that is not declared is an error**, as is a missing required one (ADR-006).
 
 While a deck is in the making, a slide with `status: draft` or `status: review`, and every
@@ -216,7 +218,8 @@ lists the layouts, so adding one changes no shared file.
 ```text
 src/layouts/<name>/
 ├── <name>.html       # the contract header, the markup and the layout's own CSS (required)
-├── example.yaml      # the example slide and the ways to break it (required)
+├── example.yaml      # a deck of one slide that shows the layout (required)
+├── tests.yaml        # what the layout tests check on the example (optional)
 └── test_<name>.py    # only when the layout has behaviour of its own (optional)
 ```
 
@@ -238,22 +241,31 @@ Copy a small one to start from, such as `src/layouts/statement/`.
    only (`var(--accent)`), never a raw colour (ADR-005). `data-step` on an element makes it a
    build step, and `data-enter` lets it enter in sequence; the timing lives in the page stylesheet.
 
-**`example.yaml`** holds:
+**`example.yaml`** is a deck like any other, with one slide of the layout: invented content
+only (ADR-009), and in `meta` whatever the slide needs. A file the slide names, such as a
+poster, sits beside it in the folder. Build it to look at the layout:
 
-- `slide`: one filled-in slide of the layout, with invented content only (ADR-009).
-- `breaks` (optional): rows that each change the slide (`set`, a path such as `cards.1.tag`
-  with its new value, or `without`, fields to leave out) and name in `fails` the one line the
-  build must then print.
-- `not_shown` (optional): fields that steer the layout or name a file or a link target, so
-  their value is not text on the slide.
-- `meta` (optional): what the deck's `meta` must hold for the slide to build.
-- `files` (optional): files beside the example that the slide names, such as a poster.
+```bash
+uv run pitch build src/layouts/<name>/example.yaml -o build/<name>.html
+```
+
+**`tests.yaml`** holds what the layout tests check on the example besides building it:
+
+- `breaks`: rows that each change the example slide (`set`, a path such as `cards.1.tag` with
+  its new value, positions counted from 0; or `without`, fields to leave out) and name in
+  `fails` the one line the build must then print.
+- `not_shown`: fields that steer the layout or name a file or a link target, so their value is
+  not text on the slide.
+
+**`test_<name>.py`** is for behaviour only this layout has. Its name must not be the name of a
+test file in `tests/app/`: pytest imports test files by name. Code that a template calls, such
+as a geometry helper, is a function of the renderer in `src/html/`, not a file in the folder.
 
 Then run the layout tests. They build the example, look for its text on the page, run each
 `breaks` row and check that the CSS reads tokens only:
 
 ```bash
-uv run pytest tests/app/test_layouts.py tests/app/test_structure.py
+uv run pytest tests/app/test_layouts.py tests/app/test_repo_shape.py
 ```
 
 ## Add a style

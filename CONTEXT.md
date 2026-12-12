@@ -20,17 +20,18 @@ One name per concept; folder, file and identifier names follow it (ADR-013).
 | Deck | A `deck.yaml` of slides, built into one HTML file | — |
 | Layout | The arrangement a slide names: one folder in `src/layouts/` with its field contract, markup and CSS | Written `pattern:` in a deck and "pattern" in messages; not a style |
 | Contract | What a layout declares about its fields, in the header of its template | The token contract is the styles' own (`src/styles/contract.py`) |
-| Example | A layout's filled-in slide and the changes that must fail the build (`example.yaml`) | All examples in one deck are the catalog; no file holds it |
+| Example | A layout's deck of one slide (`example.yaml`); build it to see the layout | The rows its tests run are `tests.yaml` beside it. All examples in one deck are the catalog; no file holds it |
 | Style | A named look, light or dark: a value for every token | Called "theme" in the prototype |
 | Family | A light and a dark style that belong together; `S` moves between families, `M` between light and dark | — |
 | Token | A value a style sets, such as `--accent` | — |
 | Brand pack | A client's families from a folder outside the repository | The only use of "brand" |
 | Mark | A brand pack's logo in a named slot | Not a working mark |
-| Open slide | A slide that is not final: a draft, a review or a `brief` | The page draws a working mark on it |
+| Open slide | A slide that is not final: a draft, a review or a `brief` | The page draws a working mark on it: the owner and a draft note |
 | Check | The strict test of a deck against its structure; it reports findings | Not the checks in `.github/checks/` |
-| Journey | The stations of a talk; the tracker shows the current one | Not a test journey (`tests/journeys/`) |
-| Engine | The page's own stylesheet and script (`src/html/`) | Not an orchestrator engine |
-| Library | Decks and default slides to start a talk from (`src/library/`) | — |
+| Finding | One line the check reports: the slide, the field and what is wrong (`src/deck/findings.py`) | — |
+| Journey | The stations of a talk, named in `meta.journey`; the tracker on a slide shows the current one | Not a test journey (`tests/journeys/`) |
+| Page | The one HTML file a build writes; its skeleton, stylesheet and script are in `src/html/` | Older records call the stylesheet and script "the engine" |
+| Library | What a talk starts from (`src/library/`): the starter deck today, the default slides a deck uses by name with #35 | Not test fixtures |
 | Prototype | `docs/prototype/README.md`: behaviour to rebuild in `src/`, never imported | Evidence, not spec |
 
 ## Bounded Contexts
@@ -39,15 +40,17 @@ One name per concept; folder, file and identifier names follow it (ADR-013).
 |---------|------|--------------|
 | `src/` | Application logic, config, utilities | Developer tooling |
 | `src/deck/` | What a deck is: its structure, the layout contract, the strict check | The page, the styles' values |
-| `src/layouts/` | Every layout: template, example, own test | The contract grammar, the engine |
+| `src/layouts/` | Every layout: template, example, test rows, own test | The contract grammar, the page |
 | `src/styles/` | Every style and its checks; brand packs | Decks, layouts, the page |
-| `src/html/` | The one HTML file: page skeleton, engine, rendering, media | What a deck may hold |
-| `src/library/` | Decks and default slides to start from | Test fixtures |
+| `src/html/` | The one HTML file: page skeleton, stylesheet, script, rendering, media | What a deck may hold |
+| `src/library/` | The starter deck; the default slides with #35 | Test fixtures; the code that loads it (`src/deck/`) |
 | `src/utils/` | Generic transferable modules (`m_*.py`) | Project-specific logic |
 | `docs/adr/` | This project's own Architecture Decision Records (MADR); ADR-000 is the blank form; this project's ADRs start at ADR-001 | Live documentation |
 
 Imports go one way: `src/cli.py` joins the others; `src/html/` reads `src/deck/` and
-`src/styles/`; `src/deck/` reads `src/styles/`.
+`src/styles/`; `src/deck/` reads `src/styles/`; all of them may read `src/files.py`.
+`src/layouts/` and `src/library/` hold no imported code. One exception: `src/deck/build.py`,
+the older command name, forwards to `src/cli.py`.
 
 ## Module Map
 
@@ -56,16 +59,16 @@ Navigation index for agents — how to use it is the Context Protocol in `AGENTS
 | Module | Path | Bounded Context | Entry points |
 |---|---|---|---|
 | cli | `src/cli.py` | `src/` | `main` — the one command line, `uv run pitch build\|check\|owners\|schema` (`[project.scripts]`); the only module joining deck, styles and html. A new verb is a subparser here |
-| deck | `src/deck/` | `src/deck/` | `structure.py` (the one definition: `DeckMeta`, `SlideBase`, `TYPES`), `contract.py` and `rules.py` (what a layout may declare), `layouts.py` (`load_layouts`), `loader.py` (`read_deck`, `to_deck`), `check.py` (`check_deck`), `findings.py` (every message), `journey.py`, `open_slides.py`, `schema.py`; `build.py` keeps `python -m src.deck.build` as another name for `pitch build` |
-| layouts | `src/layouts/` | `src/layouts/` | One folder per layout, found by `load_layouts`, never listed: `<name>/<name>.html` (contract header, markup, own CSS), `<name>/example.yaml` (example slide, `breaks` rows), optionally `<name>/test_<name>.py`; `_<name>.html` beside the folders is a partial. A new layout is a new folder |
-| styles | `src/styles/` | `src/styles/` | `styles.yaml` (every built-in family and style; a new one is added there), `contract.py` (`TOKENS`, `CONTRAST_PAIRS`), `registry.py` (`load_styles`), `tokens.py` (`resolve_tokens`), `contrast.py` (`check_contrast`), `colour.py`, `packs.py` (`load_packs`: brand packs and their marks) |
-| html | `src/html/` | `src/html/` | `render.py` (`render`, `load_assets`, `style_css`), `media.py` (`resolve_media`), `shell.html` (page skeleton), `deck.css` and `deck.js` (the engine). Another output format is a folder beside this one, `src/<format>/` |
-| library | `src/library/` | `src/library/` | `deck.yaml` — the starter deck, built as it is; decks and the default slides a deck uses by name (#35) are added here |
+| deck | `src/deck/` | `src/deck/` | `structure.py` (the one definition of a deck: `DeckMeta`, `SlideBase`, the field types `TYPES`), `contract.py` and `rules.py` (what a layout may declare), `layouts.py` (`load_layouts`: finds the layout folders), `loader.py` (`read_deck`, `to_deck`: YAML to a typed deck), `check.py` (`check_deck`: the strict check and the word budgets), `findings.py` (every message), `journey.py` (the check of station names), `open_slides.py` (which slides are open, and their owners), `schema.py` (`build_deck_schema`: the JSON Schema); `build.py` only forwards `python -m src.deck.build` to `pitch build` |
+| layouts | `src/layouts/` | `src/layouts/` | One folder per layout, found by `load_layouts`, never listed: `<name>/<name>.html` (contract header, markup, own CSS), `<name>/example.yaml` (a deck of one slide), optionally `<name>/tests.yaml` (`not_shown`, `breaks` rows), `<name>/test_<name>.py` and the files the example names; `_<name>.html` beside the folders is a partial, markup several layouts include. A new layout is a new folder |
+| styles | `src/styles/` | `src/styles/` | `styles.yaml` (every built-in family and style; a new one is added there), `contract.py` (`TOKENS`, `CONTRAST_PAIRS`: what a style must set), `registry.py` (`load_styles`: reads and checks a registry; its default style starts a deck without `meta.style`), `tokens.py` (`resolve_tokens`: the defaults of optional tokens), `contrast.py` (`check_contrast`), `colour.py` (luminance and contrast arithmetic), `packs.py` (`load_packs`: brand packs and their marks) |
+| html | `src/html/` | `src/html/` | `render.py` (`render`, `load_assets`, `style_css`), `media.py` (`resolve_media`: posters and clips), `shell.html` (page skeleton), `deck.css` and `deck.js` (the page's own stylesheet and script). Code a template calls is a function here. An export (PDF, PowerPoint) starts from the rendered page (ADR-003) and is a folder beside this one, `src/<format>/` |
+| library | `src/library/` | `src/library/` | `deck.yaml` — the starter deck, built as it is. #35 adds the default slides here and makes `deck.yaml` the deck that shows them; the code that loads them belongs in `src/deck/` |
 | files | `src/files.py` | `src/` | `Reader`, `Writer`, `Files`, `FileSystem` — the filesystem behind an interface |
 | config | `src/config.py` | `src/` | `Settings` (pydantic-settings) |
 | main | `src/main.py` | `src/` | `HelloHandler` (HTTPServer entry point) — the template's sample server |
 | utils | `src/utils/` | `src/utils/` | `m_*.py` modules — generic only |
-| tests | `tests/` | (cross-cutting) | `tests/README.md` — the map of the tests a project has and how to run them; `tests/conftest.py` — shared pytest fixtures; `tests/app/` — the application in `src/` by what it does, one file per behaviour (pytest, counted by the `src/` coverage gate); a layout's own test sits in its folder; the template's own test folders are mapped in `TEMPLATE.md` |
+| tests | `tests/` | (cross-cutting) | `tests/README.md` — the map of the tests a project has and how to run them; `tests/conftest.py` — shared pytest fixtures; `tests/app/` — the application in `src/` by what it does, one file per behaviour (pytest, counted by the `src/` coverage gate), with the decks it uses in `tests/app/fixtures/`; a layout's own test sits in its folder; the template's own test folders are mapped in `TEMPLATE.md` |
 | guide | `docs/guide.md` | `docs/` | The one user guide: write a deck, switch styles, load a brand pack, add a layout, add a style |
 | ADRs (this project) | `docs/adr/` | `docs/adr/` | ADR-000 is the blank form; this project's ADRs start at ADR-001; ADR-013 records this structure |
 
@@ -75,19 +78,23 @@ For each kind of work, read these files before opening anything else. If an unex
 
 | Working on... | Read first (nothing else unless surprised) |
 |---|---|
-| new layout | `docs/guide.md` § Add a layout, `src/layouts/statement/statement.html` and `src/layouts/statement/example.yaml` (a small one to copy), `tests/app/test_layouts.py` (reads every folder; not edited) |
+| new layout | `docs/guide.md` § Add a layout, `src/layouts/statement/statement.html` and `src/layouts/statement/example.yaml` (a small one to copy), `src/layouts/agenda/tests.yaml` (rows to copy), `tests/app/test_layouts.py` (reads every folder; not edited) |
 | layout contract grammar (a new field kind or rule) | `src/deck/contract.py`, `src/deck/rules.py`, `src/deck/structure.py`, `tests/app/test_contract.py` |
 | new style family | `docs/guide.md` § Add a style, `src/styles/styles.yaml`, `src/styles/contract.py`, `tests/app/test_styles.py` |
 | brand pack | `src/styles/packs.py`, `docs/guide.md` § Load a brand pack, `tests/app/test_brand_packs.py`, `tests/app/brand_pack.py` |
-| default-slide library (#35) | `src/library/deck.yaml`, `src/deck/loader.py`, `src/deck/structure.py`, `src/cli.py`, `tests/app/test_library.py` |
+| default-slide library (#35) | `src/library/deck.yaml`, `src/deck/layouts.py` (a loader that finds folders, to copy), `src/deck/loader.py`, `src/deck/structure.py`, `src/deck/findings.py`, `src/cli.py`, `tests/app/test_library.py` |
 | build or CLI change | `src/cli.py`, `src/html/render.py`, `tests/app/test_build.py`, `pyproject.toml` (`[project.scripts]`) |
 | strict check or a new finding | `src/deck/check.py`, `src/deck/findings.py`, `src/deck/structure.py`, `tests/app/test_check.py` |
 | the page: keys, style switch, motion, tracker | `src/html/deck.js`, `src/html/deck.css`, `src/html/shell.html`, `tests/app/test_motion.py` |
-| another output format (#17) | `docs/adr/ADR-003-output-formats.md`, `src/html/render.py` (the shape to follow), `src/cli.py`, `src/styles/packs.py` (`pptx_template`) |
+| posters and clips | `src/html/media.py`, `src/layouts/demo/demo.html`, `src/layouts/demo/test_demo.py` |
+| open slides, `--final`, `pitch owners` | `src/deck/open_slides.py`, `src/html/shell.html`, `src/cli.py`, `tests/app/test_open_slides.py` |
+| journey: stations, tracker, overview | `src/deck/journey.py`, `src/deck/structure.py`, `src/layouts/journey/journey.html`, `tests/app/test_talk_journey.py` |
+| JSON Schema of a deck | `src/deck/schema.py`, `src/deck/structure.py`, `tests/app/test_check.py` |
+| another output format (#17) | `docs/adr/ADR-003-output-formats.md` (an export starts from the rendered page), `src/html/render.py`, `src/styles/tokens.py`, `src/cli.py`, `src/styles/packs.py` (`pptx_template`) |
 | `src/utils/` change | `src/utils/m_*.py`, the tests of the behaviour in `tests/app/` |
 | ADR addition (this project's application) | `docs/adr/ADR-000-template-architecture-decision.md` (the blank form) |
 | new `src/<domain>/` | `CONTEXT.md` Module Map (extend first), `AGENTS.md` Rules, then proceed |
-| dependency / config | `pyproject.toml`, `uv.lock`, `.devcontainer/`, `Dockerfile`, tests/repository/test_dockerfile.py |
+| dependency / config | `pyproject.toml`, `uv.lock`, `.devcontainer/`, `Dockerfile`, `tests/repository/test_dockerfile.py` |
 
 ## Out of Scope
 
