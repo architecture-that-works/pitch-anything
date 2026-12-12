@@ -28,9 +28,15 @@ pwsh -NoProfile -File .github/orchestrator/start.ps1 -Name <name> -Owner <org> [
   not a template repository, when the owner is not an organization, or when the name is taken.
 - **The steps, in order:** create the repository from the template (its default branch, one
   commit); clone it into `<folder>`; copy `.env.example` to `.env`; run setup (step 3 below);
-  commit what setup wrote and push it to the default branch; run protect (step 4 below). The
-  push comes first because protection then requires a pull request for every change, admins
-  included.
+  commit what setup wrote and push it to the default branch; run protect (step 4 below); make you
+  a direct admin collaborator of the new repository; name the secrets. The push comes first
+  because protection then requires a pull request for every change, admins included. You are made
+  a direct collaborator so the orchestrator recognises you from your first issue, whether your
+  membership of the organization is public or private (§ Who the orchestrator acts for). As a
+  member of the organization you are added at once, with no invitation; when GitHub refuses, or
+  sends an invitation instead, the command stops at that step and names the fix:
+  `gh api --method PUT repos/<owner>/<name>/collaborators/<login> -f permission=admin`, or accept
+  the invitation, then `-Resume`.
 - **When a step fails** it names the step and prints the command that finishes the job: the same
   command with `-Resume`, the same `-Path` and the same `-Owner` when you gave one. Every step is safe to run again, so it changes
   nothing that is already done. It never deletes the repository it created.
@@ -45,7 +51,9 @@ pwsh -NoProfile -File .github/orchestrator/start.ps1 -Name <name> -Owner <org> [
 
 Every hand-run Command, and every `gh secret set` and `gh variable set` you run, uses your own
 `gh` login, not the App's token. This is the one list of the scopes it needs; add a missing one
-with `gh auth refresh -s <scope>`.
+with `gh auth refresh -s <scope>`. The clone `start.ps1` makes signs in to GitHub through this
+login too: its own git configuration names gh's credential helper (`gh auth git-credential`) for
+`https://github.com`, and your global git configuration is left alone.
 
 | Scope | Needed for |
 |---|---|
@@ -124,8 +132,8 @@ flowchart LR
 | `agent:paused` | waiting for the Claude usage allowance to reset; resumes on its own within 5 hours (checked hourly), no attempt counted | nothing |
 | `agent:shipped` | done: merged and closed | nothing |
 
-- **Your comment is the trigger.** Only comments from people with write access count, and
-  never the orchestrator's own: in a workflow it writes as its GitHub App, a bot, and no bot's
+- **Your comment is the trigger.** Only comments from the people it acts for count (§ Who the
+  orchestrator acts for), and never the orchestrator's own: in a workflow it writes as its GitHub App, a bot, and no bot's
   comment counts; run by hand on your login, its comments start with 🤖 or ·. No @-mention or
   keyword is needed. Edits to
   the issue body do not trigger anything — add a short comment after editing.
@@ -141,14 +149,30 @@ flowchart LR
 [`agent:failed`](../../../../issues?q=is%3Aopen+label%3Aagent%3Afailed). To halt, override or roll back
 anything, see [`SECURITY.md` § Human Oversight](../../SECURITY.md#human-oversight).
 
+### Who the orchestrator acts for
+
+It processes an issue, and reads a comment, only when GitHub reports its author's association
+with the repository as `OWNER`, `MEMBER` or `COLLABORATOR` (`TrustedAuthors` in `lib/Config.ps1`,
+matched again by the `orchestrator.yml` gates), or when its author is the orchestrator's own GitHub
+App. Everyone else — `CONTRIBUTOR` or `NONE`, and any other bot — is never processed (#312).
+GitHub reports the association the public sees: an organization member whose membership is
+private reads as `CONTRIBUTOR`, even the organization's owner. That is why `start.ps1` makes the
+person who starts a project a direct collaborator.
+
+**A second person** needs one of these before their issues and comments are processed: be a direct
+collaborator of the repository with write access (Settings → Collaborators, or
+`gh api --method PUT repos/<owner>/<name>/collaborators/<login> -f permission=write`), or make
+their membership of the organization public. Write access through a team or the organization's
+base role alone is not enough.
+
 ### Commands
 
 Nothing needs a command day to day. These are for setup, backfill and local runs; what each
-script is for is in the Module Map of [`CONTEXT.md`](../../CONTEXT.md#module-map). Run one with
+script is for is in the Module Map of [`TEMPLATE.md`](../../TEMPLATE.md#module-map). Run one with
 `pwsh -NoProfile -File .github/orchestrator/<name>.ps1`:
 
 ```bash
-start.ps1 -Name <name> [-Owner <owner>] -Path <folder>  # a new project from the template: create, clone, setup, push, protect
+start.ps1 -Name <name> [-Owner <owner>] -Path <folder>  # a new project from the template: create, clone, setup, push, protect, owner access
 setup.ps1                              # once, after creating the repository; needs a .env
 sync.ps1                               # after editing ISSUES.md
 orchestrator.ps1 refine [-Issue N]     # one issue, or every issue with no agent:* label
@@ -172,8 +196,8 @@ Actions → **Orchestrator** → **Run workflow** runs one stage — `refine` (i
 
 ### Take a newer template
 
-The template owns the orchestrator, its skills, checks and workflows, `AGENTS.md`, the Dev
-Container and the tests of all of them; a project takes them from a newer template, never
+The template owns the orchestrator, its skills, checks and workflows, `AGENTS.md`,
+`TEMPLATE.md`, the Dev Container and the tests of all of them; a project takes them from a newer template, never
 edits them. The list of those paths is written once, in the template-update Command, which
 takes them:
 
@@ -195,10 +219,13 @@ leaves it alone; merge it once the required checks are green.
 
 Everything else stays the project's own: its `README.md`, `CONTEXT.md`,
 `.github/allowed-web-domains.txt`, `.github/CODEOWNERS`, `pyproject.toml`, `uv.lock`, `src/`,
-`tests/app/` and the rest. The one map of the template-owned files is the Module Map of
-`CONTEXT.md`, which the Command does not overwrite: the pull request shows how the template's
-`CONTEXT.md` differs from yours, so bring across the changed rows for the template-owned files
-on its branch and leave your own glossary terms and module rows as they are. A file the
+`tests/app/` and the rest. The one map of the template-owned files is `TEMPLATE.md`, which
+arrives with the update like any template-owned file; `CONTEXT.md` is your own map, and the
+Command never writes it. When your `CONTEXT.md` still holds template rows (from before
+`TEMPLATE.md` held them), the pull request lists each under its heading for removal: remove
+them with a commit on its branch; a branch that carries your commit is not rebuilt. When your
+`CONTEXT.md` is over its word budget, the pull request also says the context-budget check fails
+until you do. A file the
 template deleted stays in the project until you remove it, together with the Module Map
 citation of it, which `check-references.ps1` otherwise names.
 
@@ -229,5 +256,6 @@ the orchestrator runs the stage files unattended. Each stage prevents a class of
 
 Every file of the orchestrator — its stages, library, engine adapter, Commands, workflows,
 checks and skills — is mapped once, with what it is for and its entry points, in the Module Map
-of [`CONTEXT.md`](../../CONTEXT.md#module-map). Read it there; this guide repeats none of it.
-In a project, § Take a newer template brings the template's changes to that map across.
+of [`TEMPLATE.md`](../../TEMPLATE.md#module-map). Read it there; this guide repeats none of it.
+In a project, § Take a newer template brings the template's changes to that map across;
+the project's own files are mapped in [`CONTEXT.md`](../../CONTEXT.md#module-map).

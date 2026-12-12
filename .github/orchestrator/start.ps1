@@ -23,7 +23,13 @@
                        branch — before protect, which then requires a pull request for
                        every change, admins included.
       5 protect        protect.ps1, with the run context pointed at the new repository.
-      6 secrets        one line per orchestrator secret and variable the new repository
+      6 owner access   you, the creator, made a direct admin collaborator of the new
+                       repository. The orchestrator acts on an author GitHub reports as
+                       OWNER, MEMBER or COLLABORATOR, and GitHub shows an organization
+                       member whose membership is private as CONTRIBUTOR: without this
+                       your issues would be skipped. A member of the organization is
+                       added at once, with no invitation; any other answer stops here.
+      7 secrets        one line per orchestrator secret and variable the new repository
                        cannot read (its own or its organization's).
     During steps 3–5 the run context names the new repository (GITHUB_REPOSITORY,
     GITHUB_DEFAULT_BRANCH, the clone as the current location, no KANBAN_* setting of this
@@ -127,6 +133,12 @@ function Invoke-CloneGit([string[]]$GitArgs) {
     return @($out | ForEach-Object { "$_" })
 }
 
+# The clone signs in to GitHub on the same `gh` login as this Command's API calls. The empty value
+# clears every helper set before it for the host; only the clone's own config is written, never
+# global or system config. The one definition: the clone and -Resume both read it.
+$GhCredentialKey    = 'credential.https://github.com.helper'
+$GhCredentialValues = @('', '!gh auth git-credential')
+
 # A Command beside this one, in-process, on the clone.
 function Invoke-SetupCommand([string]$Command) {
     $global:LASTEXITCODE = 0
@@ -145,11 +157,14 @@ try {
     }
     if (Test-EmptyFolder $Folder) {
         Write-Host "📥 Cloning $($repo.Slug) into $Folder..." -ForegroundColor Cyan
-        $out = & git clone --quiet $repo.CloneUrl $Folder 2>&1
+        $credentialArgs = @($GhCredentialValues | ForEach-Object { '-c'; "$GhCredentialKey=$_" })
+        $out = & git clone --quiet @credentialArgs $repo.CloneUrl $Folder 2>&1
         if ($LASTEXITCODE -ne 0) { throw "git clone failed: $(($out | Out-String).Trim())" }
     } else {
         $origin = "$(& git -C $Folder remote get-url origin 2>$null)".Trim()
         if ($origin -ne $repo.CloneUrl) { throw "$Folder is not a clone of $($repo.Slug) (its origin is '$origin', not '$($repo.CloneUrl)')" }
+        $null = Invoke-CloneGit @('config', '--local', '--replace-all', $GhCredentialKey, $GhCredentialValues[0])
+        $null = Invoke-CloneGit @('config', '--local', '--add', $GhCredentialKey, $GhCredentialValues[1])
     }
 
     $Step = @{ Number = 2; Name = 'settings file' }
@@ -183,7 +198,17 @@ try {
     $Step = @{ Number = 5; Name = 'protect' }
     Invoke-SetupCommand "$PSScriptRoot/protect.ps1"
 
-    $Step = @{ Number = 6; Name = 'secrets' }
+    # Get-ProjectStart has stopped any owner that is not an organization, so the owner here
+    # is one: on a user's own repository the creator would already read as OWNER.
+    $Step = @{ Number = 6; Name = 'owner access' }
+    $access = Add-ProjectCollaborator -Repo $repo.Slug -Login $start.Creator
+    if (-not $access.Added) {
+        throw ("$($start.Creator) is not a direct collaborator of $($repo.Slug); GitHub shows a private organization " +
+            "member as CONTRIBUTOR and the orchestrator would skip their issues ($($access.Error)). Fix it with: " +
+            "gh api --method PUT repos/$($repo.Slug)/collaborators/$($start.Creator) -f permission=admin, or accept the invitation")
+    }
+
+    $Step = @{ Number = 7; Name = 'secrets' }
     $readable  = @(Get-RepositorySecretNames -Repo $repo.Slug)
     $missing   = @(Get-OrchestratorSecretNames -Stored | Where-Object { $_ -notin $readable })
     $variables = @(Get-RepositoryVariableNames -Repo $repo.Slug)

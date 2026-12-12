@@ -54,6 +54,16 @@
     An owner is a user account when it is the login, an organization otherwise, unless
     OwnerTypes names it (the `users/<owner>` read start.ps1 makes).
 
+    Each repository holds its direct collaborators (Collaborators: login → permission).
+    `PUT repos/<slug>/collaborators/<login> -f permission=<p>` answers as GitHub does: for
+    the login under an owner of CreatableOwners (a member of that organization) it records
+    the collaborator and answers with an empty body (GitHub's 204); for any other login it
+    records nothing and answers with an invitation (GitHub's 201); RefuseCollaborator
+    makes it fail with HTTP 403. The association GitHub reports follows: an issue or
+    comment by a direct collaborator of the repository the read names reads COLLABORATOR,
+    where it would otherwise read as an outsider (CONTRIBUTOR, NONE, …) — a private
+    organization member is such an outsider until made one.
+
     Who writes: an issue, a comment, a pull request or a merge the orchestrator makes is
     the login's (OWNER, a user), as on a person's own gh login, until Set-FakeAppIdentity
     names a GitHub App: from then on it is the App's bot account, '<slug>[bot]' of type
@@ -132,9 +142,15 @@ function New-FakeGitHub {
         # and template_repository for a repository created from the template; without
         # template_repository it is the template itself (is_template marks it one).
         RepoSettings   = (New-FakeRepoSettings -Settings @{ default_branch = $facts.DefaultBranch })
-        Protection     = $null        # branch protection of the default branch, as PUT
+        # Branch protection of the default branch, as PUT, its required checks kept as
+        # required_status_checks.checks — { context; app_id } each, app_id $null for a check
+        # open to any source. A journey may seed it so, to start from such a check.
+        Protection     = $null
+        UnpinnedChecks = @()          # check names a protection PUT leaves open to any source (app_id $null)
         RefuseSecretScanning = $false # a public repository refuses it too (a private one always does)
         RefuseProtection = $false     # every repository refuses the branch protection PUT
+        RefuseCollaborator = $false   # every repository refuses the direct collaborator PUT
+        Collaborators  = [ordered]@{} # direct collaborators: login → permission
         Variables      = [ordered]@{} # Actions repository variables
         RepoLabels     = [ordered]@{} # label name → @{ Color; Description }
         Secrets        = @()          # the names of the repository's Actions secrets
@@ -176,6 +192,7 @@ function Add-FakeRepository {
         Repo = $Slug; DefaultBranch = $DefaultBranch; Remote = $Remote
         RepoSettings = (New-FakeRepoSettings -Settings (@{ name = ($Slug -split '/')[1]; full_name = $Slug; default_branch = $DefaultBranch } + $Settings))
         Protection = $null; Variables = [ordered]@{}; RepoLabels = [ordered]@{}; Secrets = @()
+        Collaborators = [ordered]@{}
     }
     $global:FakeGitHub.Repos[$Slug] = $record
     return $record
@@ -586,6 +603,15 @@ function Get-FakeLocalRepo {
     return $global:FakeGitHub
 }
 
+# The author_association GitHub reports for -Login on -Record's repository: a direct
+# collaborator reads COLLABORATOR where the given association names an outsider.
+function Get-FakeAssociation {
+    param($Record, [string]$Login, [string]$Association)
+    $outsider = $Association -in @('CONTRIBUTOR', 'FIRST_TIME_CONTRIBUTOR', 'FIRST_TIMER', 'NONE')
+    if ($outsider -and $Record -and $Record.Collaborators -and $Record.Collaborators.Contains($Login)) { return 'COLLABORATOR' }
+    return $Association
+}
+
 # A repository GitHub generates from a template: the template's default branch as one
 # commit, in a bare remote of its own beside the journey's.
 function New-FakeGeneratedRepository {
@@ -895,19 +921,55 @@ function Invoke-FakeGhRoute {
             }
 
             $record = Get-FakeRepoRecord -Slug $slug
+            # A direct collaborator: added at once for a member of the owning organization
+            # (204, no body), invited otherwise (201, the invitation).
+            if ($rest -match '^collaborators/([^/]+)$' -and $method -eq 'PUT' -and $Flags['-f'] -match '^permission=(\w+)$') {
+                $permission = $Matches[1]
+                $login = ($rest -split '/')[1]
+                if (-not $record) { Stop-FakeGh 1 'gh: Not Found (HTTP 404)' }
+                if ($fake.RefuseCollaborator) { Stop-FakeGh 1 'gh: Must have admin rights to Repository. (HTTP 403)' }
+                if ($login -eq $fake.Login -and ($slug -split '/')[0] -in @($fake.CreatableOwners)) {
+                    $record.Collaborators[$login] = $permission
+                    $fake.Changes.Add("$login a direct $permission collaborator of $slug")
+                    return ''
+                }
+                $fake.Changes.Add("$login invited to $slug")
+                return ([ordered]@{ id = 1; invitee = @{ login = $login }; permissions = $permission
+                    html_url = "https://github.com/$slug/invitations" } | ConvertTo-Json -Compress)
+            }
             if ($record -and $rest -eq "branches/$($record.DefaultBranch)/protection" -and -not $jq) {
                 if ($method -eq 'PUT' -and $Flags['--input']) {
                     if ($fake.RefuseProtection) { Stop-FakeGh 1 'gh: Resource not accessible by integration (HTTP 403)' }
-                    $record.Protection = Get-Content -LiteralPath $Flags['--input'] -Raw | ConvertFrom-Json -AsHashtable
+                    $body = Get-Content -LiteralPath $Flags['--input'] -Raw | ConvertFrom-Json -AsHashtable
+                    # GitHub keeps each required check's source: the app_id a `checks` entry
+                    # names, or none ($null) for a bare `contexts` name when no check has
+                    # reported yet — and none for a name UnpinnedChecks lists.
+                    $sent = $body.required_status_checks
+                    if ($sent) {
+                        $checks = if ($sent.Contains('checks')) {
+                            @($sent.checks | ForEach-Object { [ordered]@{ context = $_.context; app_id = $_.app_id } })
+                        } else {
+                            @($sent.contexts | ForEach-Object { [ordered]@{ context = $_; app_id = $null } })
+                        }
+                        foreach ($check in $checks) { if ($check.context -in $fake.UnpinnedChecks) { $check.app_id = $null } }
+                        $body.required_status_checks = [ordered]@{ strict = $sent.strict; checks = $checks }
+                    }
+                    $record.Protection = $body
                     $fake.Changes.Add("branch protection of $($record.DefaultBranch)")
                     return '{}'
                 }
                 if ($method -eq 'GET') {
                     if (-not $record.Protection) { Stop-FakeGh 1 'gh: Branch not protected (HTTP 404)' }
                     $put = $record.Protection
-                    # GitHub answers a read in its own shape: enforce_admins as an object.
+                    # GitHub answers a read in its own shape: enforce_admins as an object, the
+                    # required checks with their source and their names as contexts beside them.
+                    $checks = @($put.required_status_checks.checks)
                     return ([ordered]@{
-                        required_status_checks        = $put.required_status_checks
+                        required_status_checks        = [ordered]@{
+                            strict   = $put.required_status_checks.strict
+                            checks   = $checks
+                            contexts = @($checks | ForEach-Object { $_.context })
+                        }
                         enforce_admins                = @{ enabled = [bool]$put.enforce_admins }
                         required_pull_request_reviews = $put.required_pull_request_reviews
                         allow_force_pushes            = @{ enabled = [bool]$put.allow_force_pushes }
@@ -918,7 +980,8 @@ function Invoke-FakeGhRoute {
             if ($rest -match '^issues/(\d+)$' -and $method -eq 'GET' -and $jq -eq $global:FakeGhJq.Author) {
                 $issue = $fake.Issues[$Matches[1]]
                 if (-not $issue) { Stop-FakeGh 1 'gh: Not Found (HTTP 404)' }
-                return ([ordered]@{ association = $issue.AuthorAssociation; login = $issue.Login; type = $issue.Type } | ConvertTo-Json -Compress)
+                $association = Get-FakeAssociation -Record $record -Login $issue.Login -Association $issue.AuthorAssociation
+                return ([ordered]@{ association = $association; login = $issue.Login; type = $issue.Type } | ConvertTo-Json -Compress)
             }
             # The issue's state as REST words it: open or closed.
             if ($rest -match '^issues/(\d+)$' -and $method -eq 'GET' -and $jq -eq $global:FakeGhJq.State) {
@@ -944,7 +1007,8 @@ function Invoke-FakeGhRoute {
                 return @(Get-FakeComments -Issue ([int]$Matches[1]) | Where-Object {
                     [datetimeoffset]::Parse($_.CreatedAt).UtcDateTime -ge $since
                 } | ForEach-Object {
-                    [ordered]@{ login = $_.Login; type = $_.Type; association = $_.AuthorAssociation; created_at = $_.CreatedAt; body = $_.Body } | ConvertTo-Json -Compress
+                    $association = Get-FakeAssociation -Record $record -Login $_.Login -Association $_.AuthorAssociation
+                    [ordered]@{ login = $_.Login; type = $_.Type; association = $association; created_at = $_.CreatedAt; body = $_.Body } | ConvertTo-Json -Compress
                 })
             }
             if ($rest -match '^issues/(\d+)/comments$' -and $method -eq 'GET' -and $jq -eq $global:FakeGhJq.Bodies) {
