@@ -1,0 +1,36 @@
+# A talk that zooms in from the widest context to the listener: an overview, one slide per
+# station, a slide that belongs to no station and the mirrored close. Invented content (ADR-009).
+meta:
+  title: From the market to you
+  journey:
+    picture: nested
+    stations:
+      - {name: Market, line: The widest context}
+      - {name: Sector, line: Where we compete}
+      - {name: Team, line: Who does the work}
+      - {name: Listener, line: What it means for you}
+slides:
+  - pattern: journey
+    title: Four frames, one story
+  - pattern: cover
+    title: The market moves
+    station: Market
+  - pattern: cover
+    title: The sector follows
+    station: nowhere
+  - pattern: cover
+    title: A side note
+  - pattern: cover
+    title: The team adapts
+    station: Team
+  - pattern: cover
+    title: And you
+    station: Listener
+  - pattern: journey
+    title: What each frame taught us
+    mirror: true
+    lessons:
+      Market: Watch the tide before the waves.
+      Sector: Rivals teach faster than reports.
+      Team: Small crews turn quickest.
+      Listener: Start with one change on Monday.

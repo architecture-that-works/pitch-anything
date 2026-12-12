@@ -5,6 +5,12 @@ meta:
   date: 2026
   purpose: briefing
   profile: exec-brief
+  journey:
+    picture: line
+    stations:
+      - {name: Market, line: Where we play}
+      - {name: Team}
+      - {name: Plan}
 slides:
   - pattern: cover
     title: Opening act
@@ -19,6 +25,7 @@ slides:
     updated: 2026-12-01
     tags: [finance, q3]
     notes: Pause after the title
+    station: Team
   - pattern: cover
     title: Closing act
     source: Board minutes
