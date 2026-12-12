@@ -1,7 +1,9 @@
 """The shape of the repository's application code, kept by test: everything directly under src/
-is on the Module Map (CONTEXT.md), and every layout folder holds what a layout needs and nothing
-else. Light guardrails: they name no module, layout or style."""
+is on the Module Map (CONTEXT.md), every layout folder holds what a layout needs and nothing
+else, and CONTEXT.md repeats no row of the template's map. Light guardrails: they name no
+module, layout or style."""
 
+import re
 from pathlib import Path
 
 from src.deck.layouts import LAYOUTS_DIR
@@ -38,3 +40,29 @@ def test_every_layout_folder_holds_its_template_and_example_and_nothing_else() -
 
         assert needed <= held, f"{name}: missing {sorted(needed - held)}"
         assert held <= own | named, f"{name}: unexpected {sorted(held - own - named)}"
+
+
+def _row_keys(text: str) -> set[tuple[str, str]]:
+    """Each table row of a context document as (heading, first cell), header rows left out."""
+    lines = text.splitlines()
+    rule = re.compile(r"^\|[\s:|-]+$")
+    keys: set[tuple[str, str]] = set()
+    heading = ""
+    for line, following in zip(lines, [*lines[1:], ""], strict=True):
+        if line.startswith("## "):
+            heading = line[3:].strip()
+        elif (
+            line.startswith("|") and not rule.match(line) and not rule.match(following)
+        ):
+            keys.add((heading, line.split("|")[1].strip()))
+    return keys
+
+
+def test_the_project_map_repeats_no_row_of_the_template_map() -> None:
+    """The template-update command (.github/orchestrator/update.ps1) reads a CONTEXT.md row
+    with the heading and first cell of a TEMPLATE.md row as a template row to remove. A
+    glossary term of the project therefore takes a name the template's glossary lacks."""
+    own = _row_keys((ROOT / "CONTEXT.md").read_text(encoding="utf-8"))
+    template = _row_keys((ROOT / "TEMPLATE.md").read_text(encoding="utf-8"))
+
+    assert sorted(own & template) == []

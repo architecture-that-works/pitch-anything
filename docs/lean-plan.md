@@ -412,6 +412,10 @@ Stop and report instead of continuing when:
   `test_structure.py` (the repository's shape) read like the test of `structure.py`; it is
   `test_repo_shape.py`. The open-slide test and fixtures carry the module's name. Two `Reader`
   protocols; the styles' one is `TextReader`.
+- Full test run: two glossary terms added here ("Check", "Library") carried the names of rows in
+  `TEMPLATE.md`; the template-update command lists such a row as a template row to remove, and
+  two template journeys failed. They are "Deck check" and "Slide library" now, and
+  `test_repo_shape.py` guards it.
 - Review, recorded and not done: tests beside layouts stay (the task's design rule), with their
   costs written into ADR-013; `journey.py` keeps its name; `docs/prototype/`, the sample server
   and the `pattern:` key are the owner's decisions.

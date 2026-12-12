@@ -13,7 +13,7 @@ Constraints.
 
 ## Glossary
 
-One name per concept; folder, file and identifier names follow it (ADR-013).
+One name per concept; folder, file and identifier names follow it (ADR-013). A term here takes a name the glossary of `TEMPLATE.md` does not use: the template-update command reads a shared name as a template row to remove.
 
 | Term | Definition | Disambiguation |
 |------|------------|----------------|
@@ -27,11 +27,11 @@ One name per concept; folder, file and identifier names follow it (ADR-013).
 | Brand pack | A client's families from a folder outside the repository | The only use of "brand" |
 | Mark | A brand pack's logo in a named slot | Not a working mark |
 | Open slide | A slide that is not final: a draft, a review or a `brief` | The page draws a working mark on it: the owner and a draft note |
-| Check | The strict test of a deck against its structure; it reports findings | Not the checks in `.github/checks/` |
-| Finding | One line the check reports: the slide, the field and what is wrong (`src/deck/findings.py`) | — |
+| Deck check | The strict test of a deck against its structure (`pitch check`, `src/deck/check.py`); it reports findings | Not a check in `.github/checks/` |
+| Finding | One line the deck check reports: the slide, the field and what is wrong (`src/deck/findings.py`) | — |
 | Journey | The stations of a talk, named in `meta.journey`; the tracker on a slide shows the current one | Not a test journey (`tests/journeys/`) |
 | Page | The one HTML file a build writes; its skeleton, stylesheet and script are in `src/html/` | Older records call the stylesheet and script "the engine" |
-| Library | What a talk starts from (`src/library/`): the starter deck today, the default slides a deck uses by name with #35 | Not test fixtures |
+| Slide library | What a talk starts from (`src/library/`): the starter deck today, the default slides a deck uses by name with #35 | Not test fixtures; not a library script of the workflow |
 | Prototype | `docs/prototype/README.md`: behaviour to rebuild in `src/`, never imported | Evidence, not spec |
 
 ## Bounded Contexts
