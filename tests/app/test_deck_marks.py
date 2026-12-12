@@ -38,6 +38,12 @@ class FakeFiles:
     def read_text(self, path: Path) -> str:
         return self.deck_text if path == DECK else FileSystem().read_text(path)
 
+    def read_bytes(self, path: Path) -> bytes:
+        return FileSystem().read_bytes(path)
+
+    def size(self, path: Path) -> int:
+        return FileSystem().size(path)
+
     def list_names(self, folder: Path, suffix: str) -> list[str]:
         return FileSystem().list_names(folder, suffix)
 
@@ -89,6 +95,12 @@ def test_a_chip_without_an_owner_shows_the_status_alone() -> None:
     _, files = build(team().replace("    owner: Ana\n", ""))
 
     assert 'data-mark="owner-chip">draft</span>' in files.writes[OUT]
+
+
+def test_one_open_slide_reads_in_the_singular() -> None:
+    _, files = build(ALL_FINAL.replace("status: final", "status: review"))
+
+    assert "Working draft — 1 open slide</p>" in files.writes[OUT]
 
 
 def test_a_final_build_refuses_open_slides_naming_each_and_writes_nothing(

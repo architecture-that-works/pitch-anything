@@ -46,7 +46,7 @@ slides:
     kicker: So far
     title: Small numbers, strict checks
     stats:
-      - {value: 12, label: layouts in the catalog}
+      - {value: 13, label: layouts in the catalog}
       - {value: 2.5, prefix: "~", suffix: s, label: to build a deck}
       - {value: 0, label: errors allowed before a deck ships, accent: true}
     note: Invented figures for the catalog.

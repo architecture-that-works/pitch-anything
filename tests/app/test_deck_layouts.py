@@ -83,7 +83,7 @@ def test_the_catalog_holds_exactly_one_slide_per_known_layout() -> None:
     names = [s["pattern"] for s in catalog()["slides"]]
 
     assert sorted(names) == KNOWN
-    assert len(KNOWN) == 12
+    assert len(KNOWN) == 13
 
 
 def test_a_slide_without_a_title_has_no_title_attribute(tmp_path: Path) -> None:
