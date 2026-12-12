@@ -172,7 +172,7 @@ class DeckMeta(BaseModel):
     profile: Profile | None = Field(None, description="delivery mode")
     style: Text | None = Field(
         None,
-        description="the starting style, a style name from src/brand/styles.yaml "
+        description="the starting style, a style name from src/styles/styles.yaml "
         "(default: the registry's default)",
     )
     journey: Journey | None = Field(

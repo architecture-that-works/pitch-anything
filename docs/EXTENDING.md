@@ -63,7 +63,7 @@ pptx_template: template.pptx     # optional: checked to exist; see below
 The manifest is checked strictly. Any other key is an error.
 
 `families` and `styles` have exactly the shape of the built-in registry,
-`src/brand/styles.yaml`. The tokens come from the one contract in `src/brand/contract.py`:
+`src/styles/styles.yaml`. The tokens come from the one contract in `src/styles/contract.py`:
 every token in `TOKENS` is required, and a style may also set any token in `OPTIONAL_TOKENS`.
 Every family has a `light` and a `dark` variant (ADR-005).
 
@@ -74,7 +74,7 @@ pack fails the build, and the error names both sources.
 ### The checks
 
 A pack passes exactly the check a built-in family passes. That is the contrast pairs in
-`CONTRAST_PAIRS` (`src/brand/contract.py`):
+`CONTRAST_PAIRS` (`src/styles/contract.py`):
 
 - Text must reach **4.5:1** on its surface. This includes `--accent-text` on `--bg`, on
   `--surface` and on the card.

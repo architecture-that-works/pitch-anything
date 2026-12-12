@@ -7,11 +7,11 @@ from pathlib import Path
 import pytest
 import yaml
 
-from src.brand.contract import OPTIONAL_TOKENS, TOKENS, Gradient
-from src.brand.registry import STYLES_PATH, load_styles
-from src.brand.tokens import resolve_tokens
 from src.deck.build import main
 from src.deck.files import FileSystem
+from src.styles.contract import OPTIONAL_TOKENS, TOKENS, Gradient
+from src.styles.registry import STYLES_PATH, load_styles
+from src.styles.tokens import resolve_tokens
 
 DECK = Path("/decks/deck.yaml")
 OUT = Path("/decks/build/deck.html")

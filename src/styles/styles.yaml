@@ -1,5 +1,5 @@
 # The style registry (ADR-005): every style a built deck carries, each in exactly one family as
-# its light or dark variant, each setting every token of the contract in src/brand/contract.py.
+# its light or dark variant, each setting every token of the contract in src/styles/contract.py.
 # The deck's `meta.style` names its starting style; `S` cycles family, `M` toggles light/dark,
 # and `?style=<family>&mode=<light|dark>` picks the starting look.
 #

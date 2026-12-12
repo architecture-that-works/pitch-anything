@@ -10,12 +10,12 @@ from typing import Any
 
 import yaml
 
-from src.brand.contract import KIND_HUES
 from src.deck.build import main
 from src.deck.contract import PATTERNS_DIR, load_patterns, models, split_contract
 from src.deck.files import FileSystem
 from src.deck.loader import read_deck, to_deck
 from src.deck.words import visible_words
+from src.styles.contract import KIND_HUES
 
 FIXTURES = Path(__file__).parent / "fixtures"
 LAYERS = PATTERNS_DIR / "layers.html"

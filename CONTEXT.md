@@ -39,7 +39,7 @@ Navigation index for agents — how to use it is the Context Protocol in `AGENTS
 | tests | `tests/` | (cross-cutting) | `tests/README.md` — the map of the tests a project has and how to run them; `tests/conftest.py` — shared pytest fixtures; `tests/app/` — the sample application in `src/` by what it does (pytest, counted by the `src/` coverage gate); the template's own test folders are mapped in `TEMPLATE.md` |
 | ADRs (this project) | `docs/adr/` | `docs/adr/` | ADR-000 is the blank form; this project's ADRs start at ADR-001 |
 | deck | `src/deck/` | `src/` | `build.py`, `commands.py` (CLIs), `{structure,contract,rules,validate,findings,journey,schema,files,loader,render,words,media,marks}.py`, `engine/`, `patterns/` (`_` = partial) |
-| brand | `src/brand/` | `src/` | `styles.yaml`, `{contract,registry,packs,marks,tokens,colour,contrast,page}.py` (`load_styles`, `load_packs`, `resolve_tokens`, `check_{contrast,scrim}`) |
+| styles | `src/styles/` | `src/` | `styles.yaml`, `{contract,registry,packs,tokens,colour,contrast,page}.py` (`load_styles`, `load_packs`, `resolve_tokens`, `check_{contrast,scrim}`) |
 
 ## Issue-Type → Files Index
 

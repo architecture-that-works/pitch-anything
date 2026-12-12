@@ -1,25 +1,38 @@
 """Brand packs (ADR-001, ADR-009): a folder outside the repository, named by path and never
 copied, holding an organisation's families in the styles.yaml shape, its marks and optionally a
 PowerPoint template. A pack's families pass the one check built-in families pass; every finding
-is one line starting with the pack's name. Every read goes through the reader."""
+is one line starting with the pack's name. Each mark is a named slot's file, inlined as a
+``data:`` URI so the built page stays one offline file (ADR-003); SVG and PNG only. Every read
+goes through the reader."""
 
+import base64
 from dataclasses import replace
 from pathlib import Path
 from typing import Any, Protocol
 
-from src.brand.contract import BUILT_IN, Reader, StyleError, StyleRegistry
-from src.brand.marks import in_pack, load_marks
-from src.brand.registry import parse_registry, read_yaml
+from src.styles.contract import (
+    BUILT_IN,
+    MARK_SLOTS,
+    Reader,
+    StyleError,
+    StyleRegistry,
+)
+from src.styles.registry import parse_registry, read_yaml
 
 MANIFEST = "pack.yaml"
 _REQUIRED = ("name", "families", "styles")
 _KEYS = (*_REQUIRED, "marks", "pptx_template")
+_PNG = b"\x89PNG\r\n\x1a\n"
 
 
-class PackReader(Reader, Protocol):
+class BytesReader(Protocol):
     def read_bytes(self, path: Path) -> bytes: ...
 
     def exists(self, path: Path) -> bool: ...
+
+
+class PackReader(Reader, BytesReader, Protocol):
+    """Text for the manifest, bytes for the marks."""
 
 
 def load_packs(
@@ -96,3 +109,46 @@ def _parse(reader: PackReader, folder: Path, data: dict[Any, Any]) -> StyleRegis
     return replace(
         registry, families=tuple(replace(f, marks=marks) for f in registry.families)
     )
+
+
+def load_marks(reader: BytesReader, folder: Path, marks: Any) -> dict[str, str]:
+    """Slot -> data URI for the ``marks`` mapping of a pack in ``folder`` (absent: none)."""
+    if marks is None:
+        return {}
+    if not isinstance(marks, dict):
+        raise StyleError("marks must be a mapping of slot to file")
+    uris = {}
+    for slot, name in marks.items():
+        if slot not in MARK_SLOTS:
+            raise StyleError(
+                f"marks: unknown slot {slot}; slots: {', '.join(MARK_SLOTS)}"
+            )
+        where = f"marks.{slot}"
+        if not isinstance(name, str) or not name:
+            raise StyleError(f"{where}: must name a file in the pack")
+        path = in_pack(folder, name, where)
+        if not reader.exists(path):
+            raise StyleError(f"{where}: {name}: not found")
+        uris[slot] = _data_uri(reader.read_bytes(path), path.suffix.lower(), where)
+    return uris
+
+
+def in_pack(folder: Path, name: str, where: str) -> Path:
+    """``folder / name``, refused when it resolves outside the pack folder (an absolute
+    name or ``..``), so a pack can never inline a file from elsewhere on disk."""
+    path = folder / name
+    if not path.resolve().is_relative_to(folder.resolve()):
+        raise StyleError(f"{where}: {name}: is outside the pack folder")
+    return path
+
+
+def _data_uri(data: bytes, suffix: str, where: str) -> str:
+    if suffix == ".svg" and b"<svg" in data:
+        kind = "image/svg+xml"
+    elif suffix == ".png" and data.startswith(_PNG):
+        kind = "image/png"
+    elif suffix in (".svg", ".png"):
+        raise StyleError(f"{where}: is not a {suffix[1:].upper()} file")
+    else:
+        raise StyleError(f"{where}: unsupported format ({suffix or 'no suffix'})")
+    return f"data:{kind};base64,{base64.b64encode(data).decode('ascii')}"

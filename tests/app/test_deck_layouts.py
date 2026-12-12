@@ -12,12 +12,12 @@ import pytest
 import yaml
 from markupsafe import escape
 
-from src.brand.contract import MARK_SLOTS, OPTIONAL_TOKENS, SCRIM_TOKENS, TOKENS
 from src.deck.build import main
 from src.deck.contract import PATTERNS_DIR, load_patterns, models
 from src.deck.files import FileSystem
 from src.deck.loader import read_deck, to_deck
 from src.deck.words import visible_words
+from src.styles.contract import MARK_SLOTS, OPTIONAL_TOKENS, SCRIM_TOKENS, TOKENS
 
 FIXTURES = Path(__file__).parent / "fixtures"
 CATALOG = FIXTURES / "catalog.yaml"

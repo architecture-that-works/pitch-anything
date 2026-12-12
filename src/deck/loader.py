@@ -8,9 +8,9 @@ from typing import Any
 
 import yaml
 
-from src.brand.contract import StyleRegistry
 from src.deck.files import DeckSource
 from src.deck.structure import Deck, DeckError, DeckMeta, SlideBase
+from src.styles.contract import StyleRegistry
 
 
 class _DeckLoader(yaml.SafeLoader):

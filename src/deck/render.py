@@ -7,13 +7,13 @@ from pathlib import Path
 from jinja2 import DictLoader, Environment, StrictUndefined, meta
 from markupsafe import Markup
 
-from src.brand.contract import MARK_SLOTS, StyleRegistry
-from src.brand.page import style_css, switch_data
 from src.deck.contract import Pattern, Template, load_partials
 from src.deck.files import Reader
 from src.deck.marks import open_slides
 from src.deck.media import SlideMedia
 from src.deck.structure import Deck
+from src.styles.contract import MARK_SLOTS, StyleRegistry
+from src.styles.page import style_css, switch_data
 
 _HERE = Path(__file__).parent
 _SHELL = "shell"

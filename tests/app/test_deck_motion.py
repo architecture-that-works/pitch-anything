@@ -5,11 +5,11 @@ in a style. Checked on the built HTML, CSS and script text (ADR-012)."""
 import re
 from pathlib import Path
 
-from src.brand.contract import OPTIONAL_TOKENS, TOKENS
-from src.brand.registry import load_styles
 from src.deck.build import main
 from src.deck.contract import PATTERNS_DIR
 from src.deck.files import FileSystem
+from src.styles.contract import OPTIONAL_TOKENS, TOKENS
+from src.styles.registry import load_styles
 
 ENGINE_CSS = PATTERNS_DIR.parent / "engine" / "deck.css"
 LAYOUT_FILES = sorted(PATTERNS_DIR.glob("*.html"))

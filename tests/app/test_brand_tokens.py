@@ -1,4 +1,4 @@
-"""Optional style tokens (src/brand/): a style may set a gradient page, translucent cards and
+"""Optional style tokens (src/styles/): a style may set a gradient page, translucent cards and
 insets, a bar gradient, a title colour, tracker states and a scrim. Every token it leaves out is
 computed from the required ones, and the contrast check judges what the audience sees: a
 translucent surface composited over every background stop, at its lowest ratio."""
@@ -8,8 +8,9 @@ from pathlib import Path
 import pytest
 import yaml
 
-from src.brand.colour import contrast_ratio, luminance, over
-from src.brand.contract import (
+from src.deck.files import FileSystem
+from src.styles.colour import contrast_ratio, luminance, over
+from src.styles.contract import (
     KIND_HUES,
     OPTIONAL_TOKENS,
     TOKENS,
@@ -17,10 +18,9 @@ from src.brand.contract import (
     Style,
     StyleError,
 )
-from src.brand.contrast import Point, check_contrast, evaluate
-from src.brand.registry import STYLES_PATH, load_styles
-from src.brand.tokens import KIND_TINT, kind_edge, kind_fill, resolve_tokens
-from src.deck.files import FileSystem
+from src.styles.contrast import Point, check_contrast, evaluate
+from src.styles.registry import STYLES_PATH, load_styles
+from src.styles.tokens import KIND_TINT, kind_edge, kind_fill, resolve_tokens
 
 GRADIENT = Path(__file__).parent / "fixtures" / "styles" / "gradient.yaml"
 REGISTRY = Path("/brand/styles.yaml")

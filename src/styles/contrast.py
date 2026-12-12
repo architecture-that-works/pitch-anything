@@ -5,9 +5,9 @@ inset composited source-over onto that stop (the inset onto the card first); a p
 
 from dataclasses import dataclass
 
-from src.brand.colour import contrast_ratio, over
-from src.brand.contract import CONTRAST_PAIRS, SCRIM, Scrim, Style
-from src.brand.tokens import ResolvedTokens, resolve_tokens
+from src.styles.colour import contrast_ratio, over
+from src.styles.contract import CONTRAST_PAIRS, SCRIM, Scrim, Style
+from src.styles.tokens import ResolvedTokens, resolve_tokens
 
 _ON_BACKGROUND = ("--bg", "--card", "--inset")
 

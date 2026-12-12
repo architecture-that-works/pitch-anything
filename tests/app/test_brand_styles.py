@@ -1,4 +1,4 @@
-"""The style registry (src/brand/): every style is in one family, sets every contract token and
+"""The style registry (src/styles/): every style is in one family, sets every contract token and
 passes the contrast check, or loading it fails naming what is wrong."""
 
 from pathlib import Path
@@ -6,12 +6,12 @@ from pathlib import Path
 import pytest
 import yaml
 
-from src.brand.colour import contrast_ratio, over
-from src.brand.contract import SCRIM, TOKENS, Scrim, Style, StyleError
-from src.brand.contrast import check_contrast, check_scrim
-from src.brand.page import style_css
-from src.brand.registry import STYLES_PATH, load_styles
 from src.deck.files import FileSystem
+from src.styles.colour import contrast_ratio, over
+from src.styles.contract import SCRIM, TOKENS, Scrim, Style, StyleError
+from src.styles.contrast import check_contrast, check_scrim
+from src.styles.page import style_css
+from src.styles.registry import STYLES_PATH, load_styles
 
 REGISTRY = Path("/brand/styles.yaml")
 

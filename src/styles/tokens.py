@@ -12,8 +12,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import cast
 
-from src.brand.colour import contrast_ratio, luminance, over
-from src.brand.contract import KIND_HUES, OPTIONAL_TOKENS, TOKENS, Gradient, Style
+from src.styles.colour import contrast_ratio, luminance, over
+from src.styles.contract import KIND_HUES, OPTIONAL_TOKENS, TOKENS, Gradient, Style
 
 # How strongly a kind's hue tints the background of its fill, at most, and the steps the edge
 # and the fill move in until they pass their contrast pair.

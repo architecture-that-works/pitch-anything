@@ -1,4 +1,4 @@
-"""Brand packs (src/brand/packs.py, ADR-001, ADR-009): a folder outside the repository, named by
+"""Brand packs (src/styles/packs.py, ADR-001, ADR-009): a folder outside the repository, named by
 the build option or the setting, whose families pass the built-in check and replace the
 built-in ones in the page; a failing pack stops the build naming the pack."""
 
@@ -9,11 +9,11 @@ from pathlib import Path
 import pytest
 from brand_pack import PNG, SVG, write_pack
 
-from src.brand.contract import StyleError
-from src.brand.marks import load_marks
 from src.config import Settings
 from src.deck.build import main
 from src.deck.files import FileSystem
+from src.styles.contract import StyleError
+from src.styles.packs import load_marks
 
 COVER = """\
 meta:

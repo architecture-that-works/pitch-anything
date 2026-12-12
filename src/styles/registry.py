@@ -7,7 +7,7 @@ from typing import Any
 
 import yaml
 
-from src.brand.contract import (
+from src.styles.contract import (
     COLOR,
     MODES,
     OPACITY,
@@ -20,7 +20,7 @@ from src.brand.contract import (
     StyleError,
     StyleRegistry,
 )
-from src.brand.contrast import check_contrast
+from src.styles.contrast import check_contrast
 
 STYLES_PATH = Path(__file__).parent / "styles.yaml"
 _TOP_KEYS = ("default", "families", "styles")

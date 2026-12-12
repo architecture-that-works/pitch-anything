@@ -25,7 +25,7 @@ TOKENS: dict[str, str] = {
     "--font-mono": FONT,  # code, kickers and counters
 }
 
-# Optional tokens: a style may set any of them, and src/brand/tokens.py (resolve_tokens) computes
+# Optional tokens: a style may set any of them, and src/styles/tokens.py (resolve_tokens) computes
 # the ones it leaves out from the required tokens, so a style that sets none looks as before.
 # Every colour is an opaque #rrggbb; translucency is carried only by the two opacity numbers.
 OPTIONAL_TOKENS: dict[str, str] = {
@@ -50,7 +50,7 @@ OPTIONAL_TOKENS: dict[str, str] = {
 }
 
 # The one definition of the kind hues: the Okabe-Ito colour-blind-safe blue, orange, reddish
-# purple and sky blue. src/brand/tokens.py turns each into a default edge and fill that read on
+# purple and sky blue. src/styles/tokens.py turns each into a default edge and fill that read on
 # the style's own background, light or dark; a style may set either token instead.
 KIND_HUES: tuple[str, ...] = ("#0072B2", "#E69F00", "#CC79A7", "#56B4E9")
 

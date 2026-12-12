@@ -3,9 +3,9 @@ data the page script reads. Both are read from the one registry. Pure."""
 
 import json
 
-from src.brand.colour import rgb_alpha
-from src.brand.contract import SCRIM, Gradient, StyleRegistry
-from src.brand.tokens import ResolvedTokens, resolve_tokens
+from src.styles.colour import rgb_alpha
+from src.styles.contract import SCRIM, Gradient, StyleRegistry
+from src.styles.tokens import ResolvedTokens, resolve_tokens
 
 # A translucent surface is emitted with its opacity folded in, ready to paint.
 _OPACITY_OF = {"--card": "--card-opacity", "--inset": "--inset-opacity"}
