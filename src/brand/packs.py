@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from src.brand.contract import BUILT_IN, Reader, StyleError, StyleRegistry
-from src.brand.marks import load_marks
+from src.brand.marks import in_pack, load_marks
 from src.brand.registry import parse_registry, read_yaml
 
 MANIFEST = "pack.yaml"
@@ -91,7 +91,7 @@ def _parse(reader: PackReader, folder: Path, data: dict[Any, Any]) -> StyleRegis
         # Only checked to exist; the PowerPoint export that builds on it is a later issue.
         if not isinstance(template, str) or not template:
             raise StyleError("pptx_template: must name a file in the pack")
-        if not reader.exists(folder / template):
+        if not reader.exists(in_pack(folder, template, "pptx_template")):
             raise StyleError(f"pptx_template: {template}: not found")
     return replace(
         registry, families=tuple(replace(f, marks=marks) for f in registry.families)

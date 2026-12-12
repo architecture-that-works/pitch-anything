@@ -31,11 +31,20 @@ def load_marks(reader: BytesReader, folder: Path, marks: Any) -> dict[str, str]:
         where = f"marks.{slot}"
         if not isinstance(name, str) or not name:
             raise StyleError(f"{where}: must name a file in the pack")
-        path = folder / name
+        path = in_pack(folder, name, where)
         if not reader.exists(path):
             raise StyleError(f"{where}: {name}: not found")
         uris[slot] = _data_uri(reader.read_bytes(path), path.suffix.lower(), where)
     return uris
+
+
+def in_pack(folder: Path, name: str, where: str) -> Path:
+    """``folder / name``, refused when it resolves outside the pack folder (an absolute
+    name or ``..``), so a pack can never inline a file from elsewhere on disk."""
+    path = folder / name
+    if not path.resolve().is_relative_to(folder.resolve()):
+        raise StyleError(f"{where}: {name}: is outside the pack folder")
+    return path
 
 
 def _data_uri(data: bytes, suffix: str, where: str) -> str:

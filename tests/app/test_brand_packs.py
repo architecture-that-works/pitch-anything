@@ -225,8 +225,26 @@ class FakeMarks:
         ({"secondary": "a.png"}, {"a.png": b"GIF89a"}, "marks.secondary: is not a PNG"),
         ({"primary": ""}, {}, "marks.primary: must name a file in the pack"),
         (["a.svg"], {}, "marks must be a mapping of slot to file"),
+        (
+            {"primary": "../home/me/sign.png"},
+            {},
+            "marks.primary: ../home/me/sign.png: is outside the pack folder",
+        ),
+        (
+            {"primary": "/etc/sign.svg"},
+            {},
+            "marks.primary: /etc/sign.svg: is outside the pack folder",
+        ),
     ],
-    ids=["unknown slot", "not svg", "not png", "empty name", "not a mapping"],
+    ids=[
+        "unknown slot",
+        "not svg",
+        "not png",
+        "empty name",
+        "not a mapping",
+        "parent path",
+        "absolute path",
+    ],
 )
 def test_a_bad_mark_fails_naming_the_slot(marks, files, message: str) -> None:
     with pytest.raises(StyleError) as caught:
@@ -243,3 +261,14 @@ def test_both_slots_are_inlined_and_an_absent_mapping_gives_none() -> None:
     assert uris["primary"].startswith("data:image/svg+xml;base64,")
     assert uris["secondary"].startswith("data:image/png;base64,")
     assert load_marks(files, Path("/pack"), None) == {}
+
+
+def test_a_template_outside_the_pack_folder_fails_naming_the_pack(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (tmp_path / "secret.pptx").write_bytes(b"PK")
+    pack = write_pack(tmp_path, template="../secret.pptx")
+
+    assert _failure(tmp_path, capsys, pack) == [
+        "fernhollow-studio: pptx_template: ../secret.pptx: is outside the pack folder"
+    ]
