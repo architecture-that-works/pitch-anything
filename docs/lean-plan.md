@@ -117,19 +117,19 @@ Project-owned files only. Verdicts: **keep**, **move** (to Y), **merge** (into X
 | `tests/app/brand_pack.py` | 71 | Writes an invented brand pack at test time | keep |
 | `tests/app/test_deck_build.py` | 446 | The build path; styles in the page | move to `test_build.py`; the literal layout and style lists become read from the folders |
 | `tests/app/test_deck_structure.py` | 696 | The strict check and schema (175 lines); the contract grammar and rules (520 lines) | split by behaviour: `test_check.py`, `test_contract.py` |
-| `tests/app/test_deck_layouts.py` | 386 | Every layout renders its fields; failure rows per layout; tokens only | move to `test_layouts.py`: one runner over the layout folders; each layout's rows move into its `example.yaml` |
+| `tests/app/test_deck_layouts.py` | 386 | Every layout renders its fields; failure rows per layout; tokens only | move to `test_layouts.py`: one runner over the layout folders; each layout's rows move into its `tests.yaml` |
 | `tests/app/test_deck_layers.py` | 170 | The layers layout | move beside the layout: `src/layouts/layers/test_layers.py` |
 | `tests/app/test_deck_demo.py` | 259 | The demo layout and its media | move beside the layout: `src/layouts/demo/test_demo.py` |
-| `tests/app/test_journey.py` | 376 | The talk's journey: stations, tracker, overview | keep (it spans meta, the page and the layout) |
-| `tests/app/test_deck_marks.py` | 199 | Working marks, `--final`, `owners` | move to `test_working_marks.py` |
+| `tests/app/test_journey.py` | 376 | The talk's journey: stations, tracker, overview | move to `test_talk_journey.py` (it spans meta, the page and the layout; the name leaves `test_journey.py` to the layout's folder) |
+| `tests/app/test_deck_marks.py` | 199 | Working marks, `--final`, `owners` | move to `test_open_slides.py`, after `src/deck/open_slides.py` |
 | `tests/app/test_deck_motion.py` | 270 | Motion | move to `test_motion.py` |
 | `tests/app/test_brand_packs.py` | 274 | Brand packs | keep |
 | `tests/app/test_brand_styles.py` | 212 | The style registry and contrast | move to `test_styles.py` |
 | `tests/app/test_brand_tokens.py` | 320 | Optional tokens and their defaults | move to `test_style_tokens.py` |
-| `tests/app/fixtures/catalog.yaml` | 137 | One slide per layout, by hand | delete: each slide moves to its layout's `example.yaml`; the catalog is assembled |
+| `tests/app/fixtures/catalog.yaml` | 137 | One slide per layout, by hand | delete: each slide becomes its layout's `example.yaml`, a deck of one slide; the catalog is assembled |
 | `tests/app/fixtures/poster.svg` | 1 | The demo example's poster | move to `src/layouts/demo/poster.svg` |
-| `tests/app/fixtures/deck_structure/*.yaml` × 7 | 23–31 | Valid and invalid decks for the check | keep |
-| `tests/app/fixtures/deck_marks/team.yaml` | 16 | A deck in the making | keep |
+| `tests/app/fixtures/deck_structure/*.yaml` × 7 | 23–31 | Valid and invalid decks for the check | move to `tests/app/fixtures/check/` |
+| `tests/app/fixtures/deck_marks/team.yaml` | 16 | A deck in the making | move to `tests/app/fixtures/open_slides/` |
 | `tests/app/fixtures/journey/*.yaml` × 2 | 36 | Journey decks | keep |
 | `tests/app/fixtures/styles/gradient.yaml` | 49 | A registry setting every optional token | keep |
 
@@ -141,7 +141,7 @@ Project-owned files only. Verdicts: **keep**, **move** (to Y), **merge** (into X
 | `CONTEXT.md` | 58 | The project's map for agents | keep; new glossary, Module Map and Issue-Type rows |
 | `pyproject.toml` | 57 | Packaging and tool settings | keep; add `[project.scripts] pitch`, the layout test path |
 | `Dockerfile`, `.dockerignore` | 36, 16 | The sample server's image | keep: `tests/repository/test_dockerfile.py` pins it |
-| `.env.example`, `.gitignore`, `.pre-commit-config.yaml`, `.python-version`, `uv.lock`, `LICENSE` | — | Project plumbing | keep |
+| `.env.example`, `.gitignore`, `.pre-commit-config.yaml`, `.python-version`, `uv.lock`, `LICENSE` | — | Project plumbing | keep; `.gitignore` gains `build/` |
 | `ISSUES.md`, `.out-of-scope.md`, `CONTRIBUTING.md`, `SECURITY.md` | 100, 12, 40, 406 | Workflow documents written once by the template | keep |
 | `docs/EXTENDING.md` | 140 | How to make and use a brand pack | merge into `docs/guide.md`, the one user guide |
 | `docs/ROADMAP.md` | 146 | The order of the rebuild waves | keep |
@@ -154,7 +154,7 @@ Project-owned files only. Verdicts: **keep**, **move** (to Y), **merge** (into X
 |---|---|---|
 | The layout | `src/deck/patterns/<name>.html` | `src/layouts/<name>/<name>.html` |
 | Its example slide | a block in `tests/app/fixtures/catalog.yaml` (shared) | `src/layouts/<name>/example.yaml` |
-| Its failure rows | rows in `tests/app/test_deck_layouts.py` (shared) | `breaks:` in the same `example.yaml` |
+| Its failure rows | rows in `tests/app/test_deck_layouts.py` (shared) | `breaks:` in `src/layouts/<name>/tests.yaml` |
 | The count and the name list | `len(KNOWN) == 15` and the literal list in `tests/app/test_deck_build.py` (shared) | read from the folders |
 | The map | the `deck` row of `CONTEXT.md` (shared) | the row names the folder and the rule, not the members |
 | **Shared files edited** | **4** | **0** |
@@ -204,7 +204,7 @@ One name per concept. The folder and file names follow from the "Name" column.
 | 3 | Extend by adding a file; nothing lists the members (`check-<thing>.ps1`, CI runs the folder) | A layout is a folder in `src/layouts/`, found by the loader and by the tests | **borrow as is** for layouts. Styles stay one `styles.yaml`: two families do not need a folder |
 | 4 | One definition (`lib/Config.ps1`, `Settings.ps1` the only reader of `.env`) | `src/deck/structure.py`, `src/styles/contract.py`, `src/styles/styles.yaml`, `src/config.py` | **borrow as is**: already true (ADR-006); the second `marks.py` and the catalog's copy of the layout list are removed |
 | 5 | One public entry point (`Invoke-Orchestration`, the manifest, `check-orchestrator-api.ps1`) | One command, `pitch`, in `src/cli.py` | **adapt**: one entry point, yes. **Reject** the manifest and the API check: the public surface of a 3,000-line package is its command line |
-| 6 | Tests follow behaviour (`tests/journeys/`, `tests/decisions/`, `tests/fakes/`) | Test files named after what the user does (`test_build.py`, `test_check.py`, `test_working_marks.py`); decision rows as tables (`breaks:` per layout, `parametrize` tables) | **adapt**: no `journeys/` and `decisions/` folders under `tests/app/`. "Journey" is a domain word here (a talk's stations), the template already owns `tests/journeys/` and `tests/decisions/`, and ten files do not need two folders |
+| 6 | Tests follow behaviour (`tests/journeys/`, `tests/decisions/`, `tests/fakes/`) | Test files named after what the user does (`test_build.py`, `test_check.py`, `test_open_slides.py`); decision rows as tables (`breaks:` per layout, `parametrize` tables) | **adapt**: no `journeys/` and `decisions/` folders under `tests/app/`. "Journey" is a domain word here (a talk's stations), the template already owns `tests/journeys/` and `tests/decisions/`, and ten files do not need two folders |
 | 6a | One fake per outside system (`tests/fakes/GitHub.ps1`) | The filesystem is the one outside system; three test files each carry a `FakeFiles` | **later**: merging them changes test support code for no structural gain in this PR |
 | 7 | Guardrails are small checks (`check-source-size`, `check-module-map`, `check-context-budget`, `check-references`) | All four already run here. Added: one test that every `src/` folder has a Module Map row and every layout folder is complete | **borrow as is**, plus one light project test |
 | 8 | Docs by reader (README, one guide, CONTEXT/TEMPLATE, `.out-of-scope.md`, ADRs) | `README.md` with "Where things are"; one user guide `docs/guide.md`; `CONTEXT.md`; ADR-013 | **borrow as is** |
