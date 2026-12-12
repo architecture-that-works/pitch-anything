@@ -51,6 +51,41 @@ uv run pytest -x tests/app/test_main.py                              # one file,
 
 The coverage floor is 80% (`--cov-fail-under=80`); the `test` job fails below it.
 
+## The application's tests: time, guards and rules
+
+**Time.** The quick pass takes about 17 seconds on a laptop and has a budget of 20. A new
+layout may add 0.3 seconds. A test slower than one second says why in its docstring; two do
+today, and both start a subprocess (the first build command, a check without settings).
+
+**Guards.** Enough coverage is defined by behaviour, not by a percentage: the suite must fail
+when one of these breaks. Each was broken once on purpose to see its guard fail.
+
+| Behaviour | Guard |
+|---|---|
+| Slides come out in deck order, in one offline file | `test_build.py`: `test_each_slide_is_a_section_with_its_number_and_title`, `test_a_two_slide_deck_builds_into_one_offline_html_file` |
+| `python -m src.deck.build` builds what `pitch build` builds | `test_build.py`: `test_the_first_build_command_builds_the_same_file_as_pitch_build` |
+| A wrong deck is refused, naming slide and field, and nothing is written | `test_build.py`: `test_an_invalid_deck_fails_naming_the_field_and_writes_nothing`; `test_check.py`: `test_each_invalid_fixture_fails_naming_the_slide_and_field` |
+| `pitch check` exits 1 on a finding, and needs no settings | `test_check.py`: `test_check_prints_one_line_per_finding_and_exits_1`, `test_a_check_runs_where_the_settings_cannot_be_read` |
+| Every layout folder is a layout, builds its example and refuses its `breaks` rows | `test_layouts.py`: `test_every_layout_folder_holds_an_example_of_its_own_layout`, `test_the_example_of_a_layout_builds_as_it_is_written`, `test_a_slide_that_breaks_its_layout_fails_the_build_naming_it` |
+| The page carries every style; a style that fails contrast is refused | `test_build.py`: `test_a_built_deck_holds_every_style_and_starts_in_meta_style`, `test_a_style_failing_contrast_on_a_gradient_fails_the_build` |
+| A brand pack from outside the tree adds its style and marks | `test_brand_packs.py`: `test_a_deck_builds_in_the_packs_light_and_dark_style_from_outside_the_tree` |
+| A draft marks open slides; `--final` refuses while one is open | `test_open_slides.py`: `test_a_final_build_refuses_open_slides_naming_each_and_writes_nothing` |
+| The talk journey lights the right station | `test_talk_journey.py`: `test_each_station_slide_lights_its_own_station_with_earlier_passed_and_later_upcoming` |
+| A clip up to the limit is inlined, a larger one linked | `src/layouts/demo/test_demo.py`: `test_a_clip_up_to_the_limit_is_inlined_and_plays_in_the_frame` |
+| Deck text is escaped; an unsafe link is refused | `test_build.py`: `test_slide_text_is_html_escaped`; the two link rows under `breaks` in `src/layouts/closing/tests.yaml` |
+| The schema rejects what the check rejects | `test_check.py`: `test_the_generated_schema_rejects_each_invalid_fixture` |
+| The starter deck builds as a final deck | `test_library.py`: `test_a_library_deck_builds_as_a_final_deck` |
+| The repository keeps its shape | `test_repo_shape.py` |
+| The page presents: keys, steps, the slide link | `test_motion.py`, **as text of the script only**: no test runs the page |
+
+**Rules.**
+
+- A test is removed only when it runs the same lines as another test and reading both shows
+  that the other decides the same thing at least as strictly. The same lines with another kind
+  of input become a row. A guard above, a `breaks` row and a test that came from a bug stay.
+- `src/` holds no code that only a test calls.
+- A bug that gets through becomes an issue, and its fix starts with the failing test.
+
 ## conftest.py — Shared Fixtures
 
 `tests/conftest.py` defines fixtures available to every test in the suite. Add project-wide fixtures here; keep module-local fixtures in the test file itself.
