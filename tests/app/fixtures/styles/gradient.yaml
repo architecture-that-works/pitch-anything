@@ -1,0 +1,49 @@
+# A style registry for tests: one invented family (ADR-009, no brand of any employer) whose light
+# style sets every optional token. Its page is a two-stop gradient, from a light stop to a darker
+# one, and its cards are white at 85% opacity, so the page shows through them. Its required tokens
+# alone also pass every default pair, so the style builds with no optional token set.
+default: glow-light
+
+families:
+  glow:
+    label: Glow
+    light: glow-light
+    dark: glow-dark
+
+styles:
+  glow-light:
+    --bg: "#F6F4FB"
+    --surface: "#FFFFFF"
+    --text: "#16122A"
+    --muted: "#3B3456"
+    --accent: "#7050D0"
+    --accent-text: "#4B2FA8"
+    --track: "#DDD8EC"
+    --font-display: "ui-sans-serif, system-ui, sans-serif"
+    --font-body: "ui-sans-serif, system-ui, sans-serif"
+    --font-mono: "ui-monospace, monospace"
+    --bg-gradient: {stops: ["#F6F4FB", "#C9C3E0"], angle: 135}
+    --card: "#FFFFFF"
+    --card-opacity: 0.85
+    --card-border: "#E4DFF2"
+    --inset: "#EEEAF9"
+    --inset-opacity: 0.9
+    --bar-gradient: {stops: ["#4B2FA8", "#6A3FC9"], angle: 90}
+    --title: "#2A1670"
+    --tracker-passed: "#3B3456"
+    --tracker-current: "#5B3CC4"
+    --tracker-upcoming: "#6E6690"
+    --scrim: "#1E1838"
+    --scrim-text: "#FFFFFF"
+    --scrim-accent: "#B9A6F5"
+  glow-dark:
+    --bg: "#141022"
+    --surface: "#0C0A16"
+    --text: "#F4F2FA"
+    --muted: "#C9C3E0"
+    --accent: "#9F87F0"
+    --accent-text: "#B9A6F5"
+    --track: "#2A2440"
+    --font-display: "ui-sans-serif, system-ui, sans-serif"
+    --font-body: "ui-sans-serif, system-ui, sans-serif"
+    --font-mono: "ui-monospace, monospace"
