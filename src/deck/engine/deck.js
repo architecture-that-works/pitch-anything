@@ -59,24 +59,89 @@
   document.querySelectorAll('.demo-frame[data-clip]')
     .forEach((f) => f.addEventListener('click', () => play(f)));
 
-  function activate(i) {
+  // Motion: the timings live in the engine sheet; the script reads them, never repeats them.
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const countMs = ((v) => parseFloat(v) * (/ms$/.test(v) ? 1 : 1000))(
+    getComputedStyle(document.documentElement).getPropertyValue('--motion-count').trim());
+  document.querySelectorAll('[data-enter]')
+    .forEach((el) => el.style.setProperty('--enter-index', el.dataset.enter));
+  // The built text is each number's final value; a count always ends on it.
+  const finals = new Map();
+  document.querySelectorAll('[data-count]').forEach((el) => finals.set(el, el.textContent));
+
+  // Moving digits slow reading: numbers count up only on stage-keynote slides.
+  function countUp(slide) {
+    if (reduced.matches || !slide.querySelector('[data-profile="stage-keynote"]')) return;
+    slide.querySelectorAll('[data-count]').forEach((el) => {
+      const raw = el.dataset.count;
+      if (!/^-?\d+(\.\d+)?$/.test(raw)) return; // an exponent or a non-finite value stays as built
+      const value = Number(raw);
+      const places = (raw.split('.')[1] || '').length;
+      const start = performance.now();
+      const tick = (now) => {
+        const t = countMs > 0 ? Math.min(1, (now - start) / countMs) : 1;
+        if (t >= 1) {
+          el.textContent = finals.get(el);
+          return;
+        }
+        el.textContent = `${el.dataset.prefix || ''}${(value * t).toFixed(places)}${el.dataset.suffix || ''}`;
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+  }
+
+  // Build steps: a slide's data-step elements in document order. `shown` counts the steps
+  // revealed on the active slide; `revealed`, those the next key revealed on this visit.
+  let shown = 0;
+  let revealed = 0;
+  const steps = (slide) => Array.from(slide.querySelectorAll('[data-step]'));
+
+  function setSteps(n) {
+    steps(slides[current]).forEach((el, j) => el.classList.toggle('is-revealed', j < n));
+    shown = n;
+  }
+
+  // `full` shows every step: entering backwards, or jumping (Home, End, #slide-<n>).
+  function activate(i, full) {
     current = Math.max(0, Math.min(slides.length - 1, i));
     stopClips();
     slides.forEach((s, j) => s.classList.toggle('is-active', j === current));
+    setSteps(full || reduced.matches ? steps(slides[current]).length : 0);
+    revealed = 0;
     bar.style.width = `${((current + 1) / slides.length) * 100}%`;
     counter.textContent = `${current + 1} / ${slides.length}`;
+    countUp(slides[current]);
+  }
+
+  function next() {
+    if (shown < steps(slides[current]).length) {
+      setSteps(shown + 1);
+      revealed += 1;
+    } else if (current < slides.length - 1) {
+      activate(current + 1, false);
+    }
+  }
+
+  function prev() {
+    if (revealed > 0) {
+      setSteps(shown - 1);
+      revealed -= 1;
+    } else if (current > 0) {
+      activate(current - 1, true);
+    }
   }
 
   const moves = {
-    ArrowRight: () => current + 1,
-    ArrowDown: () => current + 1,
-    PageDown: () => current + 1,
-    [SPACE]: () => current + 1,
-    ArrowLeft: () => current - 1,
-    ArrowUp: () => current - 1,
-    PageUp: () => current - 1,
-    Home: () => 0,
-    End: () => slides.length - 1,
+    ArrowRight: next,
+    ArrowDown: next,
+    PageDown: next,
+    [SPACE]: next,
+    ArrowLeft: prev,
+    ArrowUp: prev,
+    PageUp: prev,
+    Home: () => activate(0, true),
+    End: () => activate(slides.length - 1, true),
   };
 
   function typing(target) {
@@ -102,7 +167,7 @@
     const move = moves[e.key];
     if (!move) return;
     e.preventDefault();
-    activate(move());
+    move();
   });
 
   // ?style=<family>&mode=<light|dark> choose the starting look; an unknown value keeps the start.
@@ -110,5 +175,10 @@
   const wanted = params.get('style');
   setStyle(families.some((x) => x.name === wanted) ? wanted : family,
     MODES.includes(params.get('mode')) ? params.get('mode') : mode);
-  if (slides.length) activate(0);
+  // #slide-<n> opens that slide fully built; otherwise the deck opens on its first slide.
+  const jump = /^#slide-(\d+)$/.exec(location.hash);
+  if (slides.length) {
+    if (jump) activate(Number(jump[1]) - 1, true);
+    else activate(0, false);
+  }
 })();
