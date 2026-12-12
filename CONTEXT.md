@@ -41,6 +41,7 @@ Navigation index for agents — how to use it is the Context Protocol in `AGENTS
 | cli | `src/cli.py` | `src/` | `main` — the one command line, `uv run pitch build\|check\|owners\|schema`; the only module joining deck, styles and html |
 | deck | `src/deck/` | `src/` | `{structure,contract,rules,layouts,loader,check,findings,journey,open_slides,schema}.py`; `build.py` keeps `python -m src.deck.build` as another name for `pitch build` |
 | layouts | `src/layouts/` | `src/` | one folder per layout, `<name>/<name>.html` (contract header, markup, own CSS); `_<name>.html` = partial; loaded by `src/deck/layouts.py` (`load_layouts`) |
+| library | `src/library/` | `src/` | `deck.yaml` — the starter deck, built as it is; the default slides a deck uses by name (#35) are added here |
 | styles | `src/styles/` | `src/` | `styles.yaml`, `{contract,registry,packs,tokens,colour,contrast}.py` (`load_styles`, `load_packs`, `resolve_tokens`, `check_{contrast,scrim}`) |
 | html | `src/html/` | `src/` | `render.py` (`render`, `load_assets`, `style_css`), `media.py` (`resolve_media`), `shell.html`, `deck.css`, `deck.js` — the one HTML file a deck builds into |
 | files | `src/files.py` | `src/` | `Reader`, `Writer`, `Files`, `FileSystem` — the filesystem behind an interface |
