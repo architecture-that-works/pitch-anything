@@ -10,6 +10,8 @@ class Reader(Protocol):
 
     def read_bytes(self, path: Path) -> bytes: ...
 
+    def exists(self, path: Path) -> bool: ...
+
     def size(self, path: Path) -> int:
         """The file's size in bytes, without reading it."""
         ...
@@ -39,6 +41,9 @@ class FileSystem:
 
     def read_bytes(self, path: Path) -> bytes:
         return path.read_bytes()
+
+    def exists(self, path: Path) -> bool:
+        return path.exists()
 
     def size(self, path: Path) -> int:
         return path.stat().st_size

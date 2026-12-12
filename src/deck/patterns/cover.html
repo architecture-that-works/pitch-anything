@@ -6,7 +6,8 @@ fields:
   - {name: byline, type: str, use: "who presents"}
 -->
 <div class="cover">
-{% if s.kicker %}  <p class="kicker">{{ s.kicker }}</p>
+{% if marks.primary %}  <span class="mark mark-primary" aria-hidden="true"></span>
+{% endif %}{% if s.kicker %}  <p class="kicker">{{ s.kicker }}</p>
 {% endif %}  <h1>{{ s.title }}</h1>
 {% if s.subtitle %}  <p class="lead">{{ s.subtitle }}</p>
 {% endif %}{% if s.byline %}  <p class="byline">{{ s.byline }}</p>
@@ -15,4 +16,6 @@ fields:
 .cover { max-width: 60rem; }
 .cover h1 { font-size: clamp(2.5rem, 7vw, 6rem); line-height: 1.05; margin: 0.2em 0; }
 .cover .lead { color: var(--text); max-width: 30ch; }
+.cover .mark { display: block; width: 12rem; height: 3rem; margin-bottom: 1.5rem; }
+.cover .mark-primary { background: var(--mark-primary) no-repeat left center / contain; }
 </style>

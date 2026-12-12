@@ -83,3 +83,18 @@ Default new issues to **P3** (new work) or **P4** (improvement). Escalation to P
 ---
 
 <!-- ISSUES -->
+
+ISSUE: Build the PowerPoint export on a brand pack's template
+ESTIMATE: 5
+PRIORITY: P3
+**Goal**: A deck exported to PowerPoint in an organisation's brand keeps that organisation's own master, so required footer text such as a classification label shows on every slide.
+**Description**: Split from #20 (owner decision 1A): brand packs, their checks and marks shipped there, and the pack manifest already names an optional `pptx_template` that the build only checks to exist (`src/brand/packs.py`). This issue depends on the PowerPoint export (Wave 6 in `docs/ROADMAP.md`, ADR-003, ADR-012) and cannot start before that export exists. ADR-001 and ADR-009 still apply: the template is read from the pack folder in place, and tests use an invented brand written at test time.
+**Requirements**:
+1. When the exported style belongs to a pack that names `pptx_template`, the PowerPoint export opens that file instead of a blank presentation and adds every slide from its masters and layouts.
+2. The master's own footer and label shapes stay in place and are not covered by the slide content.
+3. A named template that is unreadable fails the export, naming the pack and the file.
+**Acceptance Criteria**:
+- [ ] The PowerPoint export on the invented pack's template keeps the master's footer label on every slide.
+- [ ] An unreadable template fails the export with one line naming the pack and the file.
+- [ ] `pwsh -NoProfile -File .github/orchestrator/test.ps1` and every `ci.yml` job pass; a browser test skips in CI with a visible reason (ADR-012).
+END_ISSUE

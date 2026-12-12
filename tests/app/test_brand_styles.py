@@ -129,7 +129,7 @@ CASES = [
     (_css_in_font, ["neutral-dark", "--font-body must be a font-family stack"]),
     (_orphan_style, ["studio: is in no family"]),
     (_style_in_two, ["atw-night: is in two families (atw and neutral)"]),
-    (_no_dark, ["family neutral: dark is required"]),
+    (_no_dark, ["neutral/dark: missing variant"]),
     (_undefined_variant, ["family neutral: dark style 'nope' is not defined"]),
     (_unknown_top_key, ["unknown key themes"]),
     (_unknown_family_key, ["family atw: unknown key sepia"]),

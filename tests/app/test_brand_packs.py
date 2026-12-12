@@ -1,0 +1,274 @@
+"""Brand packs (src/brand/packs.py, ADR-001, ADR-009): a folder outside the repository, named by
+the build option or the setting, whose families pass the built-in check and replace the
+built-in ones in the page; a failing pack stops the build naming the pack."""
+
+import json
+import re
+from pathlib import Path
+
+import pytest
+from brand_pack import PNG, SVG, write_pack
+
+from src.brand.contract import StyleError
+from src.brand.marks import load_marks
+from src.config import Settings
+from src.deck.build import main
+from src.deck.files import FileSystem
+
+COVER = """\
+meta:
+  title: Pack pitch
+slides:
+  - pattern: cover
+    title: Our look
+"""
+
+
+class RecordingFiles(FileSystem):
+    """The real filesystem, every write recorded."""
+
+    def __init__(self) -> None:
+        self.writes: list[Path] = []
+
+    def write_text(self, path: Path, text: str) -> None:
+        self.writes.append(path)
+        super().write_text(path, text)
+
+
+def build(
+    tmp_path: Path, *options: str, config: Settings | None = None
+) -> tuple[int, RecordingFiles, Path]:
+    deck = tmp_path / "talk" / "deck.yaml"
+    deck.parent.mkdir(exist_ok=True)
+    deck.write_text(COVER, encoding="utf-8")
+    out = tmp_path / "out.html"
+    files = RecordingFiles()
+    code = main([str(deck), "-o", str(out), *options], files, config or Settings())
+    return code, files, out
+
+
+def styles_in(page: str) -> list[str]:
+    return sorted(re.findall(r':root\[data-style="([a-z0-9-]+)"\]', page))
+
+
+def test_a_deck_builds_in_the_packs_light_and_dark_style_from_outside_the_tree(
+    tmp_path: Path,
+) -> None:
+    pack = write_pack(tmp_path / "packs")
+
+    code, files, out = build(tmp_path, "--brand-pack", str(pack))
+
+    assert code == 0
+    assert files.writes == [out]
+    page = out.read_text(encoding="utf-8")
+    assert styles_in(page) == ["fernhollow-dark", "fernhollow-light"]
+    assert '<html lang="en" data-style="fernhollow-light">' in page
+    assert '--mark-primary: url("data:image/svg+xml;base64,' in page
+    assert '<span class="mark mark-primary" aria-hidden="true"></span>' in page
+    data = re.search(r'id="deck-styles">(.*?)</script>', page)
+    assert data is not None
+    assert json.loads(data.group(1))["families"] == [
+        {
+            "name": "fernhollow",
+            "label": "Fernhollow Studio",
+            "light": "fernhollow-light",
+            "dark": "fernhollow-dark",
+        }
+    ]
+
+
+def test_the_setting_names_a_pack_and_the_option_replaces_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pack = write_pack(tmp_path / "packs")
+    monkeypatch.setenv("BRAND_PACKS", json.dumps([str(pack)]))
+
+    code, _, out = build(tmp_path, config=Settings())
+    assert code == 0
+    assert styles_in(out.read_text(encoding="utf-8"))[0] == "fernhollow-dark"
+
+    missing = tmp_path / "nowhere"
+    assert build(tmp_path, "--brand-pack", str(missing), config=Settings())[0] == 1
+
+
+def test_a_relative_pack_path_is_read_from_the_working_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write_pack(tmp_path / "packs")
+    monkeypatch.chdir(tmp_path / "packs")
+
+    assert build(tmp_path, "--brand-pack", "fernhollow")[0] == 0
+
+
+def test_a_png_mark_is_inlined_as_a_png_data_uri(tmp_path: Path) -> None:
+    pack = write_pack(tmp_path / "packs", mark="mark.png")
+
+    code, _, out = build(tmp_path, "--brand-pack", str(pack))
+
+    assert code == 0
+    assert 'url("data:image/png;base64,' in out.read_text(encoding="utf-8")
+
+
+def test_without_a_pack_the_built_in_styles_show_no_mark(tmp_path: Path) -> None:
+    code, _, out = build(tmp_path)
+
+    assert code == 0
+    page = out.read_text(encoding="utf-8")
+    assert "fernhollow" not in page and "atw-night" in page
+    assert '<span class="mark' not in page and "--mark-primary:" not in page
+
+
+def _failure(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], pack: Path
+) -> list[str]:
+    code, files, _ = build(tmp_path, "--brand-pack", str(pack))
+    assert code == 1
+    assert files.writes == []
+    return capsys.readouterr().err.splitlines()
+
+
+def test_a_pack_whose_accent_text_is_too_weak_fails_naming_pack_style_and_pair(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    lines = _failure(tmp_path, capsys, write_pack(tmp_path / "p", weak_accent=True))
+
+    assert lines[0].startswith(
+        "fernhollow-studio: fernhollow/light: --accent-text on --bg is 3."
+    )
+    assert lines[0].endswith(", needs 4.5:1")
+    assert all(
+        line.startswith("fernhollow-studio: fernhollow/light: ") for line in lines
+    )
+
+
+@pytest.mark.parametrize(
+    ("switches", "message"),
+    [
+        ({"no_dark": True}, "fernhollow-studio: fernhollow/dark: missing variant"),
+        ({"unknown_key": True}, "fernhollow-studio: pack.yaml: unknown key colours"),
+        (
+            {"mark": "mark.gif"},
+            "fernhollow-studio: marks.primary: unsupported format (.gif)",
+        ),
+        (
+            {"mark": "logo.svg"},
+            "fernhollow-studio: marks.primary: logo.svg: not found",
+        ),
+        (
+            {"template": "missing.pptx"},
+            "fernhollow-studio: pptx_template: missing.pptx: not found",
+        ),
+        (
+            {"family": "neutral"},
+            "fernhollow-studio: family neutral clashes with built-in",
+        ),
+    ],
+    ids=["no dark", "unknown key", "gif mark", "missing mark", "template", "clash"],
+)
+def test_a_broken_pack_fails_with_one_line_naming_the_pack(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], switches: dict, message: str
+) -> None:
+    assert _failure(tmp_path, capsys, write_pack(tmp_path / "p", **switches)) == [
+        message
+    ]
+
+
+def test_two_packs_with_the_same_family_fail_naming_both(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    first = write_pack(tmp_path / "a")
+    second = write_pack(tmp_path / "b")
+    code, _, _ = build(
+        tmp_path, "--brand-pack", str(first), "--brand-pack", str(second)
+    )
+
+    assert code == 1
+    assert capsys.readouterr().err == (
+        "fernhollow-studio: family fernhollow clashes with fernhollow-studio\n"
+    )
+
+
+def test_a_missing_folder_or_manifest_fails_naming_the_path(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    missing = tmp_path / "nowhere"
+    assert _failure(tmp_path, capsys, missing) == [
+        f"{missing}: brand pack folder not found"
+    ]
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    assert _failure(tmp_path, capsys, empty) == [f"{empty}: has no pack.yaml"]
+
+
+class FakeMarks:
+    """Mark files in memory."""
+
+    def __init__(self, files: dict[str, bytes]) -> None:
+        self.files = {Path("/pack") / name: data for name, data in files.items()}
+
+    def read_bytes(self, path: Path) -> bytes:
+        return self.files[path]
+
+    def exists(self, path: Path) -> bool:
+        return path in self.files
+
+
+@pytest.mark.parametrize(
+    ("marks", "files", "message"),
+    [
+        ({"tertiary": "a.svg"}, {}, "marks: unknown slot tertiary"),
+        (
+            {"primary": "a.svg"},
+            {"a.svg": b"<html>"},
+            "marks.primary: is not a SVG file",
+        ),
+        ({"secondary": "a.png"}, {"a.png": b"GIF89a"}, "marks.secondary: is not a PNG"),
+        ({"primary": ""}, {}, "marks.primary: must name a file in the pack"),
+        (["a.svg"], {}, "marks must be a mapping of slot to file"),
+        (
+            {"primary": "../home/me/sign.png"},
+            {},
+            "marks.primary: ../home/me/sign.png: is outside the pack folder",
+        ),
+        (
+            {"primary": "/etc/sign.svg"},
+            {},
+            "marks.primary: /etc/sign.svg: is outside the pack folder",
+        ),
+    ],
+    ids=[
+        "unknown slot",
+        "not svg",
+        "not png",
+        "empty name",
+        "not a mapping",
+        "parent path",
+        "absolute path",
+    ],
+)
+def test_a_bad_mark_fails_naming_the_slot(marks, files, message: str) -> None:
+    with pytest.raises(StyleError) as caught:
+        load_marks(FakeMarks(files), Path("/pack"), marks)
+
+    assert str(caught.value).startswith(message)
+
+
+def test_both_slots_are_inlined_and_an_absent_mapping_gives_none() -> None:
+    files = FakeMarks({"a.svg": SVG, "b.png": PNG})
+
+    uris = load_marks(files, Path("/pack"), {"primary": "a.svg", "secondary": "b.png"})
+
+    assert uris["primary"].startswith("data:image/svg+xml;base64,")
+    assert uris["secondary"].startswith("data:image/png;base64,")
+    assert load_marks(files, Path("/pack"), None) == {}
+
+
+def test_a_template_outside_the_pack_folder_fails_naming_the_pack(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (tmp_path / "secret.pptx").write_bytes(b"PK")
+    pack = write_pack(tmp_path, template="../secret.pptx")
+
+    assert _failure(tmp_path, capsys, pack) == [
+        "fernhollow-studio: pptx_template: ../secret.pptx: is outside the pack folder"
+    ]
