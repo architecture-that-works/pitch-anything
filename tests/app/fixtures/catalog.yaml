@@ -91,3 +91,34 @@ slides:
     asks: [The message in one line, One number that proves it]
     due: Next review
     note: Keep it to one visual.
+  - pattern: layers
+    kicker: The platform
+    title: One map, layer by layer
+    rows:
+      - {label: Channels, line: Where people meet us}
+      - {label: Services}
+      - {label: Data}
+      - {label: Runtime, line: Where it all runs}
+    columns:
+      - {head: Shoppers}
+      - {head: Sellers, line: Small shops}
+      - {head: Staff}
+    cells:
+      - - {text: Web shop, kind: Built here, step: 1}
+        - {text: Seller portal, kind: Built here}
+        - null
+      - - {chips: [Basket, Search, Payments], kind: Built here, step: 2}
+        - {text: Listings and stock, span: 2}
+        - null
+      - - {text: Order store, kind: Bought in}
+        - {chips: [Catalogue, Prices]}
+        - {text: Reports, kind: Bought in, step: 3}
+      - - {text: Shared cluster, span: 3}
+        - null
+        - null
+    bars:
+      - {name: Identity and access, line: One sign-in for every lane, after: 2}
+    zones:
+      - {label: Seller zone, rows: [1, 2], columns: [2, 3]}
+    kinds: [Built here, Bought in]
+    axis: {label: Closer to the customer, along: columns}

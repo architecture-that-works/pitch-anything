@@ -8,11 +8,18 @@ from pathlib import Path
 import pytest
 import yaml
 
-from src.brand.colour import contrast_ratio, over
-from src.brand.contract import OPTIONAL_TOKENS, TOKENS, Gradient, Style, StyleError
+from src.brand.colour import contrast_ratio, luminance, over
+from src.brand.contract import (
+    KIND_HUES,
+    OPTIONAL_TOKENS,
+    TOKENS,
+    Gradient,
+    Style,
+    StyleError,
+)
 from src.brand.contrast import Point, check_contrast, evaluate
 from src.brand.registry import STYLES_PATH, load_styles
-from src.brand.tokens import resolve_tokens
+from src.brand.tokens import KIND_TINT, kind_edge, kind_fill, resolve_tokens
 from src.deck.files import FileSystem
 
 GRADIENT = Path(__file__).parent / "fixtures" / "styles" / "gradient.yaml"
@@ -84,7 +91,7 @@ def test_every_default_is_computed_from_the_required_tokens(
 
     assert list(resolved) == [*TOKENS, *OPTIONAL_TOKENS]
     assert {k: resolved[k] for k in TOKENS} == dict(t)
-    assert {k: resolved[k] for k in OPTIONAL_TOKENS} == {
+    assert {k: resolved[k] for k in OPTIONAL_TOKENS if not k.startswith("--kind")} == {
         "--bg-gradient": Gradient((t["--bg"], t["--bg"]), 180.0),
         "--card": t["--surface"],
         "--card-opacity": 1.0,
@@ -100,6 +107,70 @@ def test_every_default_is_computed_from_the_required_tokens(
         "--scrim-text": lighter,
         "--scrim-accent": t["--accent"],
     }
+    for n, hue in enumerate(KIND_HUES, 1):
+        assert resolved[f"--kind-{n}"] == kind_edge(hue, t["--text"], (t["--bg"],))
+        assert resolved[f"--kind-{n}-fill"] == kind_fill(hue, t["--text"], t["--bg"])
+
+
+# Kind tokens (the layers layout): one edge and one tint per kind, from the Okabe-Ito hues.
+
+KINDS = [f"--kind-{n}" for n in range(1, 5)]
+
+
+@pytest.mark.parametrize(
+    "name", ["atw-night", "atw-chartroom", "neutral-dark", "neutral-light"]
+)
+def test_kind_defaults_tint_the_background_and_pass_their_pairs(name: str) -> None:
+    style = load_styles(FileSystem()).get(name)
+    bg, text = style.tokens["--bg"], style.tokens["--text"]
+    resolved = resolve_tokens(style)
+
+    fills = [resolved.colour(f"{k}-fill") for k in KINDS]
+    edges = [resolved.colour(k) for k in KINDS]
+    assert len(set(fills)) == len(set(edges)) == 4
+    for hue, fill, edge in zip(KIND_HUES, fills, edges, strict=True):
+        assert fill != bg
+        assert contrast_ratio(text, fill) >= 4.5
+        assert contrast_ratio(edge, bg) >= 3.0
+
+
+def test_a_kind_edge_stays_its_hue_where_it_already_reads() -> None:
+    assert kind_edge("#0072B2", "#000000", ("#FFFFFF",)) == "#0072B2"
+    orange = kind_edge("#E69F00", "#000000", ("#FFFFFF",))
+    assert orange != "#E69F00"
+    assert contrast_ratio(orange, "#FFFFFF") >= 3.0
+
+
+def test_a_kind_edge_reads_on_every_background_stop() -> None:
+    stops = ("#FFFFFF", "#C9C3E0")
+
+    edge = kind_edge("#56B4E9", "#000000", stops)
+
+    assert min(contrast_ratio(edge, s) for s in stops) >= 3.0
+
+
+def test_a_kind_fill_lightens_its_tint_where_the_text_would_not_read() -> None:
+    # Text with little headroom on the page: a full tint would pull it under 4.5:1.
+    text, bg = "#6A6A6A", "#FFFFFF"
+
+    full = over("#0072B2", KIND_TINT, bg)
+
+    fill = kind_fill("#0072B2", text, bg)
+
+    assert contrast_ratio(text, full) < 4.5
+    assert contrast_ratio(text, fill) >= 4.5
+    assert luminance(bg) > luminance(fill) > luminance(full)
+
+
+def test_a_set_kind_token_wins_and_is_checked() -> None:
+    style = load_styles(FileSystem()).get("neutral-light")
+    chosen = Style(style.name, style.tokens, {"--kind-2-fill": "#FFF4D6"})
+    pale = Style(style.name, style.tokens, {"--kind-1": "#E0E0E0"})
+
+    assert resolve_tokens(chosen).colour("--kind-2-fill") == "#FFF4D6"
+    assert [str(f) for f in check_contrast(pale)] == [
+        "--kind-1 on --bg is 1.32:1, needs 3:1"
+    ]
 
 
 def test_a_set_token_wins_and_the_inset_defaults_to_the_set_card() -> None:

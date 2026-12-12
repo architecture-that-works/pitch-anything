@@ -51,8 +51,9 @@ def sections(page: str) -> list[str]:
 
 
 def shown(value: Any, key: str = "") -> list[str]:
-    """The text a slide shows: every string and number under its keys, minus hidden ones."""
-    if key in HIDDEN_KEYS or isinstance(value, bool):
+    """The text a slide shows: every string and number under its keys, minus hidden ones. An
+    empty place (null) shows nothing."""
+    if key in HIDDEN_KEYS or isinstance(value, bool) or value is None:
         return []
     if isinstance(value, dict):
         return [t for k, v in value.items() for t in shown(v, k)]
@@ -83,7 +84,7 @@ def test_the_catalog_holds_exactly_one_slide_per_known_layout() -> None:
     names = [s["pattern"] for s in catalog()["slides"]]
 
     assert sorted(names) == KNOWN
-    assert len(KNOWN) == 13
+    assert len(KNOWN) == 14
 
 
 def test_a_slide_without_a_title_has_no_title_attribute(tmp_path: Path) -> None:
@@ -177,6 +178,74 @@ def _with(pattern: str, path: str, value: Any) -> dict[str, Any]:
             "slide 1 (brief): 'due' must be string",
         ),
         (
+            _with("layers", "rows", [{"label": str(n)} for n in range(6)]),
+            "slide 1 (layers): 'rows' must have 2 to 5 items",
+        ),
+        (
+            _with("layers", "columns", [{"head": str(n)} for n in range(6)]),
+            "slide 1 (layers): 'columns' must have 2 to 5 items",
+        ),
+        (
+            _with("layers", "bars", [{"name": "B", "after": 1}] * 4),
+            "slide 1 (layers): 'bars' must have at most 3 items",
+        ),
+        (
+            _with(
+                "layers",
+                "zones",
+                [{"label": "Z", "rows": [1, 1], "columns": [1, 1]}] * 4,
+            ),
+            "slide 1 (layers): 'zones' must have at most 3 items",
+        ),
+        (
+            _with("layers", "kinds", ["A", "B", "C", "D", "E"]),
+            "slide 1 (layers): 'kinds' must have at most 4 items",
+        ),
+        (
+            _with("layers", "cells.1.0.chips", list("abcdefg")),
+            "slide 1 (layers): 'cells[2][1].chips' must have 1 to 6 items",
+        ),
+        (
+            _with("layers", "cells.2.0.kind", "Rented"),
+            "slide 1 (layers): kind 'Rented' in 'cells[3][1].kind' is not in 'kinds'",
+        ),
+        (
+            _with("layers", "cells.0", [None, None]),
+            "slide 1 (layers): 'cells[1]' must hold 3 entries, one per item of 'columns'",
+        ),
+        (
+            _with("layers", "cells.1.1.span", 3),
+            "slide 1 (layers): 'cells[2][2].span' must end within the 3 columns",
+        ),
+        (
+            _with("layers", "cells.1.2", {"text": "Taken"}),
+            "slide 1 (layers): 'cells[2][3]' must be empty: the span of 'cells[2][2]'",
+        ),
+        (
+            _with("layers", "bars.0.after", 5),
+            "slide 1 (layers): 'bars[1].after' must be a position in 'rows', 1 to 4",
+        ),
+        (
+            _with("layers", "zones.0.columns", [2, 4]),
+            "slide 1 (layers): 'zones[1].columns' must be a range [from, to] in 'columns'",
+        ),
+        (
+            _with("layers", "cells.0.0.chips", ["Cart"]),
+            "slide 1 (layers): 'cells[1][1]' must hold exactly one of text, chips",
+        ),
+        (
+            _with("layers", "cells.0.0.highlight", True),
+            "slide 1 (layers): unknown key 'highlight' in 'cells[1][1]'",
+        ),
+        (
+            _with("layers", "axis.along", "diagonal"),
+            "slide 1 (layers): 'axis.along' must be one of rows, columns",
+        ),
+        (
+            _with("layers", "cells.0.0.text", "word " * 100),
+            "slide 1 (layers): 157 words; the budget is 120",
+        ),
+        (
             {"pattern": "gallery", "title": "T"},
             "slide 1: unknown pattern 'gallery'; known patterns: " + ", ".join(KNOWN),
         ),
@@ -195,6 +264,22 @@ def _with(pattern: str, path: str, value: Any) -> dict[str, Any]:
         "missing list",
         "too many asks",
         "due as a list",
+        "layers: sixth row",
+        "layers: sixth column",
+        "layers: fourth bar",
+        "layers: fourth zone",
+        "layers: fifth kind",
+        "layers: seventh chip",
+        "layers: undeclared kind",
+        "layers: short row",
+        "layers: span past the end",
+        "layers: span over text",
+        "layers: bar after no row",
+        "layers: zone outside the grid",
+        "layers: text and chips",
+        "layers: a fifth emphasis step",
+        "layers: axis on no side",
+        "layers: over its budget",
         "unknown layout",
     ],
 )
