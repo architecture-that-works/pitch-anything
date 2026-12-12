@@ -121,7 +121,7 @@ $OrchestratorConfig = @{
     # The approved documentation sites are among them: the list sets what the agents
     # may reach.
     GovernancePaths = @(
-        'AGENTS.md', 'CONTEXT.md', 'SECURITY.md', '.out-of-scope.md', '.github/CODEOWNERS',
+        'AGENTS.md', 'TEMPLATE.md', 'CONTEXT.md', 'SECURITY.md', '.out-of-scope.md', '.github/CODEOWNERS',
         '.github/allowed-web-domains.txt',
         '.github/workflows/*', '.github/orchestrator/*', '.github/checks/*',
         'docs/adr/*', '.agents/skills/*'
@@ -140,6 +140,11 @@ $OrchestratorConfig = @{
     # .github/checks/check-*.ps1 runs inside the `checks` job, so a check has no
     # name of its own here.
     RequiredChecks = @('lint', 'typecheck', 'test', 'audit', 'checks', 'eval')
+
+    # The required source of every RequiredChecks name: GitHub Actions' app id on
+    # github.com. Branch protection (protect.ps1) counts a required check only when this
+    # app reports it, so no other app or commit status can satisfy it (#507).
+    RequiredChecksAppId = 15368
 
     # Writable paths: what the agent may change *and have merged automatically*. This
     # is a classifier, not a bar on writing (#285) — a change outside it is committed
@@ -721,6 +726,7 @@ function Get-OrchestratorContext {
         Runtime        = Get-RuntimeName
         Engine         = $OrchestratorConfig.Engine
         RequiredChecks = @($OrchestratorConfig.RequiredChecks)
+        RequiredChecksAppId = $OrchestratorConfig.RequiredChecksAppId
     }
 }
 
