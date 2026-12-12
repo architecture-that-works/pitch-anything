@@ -10,7 +10,7 @@ from pathlib import Path
 
 from src.deck.contract import layout_model, split_contract
 from src.deck.structure import SlideBase
-from src.files import FileSystem, Reader
+from src.files import Reader
 
 LAYOUTS_DIR = Path(__file__).parents[1] / "layouts"
 _STYLE = re.compile(r"\n?<style>\n(?P<css>.*?)</style>\n?", re.DOTALL)
@@ -42,30 +42,24 @@ def split_style(text: str) -> Template:
 
 def load_layouts(reader: Reader, folder: Path = LAYOUTS_DIR) -> dict[str, Layout]:
     """Every layout in ``folder``, by name: each folder holding its own ``<name>.html``,
-    contract first. A folder without that file is not a layout and is passed over. From the
-    real file system a folder is read once per process: its layouts do not change while a
-    command runs, and reading them is most of what a build costs."""
-    if type(reader) is FileSystem:
-        return dict(_layouts_on_disk(folder))
-    return _read_layouts(reader, folder)
-
-
-@cache
-def _layouts_on_disk(folder: Path) -> dict[str, Layout]:
-    return _read_layouts(FileSystem(), folder)
-
-
-def _read_layouts(reader: Reader, folder: Path) -> dict[str, Layout]:
+    contract first. A folder without that file is not a layout and is passed over."""
     layouts: dict[str, Layout] = {}
     for name in reader.list_folders(folder):
         path = folder / name / f"{name}.html"
-        if not reader.exists(path):
-            continue
-        declared, rest = split_contract(name, reader.read_text(path))
-        template = split_style(rest)
-        model = layout_model(name, declared.fields, declared.budget)
-        layouts[name] = Layout(body=template.body, css=template.css, model=model)
+        if reader.exists(path):
+            layouts[name] = _layout(name, reader.read_text(path))
     return layouts
+
+
+@cache
+def _layout(name: str, text: str) -> Layout:
+    """The layout that the text of ``<name>.html`` declares. The same text always gives the
+    same layout, and parsing the contract and building its model is most of what loading
+    costs, so each text is worked out once per process."""
+    declared, rest = split_contract(name, text)
+    template = split_style(rest)
+    model = layout_model(name, declared.fields, declared.budget)
+    return Layout(body=template.body, css=template.css, model=model)
 
 
 def load_partials(reader: Reader, folder: Path = LAYOUTS_DIR) -> dict[str, Template]:
