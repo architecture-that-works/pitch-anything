@@ -312,6 +312,20 @@ def test_values_and_keys_become_checked_choices_and_map_keys() -> None:
             "has within but is not an int",
         ),
         (
+            contract(
+                "{name: k, type: list, use: u}",
+                "{name: x, type: list, within: k, use: u}",
+            ),
+            "has within but is not an int or a list of two ints",
+        ),
+        (
+            contract(
+                "{name: k, type: list, use: u}",
+                "{name: x, type: list, items: str, within: k, use: u}",
+            ),
+            "has within but is not an int or a list of two ints",
+        ),
+        (
             contract("{name: x, type: str, unique: true, use: u}"),
             "unique must be true, on a list",
         ),
@@ -590,6 +604,12 @@ def test_places_that_follow_their_rules_pass() -> None:
             "'grid[1][1]' must hold exactly one of text, parts",
         ),
         (
+            {"grid": [[{"text": "", "tag": "a"}, None, None], [None] * 3]},
+            "grid[1][1]",
+            "out-of-range",
+            "'grid[1][1]' must hold exactly one of text, parts",
+        ),
+        (
             {"marks": [{"at": 3}]},
             "marks[1].at",
             "out-of-range",
@@ -640,6 +660,7 @@ def test_places_that_follow_their_rules_pass() -> None:
         "unknown reference",
         "both of one_of",
         "neither of one_of",
+        "empty text of one_of",
         "position outside",
         "range backwards",
         "range from zero",

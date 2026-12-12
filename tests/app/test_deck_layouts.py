@@ -234,6 +234,10 @@ def _with(pattern: str, path: str, value: Any) -> dict[str, Any]:
             "slide 1 (layers): 'cells[1][1]' must hold exactly one of text, chips",
         ),
         (
+            _with("layers", "cells.0.0.text", ""),
+            "slide 1 (layers): 'cells[1][1]' must hold exactly one of text, chips",
+        ),
+        (
             _with("layers", "cells.0.0.highlight", True),
             "slide 1 (layers): unknown key 'highlight' in 'cells[1][1]'",
         ),
@@ -277,6 +281,7 @@ def _with(pattern: str, path: str, value: Any) -> dict[str, Any]:
         "layers: bar after no row",
         "layers: zone outside the grid",
         "layers: text and chips",
+        "layers: empty text",
         "layers: a fifth emphasis step",
         "layers: axis on no side",
         "layers: over its budget",

@@ -9,7 +9,8 @@ slide to another, read once from the contract and checked on a slide that passed
   record of the field's ``items``.
 - ``span: true`` on an int key of a grid's records: the columns the entry takes, its own
   included; the places it covers on its right must be null.
-- ``one_of: [a, b]`` on a list of records: each record holds exactly one of those keys.
+- ``one_of: [a, b]`` on a list of records: each record holds exactly one of those keys; an
+  empty text or list does not count as held.
 - ``unique: true`` on a list: no item repeats.
 
 Pure: ``collect`` reads contract data, ``check`` reads a slide dumped to plain data."""
@@ -94,6 +95,8 @@ class _Declared:
             found.append(Rule("in", path, (self.target("in", spec["in"]),)))
         within = "has within but is not an int or a list of two ints"
         if self.need("within", ("int", "list"), within):
+            if spec.get("type") == "list" and spec.get("items") != "int":
+                raise self.fail(within)
             found.append(Rule("within", path, (self.target("within", spec["within"]),)))
         unique = "unique must be true, on a list"
         if self.need("unique", ("list",), unique) and spec["unique"] is not True:
@@ -246,7 +249,8 @@ def _spans(rule: Rule, place: str, row: list[Any], columns: int) -> list[Problem
 def _one_of(
     rule: Rule, label: str, value: Any, slide: Mapping[str, Any]
 ) -> list[Problem]:
-    held = [k for k in rule.targets if value.get(k) is not None]
+    # An empty text or list holds nothing: it would draw as neither of the keys.
+    held = [k for k in rule.targets if value.get(k) not in (None, "", [])]
     if len(held) == 1:
         return []
     expected = "must hold exactly one of " + ", ".join(rule.targets)
