@@ -5,8 +5,11 @@ import re
 from pathlib import Path
 
 import pytest
+import yaml
 
-from src.brand.contract import TOKENS
+from src.brand.contract import OPTIONAL_TOKENS, TOKENS, Gradient
+from src.brand.registry import STYLES_PATH, load_styles
+from src.brand.tokens import resolve_tokens
 from src.deck.build import main
 from src.deck.files import FileSystem
 
@@ -38,6 +41,12 @@ class FakeFiles:
         if path in self.files:
             return self.files[path]
         return FileSystem().read_text(path)
+
+    def read_bytes(self, path: Path) -> bytes:
+        return FileSystem().read_bytes(path)
+
+    def size(self, path: Path) -> int:
+        return FileSystem().size(path)
 
     def list_names(self, folder: Path, suffix: str) -> list[str]:
         return FileSystem().list_names(folder, suffix)
@@ -151,9 +160,9 @@ SLIDE = "  - pattern: cover\n    title: A\n"
         (
             "meta:\n  title: T\nslides:\n  - pattern: gallery\n    title: A\n",
             (
-                "slide 1: unknown pattern 'gallery'; known patterns: agenda, cards, "
-                "chapter, closing, compare, cover, journey, quote, split, statement, "
-                "stats, timeline"
+                "slide 1: unknown pattern 'gallery'; known patterns: agenda, brief, cards, "
+                "chapter, closing, compare, cover, demo, journey, layers, quote, split, "
+                "statement, stats, timeline"
             ),
         ),
         (
@@ -162,7 +171,7 @@ SLIDE = "  - pattern: cover\n    title: A\n"
         ),
         (
             "meta:\n  title: T\nslides:\n  - pattern: [cover]\n    title: A\n",
-            "known patterns: agenda, cards",
+            "known patterns: agenda, brief, cards",
         ),
         (
             "meta:\n  title: T\nslides:\n  - pattern: cover\n",
@@ -294,7 +303,7 @@ def test_a_built_deck_holds_every_style_and_starts_in_meta_style() -> None:
         "neutral-light",
     ]
     for body in blocks.values():
-        for token in TOKENS:
+        for token in (*TOKENS, *OPTIONAL_TOKENS):
             assert f"{token}: " in body
     data = re.search(
         r'<script type="application/json" id="deck-styles">(.*?)</script>', page
@@ -337,9 +346,6 @@ def test_the_page_script_switches_family_mode_and_url_parameter() -> None:
 
 
 def test_slide_markup_is_identical_whichever_style_the_deck_starts_in() -> None:
-    def slides(page: str) -> str:
-        return page[page.index('<main id="deck">') : page.index("</main>")]
-
     pages = [styled(s) for s in ("atw-night", "neutral-light", "neutral-dark")]
 
     assert slides(pages[0]) == slides(pages[1]) == slides(pages[2])
@@ -353,8 +359,6 @@ def test_slide_markup_is_identical_whichever_style_the_deck_starts_in() -> None:
 def test_a_bad_style_registry_fails_the_build_and_writes_nothing(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    from src.brand.registry import STYLES_PATH
-
     broken = STYLES_PATH.read_text(encoding="utf-8").replace(
         '    --muted: "#374151"\n', ""
     )
@@ -363,3 +367,74 @@ def test_a_bad_style_registry_fails_the_build_and_writes_nothing(
     assert main([str(DECK)], files) == 1
     assert files.writes == {}
     assert capsys.readouterr().err == "neutral-light: token --muted is missing\n"
+
+
+GRADIENT_STYLES = Path(__file__).parent / "fixtures" / "styles" / "gradient.yaml"
+GLOW = COVER.format(style="glow-light")
+
+
+def build_with_styles(deck_text: str, styles_text: str) -> tuple[int, FakeFiles]:
+    files = FakeFiles({DECK: deck_text, STYLES_PATH: styles_text})
+    return main([str(DECK)], files), files
+
+
+def slides(page: str) -> str:
+    return page[page.index('<main id="deck">') : page.index("</main>")]
+
+
+def _yaml_value(value: object) -> object:
+    if isinstance(value, Gradient):
+        return {"stops": list(value.stops), "angle": value.angle}
+    return value
+
+
+def test_setting_every_optional_token_to_its_default_changes_nothing() -> None:
+    data = yaml.safe_load(STYLES_PATH.read_text(encoding="utf-8"))
+    for style in load_styles(FileSystem()).styles.values():
+        resolved = resolve_tokens(style).values
+        data["styles"][style.name].update(
+            {token: _yaml_value(resolved[token]) for token in OPTIONAL_TOKENS}
+        )
+    explicit = yaml.safe_dump(data, sort_keys=False)
+
+    code, files = build_with_styles(COVER.format(style="atw-night"), explicit)
+
+    assert code == 0
+    assert files.writes[OUT] == styled("atw-night")
+
+
+def test_the_gradient_fixture_deck_has_the_same_slide_markup_as_a_plain_one() -> None:
+    fixture = GRADIENT_STYLES.read_text(encoding="utf-8")
+    code, files = build_with_styles(GLOW, fixture)
+    plain = yaml.safe_load(fixture)
+    for token in OPTIONAL_TOKENS:
+        plain["styles"]["glow-light"].pop(token, None)
+    plain_code, plain_files = build_with_styles(GLOW, yaml.safe_dump(plain))
+
+    assert (code, plain_code) == (0, 0)
+    page = files.writes[OUT]
+    assert slides(page) == slides(plain_files.writes[OUT])
+    glow = re.search(r':root\[data-style="glow-light"\] \{([^}]*)\}', page)
+    assert glow is not None
+    assert "--bg-gradient: linear-gradient(135deg, #F6F4FB, #C9C3E0);" in glow.group(1)
+    assert "--bar-gradient: linear-gradient(90deg, #4B2FA8, #6A3FC9);" in glow.group(1)
+    assert "--card: rgb(255 255 255 / 0.85);" in glow.group(1)
+    assert "--card-opacity: 0.85;" in glow.group(1)
+    assert "--inset: rgb(238 234 249 / 0.9);" in glow.group(1)
+
+
+def test_a_style_failing_contrast_on_a_gradient_fails_the_build(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    data = yaml.safe_load(GRADIENT_STYLES.read_text(encoding="utf-8"))
+    data["styles"]["glow-light"]["--card"] = "#6E6690"
+
+    code, files = build_with_styles(GLOW, yaml.safe_dump(data))
+
+    assert code == 1
+    assert files.writes == {}
+    err = capsys.readouterr().err
+    assert err.startswith(
+        "glow-light: --text on --card over --bg-gradient stop 2 (#C9C3E0) is "
+    )
+    assert err.count("\n") == 1

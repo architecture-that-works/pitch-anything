@@ -6,8 +6,10 @@ from pathlib import Path
 import pytest
 import yaml
 
-from src.brand.contract import TOKENS, Style, StyleError
-from src.brand.contrast import check_contrast, contrast_ratio
+from src.brand.colour import contrast_ratio, over
+from src.brand.contract import SCRIM, TOKENS, Scrim, Style, StyleError
+from src.brand.contrast import check_contrast, check_scrim
+from src.brand.page import style_css
 from src.brand.registry import STYLES_PATH, load_styles
 from src.deck.files import FileSystem
 
@@ -161,15 +163,17 @@ def test_a_failing_pair_names_both_tokens_and_both_ratios() -> None:
     assert failure.ratio < 4.5
 
 
-def test_accent_text_on_the_surface_must_pass_as_text() -> None:
-    # The card tag sets --accent-text on --surface; the old chartroom teal was 4.27:1 there.
+def test_accent_text_on_the_surface_and_the_card_must_pass_as_text() -> None:
+    # The card tag sets --accent-text on the card, which defaults to --surface; the old
+    # chartroom teal was 4.27:1 there.
     tokens = dict(load_styles(FileSystem()).get("atw-chartroom").tokens)
     tokens["--accent-text"] = "#0B7A6E"
 
     failures = check_contrast(Style("old-teal", tokens))
 
     assert [(f.fg, f.bg, f.required) for f in failures] == [
-        ("--accent-text", "--surface", 4.5)
+        ("--accent-text", "--surface", 4.5),
+        ("--accent-text", "--card", 4.5),
     ]
 
 
@@ -177,3 +181,32 @@ def test_accent_text_on_the_surface_must_pass_as_text() -> None:
 def test_a_registry_of_the_wrong_shape_fails(text: str) -> None:
     with pytest.raises(StyleError):
         load_styles(FakeReader(text), REGISTRY)
+
+
+# The engine scrim: the demo marks lie on it over any poster (ADR-008).
+
+
+def test_the_scrim_marks_pass_on_a_white_and_on_a_black_poster() -> None:
+    assert check_scrim(SCRIM, ("#FFFFFF", "#000000")) == []
+
+
+def test_a_scrim_too_faint_for_a_white_poster_fails_naming_each_mark() -> None:
+    failures = check_scrim(Scrim(backing="#000000", alpha=0.1, mark="#FFFFFF"))
+
+    assert [(f.fg, f.bg, f.required) for f in failures] == [
+        ("play mark", "the scrim on #FFFFFF", 3.0),
+        ("scrim text", "the scrim on #FFFFFF", 4.5),
+    ]
+
+
+def test_the_scrim_is_composited_onto_the_poster() -> None:
+    assert over("#000000", 0.6, "#FFFFFF") == "#666666"
+    assert over("#000000", 0.6, "#000000") == "#000000"
+
+
+def test_the_page_sets_the_scrim_from_its_one_definition() -> None:
+    css = style_css(load_styles(FileSystem()))
+
+    assert css.splitlines()[0] == (
+        ":root { --scrim: rgb(0 0 0 / 0.6); --scrim-mark: #FFFFFF; }"
+    )

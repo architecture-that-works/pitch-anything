@@ -14,13 +14,15 @@
 <body>
 <div class="progress" aria-hidden="true"><i id="hud-bar"></i></div>
 <main id="deck">
-{% for s in deck.slides %}{% set n = loop.index %}<section class="slide" id="slide-{{ n }}" data-pattern="{{ s.pattern }}"{% if s.title is defined and s.title %} data-title="{{ s.title }}"{% endif %} aria-label="Slide {{ n }} of {{ deck.slides|length }}">
+{% for s in deck.slides %}{% set n = loop.index %}{% set m = media.get(n) %}<section class="slide" id="slide-{{ n }}" data-pattern="{{ s.pattern }}"{% if s.title is defined and s.title %} data-title="{{ s.title }}"{% endif %} aria-label="Slide {{ n }} of {{ deck.slides|length }}">
 {% include s.pattern %}
 {% if s.station %}{% set j = deck.meta.journey %}<nav class="tracker tracker--{{ j.picture }}" data-tracker="journey" aria-label="Where we are">
 {% for st, state in j.states(s.station) %}<span class="tracker__station tracker__station--{{ state }}" data-station="{{ st.name }}" data-state="{{ state }}"{% if state == "current" %} aria-current="step"{% endif %}><span class="tracker__name">{{ st.name }}</span>{% if j.picture == "line" %}</span>
 {% endif %}{% endfor %}{% if j.picture == "nested" %}{% for st in j.stations %}</span>{% endfor %}
 {% endif %}<span class="tracker__label" aria-hidden="true">{{ s.station }}</span>
 </nav>
+{% endif %}{% if n in open %}<span class="owner-chip" data-mark="owner-chip">{{ open[n].reason }}{% if open[n].owner %} · {{ open[n].owner }}{% endif %}</span>
+{% endif %}{% if open %}<p class="draft-note" data-mark="draft-note">Working draft — {{ open|length }} open slide{{ "s" if open|length != 1 else "" }}</p>
 {% endif %}</section>
 {% endfor %}</main>
 <span id="hud-count" class="hud-count" aria-live="polite">1 / {{ deck.slides|length }}</span>

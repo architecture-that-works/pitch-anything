@@ -8,9 +8,11 @@ from typing import Any, get_args, get_origin
 from pydantic import BaseModel, ValidationError
 from pydantic_core import ErrorDetails
 
+from src.deck import rules
 from src.deck.findings import At, Finding
 from src.deck.journey import check_journey
 from src.deck.structure import DeckMeta, SlideBase, describe, unwrap
+from src.deck.words import visible_words
 
 _TOP = ("meta", "slides")
 _EMPTY: tuple[Any, ...] = (None, "", [])
@@ -56,7 +58,24 @@ def _slide(
             else f"unknown pattern {pattern!r}"
         )
         return [at.finding("pattern", "unknown-pattern", known, problem)]
-    return _check(patterns[pattern], slide, At(number, f"{at.label} ({pattern})"))
+    model, at = patterns[pattern], At(number, f"{at.label} ({pattern})")
+    return _check(model, slide, at) or _rules(model, slide, at)
+
+
+def _rules(model: type[SlideBase], slide: Mapping[Any, Any], at: At) -> list[Finding]:
+    """What the types cannot say, on a slide whose types passed: the contract's cross-field
+    rules, then its layout's own word budget (ADR-004)."""
+    instance = model.model_validate(slide)
+    findings = [
+        at.finding(p.field, p.code, p.expected, p.extra)
+        for p in rules.check(model.layout_rules, instance.model_dump())
+    ]
+    words = visible_words(instance)
+    if model.word_budget is not None and words > model.word_budget:
+        findings.append(
+            at.finding("slide", "over-budget", str(model.word_budget), words)
+        )
+    return findings
 
 
 @dataclass(frozen=True)
@@ -125,11 +144,22 @@ def _classify(spot: _Spot, group: list[ErrorDetails], at: At) -> Finding:
         return at.finding(spot.label, "unknown-key", extra=keys)
     if error["type"] in ("too_short", "too_long"):
         return at.finding(spot.label, "bad-count", _count(spot.annotation))
+    if len(group) == 1 and error["type"] in _BOUNDS:
+        bound = _BOUNDS[error["type"]]
+        limit = error.get("ctx", {})[bound[0]]
+        return at.finding(spot.label, "bad-value", f"{bound[1]} {limit}")
     if len(group) == 1 and error["type"] == "literal_error":
         return at.finding(spot.label, "bad-value", expected)
     if len(group) == 1 and error["type"] == "value_error":
         return at.finding(spot.label, "bad-value", str(error.get("ctx", {})["error"]))
     return at.finding(spot.label, "bad-type", expected)
+
+
+# A whole number outside its contract bounds: the pydantic error, its limit and the words.
+_BOUNDS = {
+    "greater_than_equal": ("ge", "at least"),
+    "less_than_equal": ("le", "at most"),
+}
 
 
 def _count(annotation: Any) -> str:

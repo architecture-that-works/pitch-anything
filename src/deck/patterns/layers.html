@@ -1,0 +1,142 @@
+<!-- contract
+budget: 120
+fields:
+  - {name: kicker, type: str, use: "a short line above the title"}
+  - {name: title, type: str, required: true, use: "what the map shows"}
+  - name: rows
+    type: list
+    required: true
+    min: 2
+    max: 5
+    use: "the layers, top to bottom, named on the rail"
+    items:
+      label: {type: str, required: true, use: "the layer's name"}
+      line: {type: str, use: "one line about the layer"}
+  - name: columns
+    type: list
+    required: true
+    min: 2
+    max: 5
+    use: "the lanes, left to right: who or what each is for"
+    items:
+      head: {type: str, required: true, use: "the lane's name"}
+      line: {type: str, use: "one line about the lane"}
+  - name: cells
+    type: list
+    required: true
+    grid: {rows: rows, columns: columns}
+    one_of: [text, chips]
+    use: "one entry per row, each one entry per column; null keeps a place empty"
+    items:
+      text: {type: str, use: "what sits here"}
+      chips:
+        type: list
+        items: str
+        min: 1
+        max: 6
+        use: "small named parts, instead of a text"
+      kind: {type: str, in: kinds, use: "what kind of thing it is, one of kinds"}
+      step: {type: int, min: 1, use: "its number on the speaker's path"}
+      span: {type: int, min: 2, span: true, use: "the columns it takes, its own included"}
+  - name: bars
+    type: list
+    max: 3
+    use: "what every lane shares, full width"
+    items:
+      name: {type: str, required: true, use: "what is shared"}
+      line: {type: str, use: "one line about it"}
+      after: {type: int, required: true, within: rows, use: "the row it follows"}
+  - name: zones
+    type: list
+    max: 3
+    use: "dashed outlines over a block of cells: a zone or a boundary"
+    items:
+      label: {type: str, required: true, use: "what the zone is"}
+      rows: {type: list, items: int, min: 2, max: 2, within: rows, required: true, use: "[from, to]"}
+      columns: {type: list, items: int, min: 2, max: 2, within: columns, required: true, use: "[from, to]"}
+  - name: kinds
+    type: list
+    items: str
+    max: 4
+    unique: true
+    use: "the kinds of thing, each a colour and a word in the legend"
+  - name: axis
+    type: map
+    use: "one labelled arrow along the columns or the rows"
+    keys:
+      label: {type: str, required: true, use: "what the arrow means"}
+      along: {type: str, required: true, values: [rows, columns], use: "its direction"}
+-->
+{%- set bars = s.bars or [] -%}
+{%- set kinds = s.kinds or [] -%}
+{%- set by_rows = s.axis and s.axis.along == "rows" -%}
+<div class="layers">
+{% include "_heading" %}  <div class="layers-grid" style="grid-template-columns: auto minmax(8rem, auto) repeat({{ s.columns|length }}, minmax(0, 1fr))">
+{% for col in s.columns %}    <div class="layers-head" data-name="head col-{{ loop.index }}" style="grid-row: 1; grid-column: {{ loop.index + 2 }}">
+      <p class="layers-head-name">{{ col.head }}</p>
+{% if col.line %}      <p class="layers-line">{{ col.line }}</p>
+{% endif %}    </div>
+{% endfor %}{% for row in s.rows %}{% set r = loop.index %}{% set line = 1 + r + bars|selectattr("after", "lt", r)|list|length %}    <div class="layers-rail" data-name="rail row-{{ r }}" style="grid-row: {{ line }}; grid-column: 2">
+      <p class="layers-rail-name">{{ row.label }}</p>
+{% if row.line %}      <p class="layers-line">{{ row.line }}</p>
+{% endif %}    </div>
+{% set ns = namespace(covered=0) %}{% for cell in s.cells[r - 1] %}{% set c = loop.index %}{% if ns.covered %}{% set ns.covered = ns.covered - 1 %}{% else %}{% set name = "r" ~ r ~ "c" ~ c %}{% set span = cell.span if cell and cell.span else 1 %}{% set ns.covered = span - 1 %}    <div class="layers-cell{% if cell is none %} empty{% elif cell.kind %} kind-{{ kinds.index(cell.kind) + 1 }}{% endif %}" data-name="cell {{ name }}" style="grid-row: {{ line }}; grid-column: {{ c + 2 }} / span {{ span }}">
+{% if cell %}{% if cell.step %}      <span class="layers-step" data-name="step {{ name }}">{{ cell.step }}</span>
+{% endif %}{% if cell.text %}      <p class="layers-text">{{ cell.text }}</p>
+{% else %}      <ul class="layers-chips">
+{% for chip in cell.chips %}        <li class="layers-chip" data-name="chip {{ name }}-{{ loop.index }}">{{ chip }}</li>
+{% endfor %}      </ul>
+{% endif %}{% endif %}    </div>
+{% endif %}{% endfor %}{% endfor %}{% for bar in bars %}{% set n = loop.index %}{% set line = 2 + bar.after + bars|selectattr("after", "lt", bar.after)|list|length + bars[:n - 1]|selectattr("after", "eq", bar.after)|list|length %}    <div class="layers-bar" data-name="bar {{ n }}" data-after="{{ bar.after }}" style="grid-row: {{ line }}">
+      <p class="layers-bar-name">{{ bar.name }}</p>
+{% if bar.line %}      <p class="layers-line">{{ bar.line }}</p>
+{% endif %}    </div>
+{% endfor %}{% for zone in s.zones or [] %}{% set top = 1 + zone.rows[0] + bars|selectattr("after", "lt", zone.rows[0])|list|length %}{% set bottom = 2 + zone.rows[1] + bars|selectattr("after", "lt", zone.rows[1])|list|length %}    <div class="layers-zone" data-name="zone {{ loop.index }}" data-rows="{{ zone.rows[0] }}-{{ zone.rows[1] }}" data-columns="{{ zone.columns[0] }}-{{ zone.columns[1] }}" style="grid-row: {{ top }} / {{ bottom }}; grid-column: {{ zone.columns[0] + 2 }} / {{ zone.columns[1] + 3 }}">
+      <span class="layers-zone-label">{{ zone.label }}</span>
+    </div>
+{% endfor %}{% if s.axis %}    <div class="layers-axis along-{{ s.axis.along }}" data-name="axis"{% if by_rows %} style="grid-row: 2 / span {{ s.rows|length + bars|length }}"{% endif %}>
+      <span class="layers-axis-label">{{ s.axis.label }}</span>
+    </div>
+{% endif %}  </div>
+{% if kinds %}  <ul class="layers-legend">
+{% for kind in kinds %}    <li data-name="legend kind-{{ loop.index }}"><span class="layers-swatch kind-{{ loop.index }}" aria-hidden="true"></span>{{ kind }}</li>
+{% endfor %}  </ul>
+{% endif %}</div>
+<style>
+.layers .head { margin-bottom: 1em; }
+.layers-grid { display: grid; grid-auto-rows: auto; gap: 0.6em; position: relative; }
+.layers-head, .layers-rail { display: flex; flex-direction: column; gap: 0.15em; }
+.layers-head { border-bottom: 2px solid var(--track); padding-bottom: 0.4em; }
+.layers-rail { justify-content: center; border-right: 2px solid var(--track); padding-right: 0.8em; }
+.layers-head-name, .layers-rail-name { font: 700 clamp(0.85rem, 1.3vw, 1.15rem)/1.2 var(--font-display); color: var(--title); margin: 0; }
+.layers-line { font-size: clamp(0.7rem, 1vw, 0.9rem); line-height: 1.3; color: var(--muted); margin: 0; }
+/* The emphasis ladder: the shared bar, a cell with a kind, a plain cell, a chip. No fifth step. */
+.layers-bar { grid-column: 2 / -1; display: flex; align-items: baseline; gap: 1em; padding: 0.55em 1em; border-radius: 0.4em; background: var(--bar-gradient); color: var(--bg); }
+.layers-bar .layers-line { color: var(--bg); }
+.layers-bar-name { font: 700 clamp(0.9rem, 1.4vw, 1.2rem)/1.2 var(--font-display); margin: 0; }
+.layers-cell { position: relative; display: flex; flex-direction: column; justify-content: center; gap: 0.3em; min-height: 3em; padding: 0.5em 0.7em; border-radius: 0.4em; border: 1px solid var(--card-border); background: var(--card); color: var(--text); }
+.layers-cell.empty { border-color: transparent; background: none; }
+.layers-text { font-size: clamp(0.8rem, 1.2vw, 1.05rem); line-height: 1.3; margin: 0; }
+.layers-chips { list-style: none; display: flex; flex-wrap: wrap; gap: 0.3em; margin: 0; padding: 0; }
+.layers-chip { font: 500 clamp(0.6rem, 0.85vw, 0.78rem)/1.2 var(--font-mono); padding: 0.2em 0.5em; border-radius: 1em; border: 1px solid var(--track); background: var(--bg); color: var(--text); }
+.layers-step { position: absolute; top: -0.6em; left: -0.6em; display: grid; place-items: center; width: 1.5em; height: 1.5em; border-radius: 50%; border: 2px solid var(--accent); background: var(--bg); color: var(--accent-text); font: 700 0.75rem/1 var(--font-mono); }
+.layers-cell.kind-1 { border: 2px solid var(--kind-1); background: var(--kind-1-fill); }
+.layers-cell.kind-2 { border: 2px solid var(--kind-2); background: var(--kind-2-fill); }
+.layers-cell.kind-3 { border: 2px solid var(--kind-3); background: var(--kind-3-fill); }
+.layers-cell.kind-4 { border: 2px solid var(--kind-4); background: var(--kind-4-fill); }
+.layers-zone { position: relative; z-index: 1; margin: -0.3em; border: 2px dashed var(--muted); border-radius: 0.6em; pointer-events: none; }
+.layers-zone-label { position: absolute; top: -0.75em; right: 0.8em; padding: 0 0.4em; background: var(--bg); color: var(--muted); font: 500 0.75rem/1.4 var(--font-mono); }
+.layers-axis { display: flex; align-items: center; gap: 0.6em; color: var(--muted); font: 500 0.75rem/1.2 var(--font-mono); }
+.layers-axis::after { content: ""; flex: 1; border-top: 2px solid var(--muted); }
+.layers-axis.along-columns { grid-column: 3 / -1; }
+.layers-axis.along-rows { grid-column: 1; writing-mode: vertical-rl; transform: rotate(180deg); }
+.layers-axis.along-rows::after { border-top: 0; border-left: 2px solid var(--muted); }
+.layers-axis-label { white-space: nowrap; }
+.layers-legend { list-style: none; display: flex; flex-wrap: wrap; gap: 1.4em; margin: 1em 0 0; padding: 0; color: var(--muted); font-size: clamp(0.75rem, 1vw, 0.9rem); }
+.layers-legend li { display: flex; align-items: center; gap: 0.45em; }
+.layers-swatch { width: 1em; height: 1em; border-radius: 0.25em; }
+.layers-swatch.kind-1 { border: 2px solid var(--kind-1); background: var(--kind-1-fill); }
+.layers-swatch.kind-2 { border: 2px solid var(--kind-2); background: var(--kind-2-fill); }
+.layers-swatch.kind-3 { border: 2px solid var(--kind-3); background: var(--kind-3-fill); }
+.layers-swatch.kind-4 { border: 2px solid var(--kind-4); background: var(--kind-4-fill); }
+</style>

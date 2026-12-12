@@ -52,7 +52,7 @@ slides:
     kicker: So far
     title: Small numbers, strict checks
     stats:
-      - {value: 12, label: layouts in the catalog}
+      - {value: 15, label: layouts in the catalog}
       - {value: 2.5, prefix: "~", suffix: s, label: to build a deck}
       - {value: 0, label: errors allowed before a deck ships, accent: true}
     note: Invented figures for the catalog.
@@ -71,6 +71,18 @@ slides:
       - {when: Q1, title: Pilot, body: One team tries it.}
       - {when: Q2, title: Review, body: Keep what worked.}
       - {when: Q3, title: Rollout}
+  - pattern: demo
+    kicker: Watch it run
+    title: One deck, built in a minute
+    poster: poster.svg
+    duration: 1:42
+    clip_location: Team drive, demos/build-run.mp4
+    points:
+      - {label: The check, line: A broken slide stops the build.}
+      - {label: The build, line: One HTML file comes out.}
+      - {label: The switch, line: One key changes the style.}
+      - {label: The notes, line: What to say stays off the screen.}
+    notes: Talk over the first ten seconds, then let it run.
   - pattern: closing
     kicker: Your turn
     title: What will your next deck say?
@@ -86,3 +98,40 @@ slides:
       The field: Start wide, then narrow down.
       The team: Name one owner per step.
       You: Keep one lesson, not ten.
+  - pattern: brief
+    owner: The deck team
+    title: Every placeholder briefs its owner
+    asks: [The message in one line, One number that proves it]
+    due: Next review
+    note: Keep it to one visual.
+  - pattern: layers
+    kicker: The platform
+    title: One map, layer by layer
+    rows:
+      - {label: Channels, line: Where people meet us}
+      - {label: Services}
+      - {label: Data}
+      - {label: Runtime, line: Where it all runs}
+    columns:
+      - {head: Shoppers}
+      - {head: Sellers, line: Small shops}
+      - {head: Staff}
+    cells:
+      - - {text: Web shop, kind: Built here, step: 1}
+        - {text: Seller portal, kind: Built here}
+        - null
+      - - {chips: [Basket, Search, Payments], kind: Built here, step: 2}
+        - {text: Listings and stock, span: 2}
+        - null
+      - - {text: Order store, kind: Bought in}
+        - {chips: [Catalogue, Prices]}
+        - {text: Reports, kind: Bought in, step: 3}
+      - - {text: Shared cluster, span: 3}
+        - null
+        - null
+    bars:
+      - {name: Identity and access, line: One sign-in for every lane, after: 2}
+    zones:
+      - {label: Seller zone, rows: [1, 2], columns: [2, 3]}
+    kinds: [Built here, Bought in]
+    axis: {label: Closer to the customer, along: columns}

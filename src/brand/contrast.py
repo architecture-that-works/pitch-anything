@@ -1,8 +1,24 @@
-"""The contrast check (ADR-008): WCAG 2.x relative luminance on ``#rrggbb`` values. Pure."""
+"""The contrast check (ADR-008): WCAG 2.x relative luminance on the resolved tokens. A pair on
+the slide background is judged at every stop of ``--bg-gradient``, with a translucent card or
+inset composited source-over onto that stop (the inset onto the card first); a pair on
+``--bar-gradient`` at every bar stop. Points between stops are not sampled. Pure."""
 
 from dataclasses import dataclass
 
-from src.brand.contract import CONTRAST_PAIRS, Style
+from src.brand.colour import contrast_ratio, over
+from src.brand.contract import CONTRAST_PAIRS, SCRIM, Scrim, Style
+from src.brand.tokens import ResolvedTokens, resolve_tokens
+
+_ON_BACKGROUND = ("--bg", "--card", "--inset")
+
+
+@dataclass(frozen=True)
+class Point:
+    """Where on a gradient a pair was judged: the stop number (from 1) and its colour."""
+
+    gradient: str
+    stop: int
+    colour: str
 
 
 @dataclass(frozen=True)
@@ -11,33 +27,90 @@ class ContrastFailure:
     bg: str
     ratio: float
     required: float
+    point: Point | None = None  # None when the surface is one flat colour
 
     def __str__(self) -> str:
-        return (
-            f"{self.fg} on {self.bg} is {self.ratio:.2f}:1, needs {self.required:g}:1"
-        )
+        where = self.bg
+        if self.point is not None:
+            p = self.point
+            at = f"{p.gradient} stop {p.stop} ({p.colour})"
+            if self.bg == "--bg" or self.bg == p.gradient:
+                where = at
+            else:
+                where = f"{self.bg} over {at}"
+        return f"{self.fg} on {where} is {self.ratio:.2f}:1, needs {self.required:g}:1"
 
 
-def _channel(value: int) -> float:
-    c = value / 255
-    return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+@dataclass(frozen=True)
+class PairResult:
+    """One pair judged at one point: what the audience sees there."""
+
+    fg: str
+    bg: str
+    point: Point | None
+    surface: str  # the composited #RRGGBB behind the text
+    ratio: float
+    required: float
 
 
-def luminance(hex_colour: str) -> float:
-    r, g, b = (int(hex_colour[i : i + 2], 16) for i in (1, 3, 5))
-    return 0.2126 * _channel(r) + 0.7152 * _channel(g) + 0.0722 * _channel(b)
+def _backdrops(r: ResolvedTokens, surface: str) -> list[tuple[Point | None, str]]:
+    """Each point the surface is judged at, and the opaque colour it shows there."""
+    if surface not in (*_ON_BACKGROUND, "--bar-gradient"):
+        return [(None, r.colour(surface))]
+    name = "--bar-gradient" if surface == "--bar-gradient" else "--bg-gradient"
+    stops = r.gradient(name).stops
+    flat = len(set(stops)) == 1
+    points = []
+    for number, stop in enumerate(stops[:1] if flat else stops, start=1):
+        shown = stop
+        if surface in ("--card", "--inset"):
+            shown = over(r.colour("--card"), r.opacity("--card-opacity"), shown)
+        if surface == "--inset":
+            shown = over(r.colour("--inset"), r.opacity("--inset-opacity"), shown)
+        points.append((None if flat else Point(name, number, stop), shown))
+    return points
 
 
-def contrast_ratio(fg: str, bg: str) -> float:
-    high, low = sorted((luminance(fg), luminance(bg)), reverse=True)
-    return (high + 0.05) / (low + 0.05)
+def evaluate(style: Style) -> list[PairResult]:
+    """Every contract pair of ``style`` at every point it is judged at."""
+    r = resolve_tokens(style)
+    return [
+        PairResult(fg, bg, point, shown, contrast_ratio(r.colour(fg), shown), required)
+        for fg, bg, required in CONTRAST_PAIRS
+        for point, shown in _backdrops(r, bg)
+    ]
 
 
 def check_contrast(style: Style) -> list[ContrastFailure]:
-    """Every contract pair of ``style`` that falls below its required ratio."""
+    """Every contract pair of ``style`` whose lowest ratio falls below its required ratio,
+    named at the point where it is lowest."""
+    worst: dict[tuple[str, str], PairResult] = {}
+    for result in evaluate(style):
+        key = (result.fg, result.bg)
+        if key not in worst or result.ratio < worst[key].ratio:
+            worst[key] = result
+    return [
+        ContrastFailure(w.fg, w.bg, w.ratio, w.required, w.point)
+        for w in worst.values()
+        if w.ratio < w.required
+    ]
+
+
+# (what lies on the scrim, required ratio): the play mark is a mark, duration and note text.
+_SCRIM_PARTS = (("play mark", 3.0), ("scrim text", 4.5))
+
+
+def check_scrim(
+    scrim: Scrim = SCRIM, posters: tuple[str, ...] = ("#FFFFFF", "#000000")
+) -> list[ContrastFailure]:
+    """Every mark on ``scrim`` that falls below its ratio on any of the ``posters``."""
     failures = []
-    for fg, bg, required in CONTRAST_PAIRS:
-        ratio = contrast_ratio(style.tokens[fg], style.tokens[bg])
-        if ratio < required:
-            failures.append(ContrastFailure(fg, bg, ratio, required))
+    for poster in posters:
+        backing = over(scrim.backing, scrim.alpha, poster)
+        ratio = contrast_ratio(scrim.mark, backing)
+        for part, required in _SCRIM_PARTS:
+            if ratio < required:
+                failures.append(
+                    ContrastFailure(part, f"the scrim on {poster}", ratio, required)
+                )
     return failures
