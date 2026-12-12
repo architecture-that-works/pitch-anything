@@ -4,6 +4,7 @@ fields fails the build, and layouts read colour and type from the style contract
 only. All checked on the built HTML text (ADR-012)."""
 
 import re
+import shutil
 from pathlib import Path
 from typing import Any
 
@@ -11,14 +12,15 @@ import pytest
 import yaml
 from markupsafe import escape
 
-from src.brand.contract import OPTIONAL_TOKENS, TOKENS
+from src.brand.contract import OPTIONAL_TOKENS, SCRIM_TOKENS, TOKENS
 from src.deck.build import main
 from src.deck.contract import PATTERNS_DIR, load_patterns, models
 from src.deck.files import FileSystem
 from src.deck.loader import read_deck, to_deck
 from src.deck.words import visible_words
 
-CATALOG = Path(__file__).parent / "fixtures" / "catalog.yaml"
+FIXTURES = Path(__file__).parent / "fixtures"
+CATALOG = FIXTURES / "catalog.yaml"
 ENGINE_CSS = PATTERNS_DIR.parent / "engine" / "deck.css"
 LAYOUT_FILES = sorted(PATTERNS_DIR.glob("*.html"))
 KNOWN = sorted(load_patterns(FileSystem()))
@@ -26,8 +28,9 @@ KNOWN = sorted(load_patterns(FileSystem()))
 RAW_COLOUR = re.compile(
     r"#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(",
 )
-# Not shown on the slide: a choice that steers the layout, a link target, an index.
-HIDDEN_KEYS = {"pattern", "kind", "url", "current", "accent", "flip"}
+# Not shown on the slide: a choice that steers the layout, a link target, an index, a file
+# the page inlines, and the speaker notes.
+HIDDEN_KEYS = {"pattern", "kind", "url", "current", "accent", "flip", "poster", "notes"}
 
 
 def catalog() -> dict[str, Any]:
@@ -37,6 +40,7 @@ def catalog() -> dict[str, Any]:
 def build(tmp_path: Path, deck: dict[str, Any]) -> tuple[int, str]:
     source = tmp_path / "deck.yaml"
     source.write_text(yaml.safe_dump(deck, sort_keys=False), encoding="utf-8")
+    shutil.copy(FIXTURES / "poster.svg", tmp_path / "poster.svg")
     out = tmp_path / "deck.html"
     code = main([str(source), "-o", str(out)])
     return code, out.read_text(encoding="utf-8") if out.exists() else ""
@@ -70,8 +74,9 @@ def test_the_catalog_builds_one_page_in_which_each_slide_shows_its_text(
         assert f'data-pattern="{slide["pattern"]}"' in section
         for text in shown(slide):
             assert str(escape(text)) in section, (slide["pattern"], text)
-    for resource in ("<link", " src=", "@import", "url("):
+    for resource in ("<link", "@import", "url("):
         assert resource not in page
+    assert page.count(" src=") == page.count(' src="data:')
 
 
 def test_the_catalog_holds_exactly_one_slide_per_known_layout() -> None:
@@ -92,8 +97,9 @@ def test_a_slide_without_a_title_has_no_title_attribute(tmp_path: Path) -> None:
 
 def test_layout_text_in_records_is_html_escaped(tmp_path: Path) -> None:
     deck = catalog()
-    deck["slides"][6]["cards"][0]["title"] = "<b>Bold & co</b>"
-    deck["slides"][10]["links"][0]["url"] = 'https://example.org/?a=1&b="2"'
+    slides = {s["pattern"]: s for s in deck["slides"]}
+    slides["cards"]["cards"][0]["title"] = "<b>Bold & co</b>"
+    slides["closing"]["links"][0]["url"] = 'https://example.org/?a=1&b="2"'
 
     _, page = build(tmp_path, deck)
 
@@ -218,7 +224,7 @@ def test_no_layout_or_engine_rule_holds_a_raw_colour(path: Path) -> None:
 def test_every_token_a_layout_reads_is_a_contract_token(path: Path) -> None:
     used = set(re.findall(r"var\((--[\w-]+)", path.read_text(encoding="utf-8")))
 
-    assert used <= set(TOKENS) | set(OPTIONAL_TOKENS)
+    assert used <= {*TOKENS, *OPTIONAL_TOKENS, *SCRIM_TOKENS}
 
 
 def test_only_the_layouts_a_deck_uses_ship_their_css(tmp_path: Path) -> None:

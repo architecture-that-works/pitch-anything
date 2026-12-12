@@ -8,6 +8,12 @@ from typing import Protocol
 class Reader(Protocol):
     def read_text(self, path: Path) -> str: ...
 
+    def read_bytes(self, path: Path) -> bytes: ...
+
+    def size(self, path: Path) -> int:
+        """The file's size in bytes, without reading it."""
+        ...
+
     def list_names(self, folder: Path, suffix: str) -> list[str]:
         """The sorted names (without ``suffix``) of the files in ``folder`` ending in it."""
         ...
@@ -30,6 +36,12 @@ class FileSystem:
 
     def read_text(self, path: Path) -> str:
         return path.read_text(encoding="utf-8")
+
+    def read_bytes(self, path: Path) -> bytes:
+        return path.read_bytes()
+
+    def size(self, path: Path) -> int:
+        return path.stat().st_size
 
     def list_names(self, folder: Path, suffix: str) -> list[str]:
         return sorted(p.name.removesuffix(suffix) for p in folder.glob(f"*{suffix}"))

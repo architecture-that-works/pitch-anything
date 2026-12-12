@@ -1,9 +1,11 @@
 """The build command: ``uv run python -m src.deck.build <deck.yaml> [-o <out.html>] [--final]``.
 
 Loads the style registry and the deck, checks the deck strictly against its structure
-definition, renders it and writes one self-contained HTML file carrying every style. A style
-registry error, a deck that cannot be read or an unknown ``meta.style`` prints one line naming
-what fails; a deck with findings prints one line per finding, prefixed with the deck file, to
+definition, inlines its posters and clips, renders it and writes one self-contained HTML file
+carrying every style. A clip too large to inline or online is linked instead, and the build
+prints one line per linked clip naming the slide and what must be present when it is shown.
+A style registry error, a deck that cannot be read, an unknown ``meta.style`` or a poster or
+clip that cannot be read prints one line naming what fails; a deck with findings prints one line per finding, prefixed with the deck file, to
 stderr. Either way it writes nothing and exits 1.
 
 While a deck is in the making, each open slide (src/deck/marks.py) carries an owner chip and
@@ -21,6 +23,7 @@ from src.deck.contract import load_patterns, models
 from src.deck.files import Files, FileSystem
 from src.deck.loader import read_deck, start_style, to_deck
 from src.deck.marks import open_slides
+from src.deck.media import resolve_media
 from src.deck.render import load_assets, render
 from src.deck.structure import DeckError
 from src.deck.validate import validate_deck
@@ -61,6 +64,7 @@ def main(argv: list[str] | None = None, files: Files | None = None) -> int:
     deck = to_deck(data, models(patterns))
     try:
         start = start_style(deck, styles, args.deck)
+        media = resolve_media(files, args.deck, out, deck)
     except DeckError as err:
         print(err, file=sys.stderr)
         return 1
@@ -70,11 +74,13 @@ def main(argv: list[str] | None = None, files: Files | None = None) -> int:
             print(f"{args.deck.name}: {slide.label}: {slide.reason}", file=sys.stderr)
         if still_open:
             return 1
-    page = render(
-        deck, load_assets(files, patterns), styles, start, marks=not args.final
-    )
+    # A final build reaches here only with no open slide, so the page carries no mark.
+    page = render(deck, load_assets(files, patterns), styles, start, media)
     files.write_text(out, page)
     print(f"wrote {out} ({len(deck.slides)} slides)")
+    for item in media.values():
+        if item.notice:
+            print(item.notice)
     return 0
 
 

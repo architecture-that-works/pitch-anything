@@ -12,6 +12,7 @@ from src.brand.page import style_css, switch_data
 from src.deck.contract import Pattern, Template, load_partials
 from src.deck.files import Reader
 from src.deck.marks import open_slides
+from src.deck.media import SlideMedia
 from src.deck.structure import Deck
 
 _HERE = Path(__file__).parent
@@ -46,12 +47,14 @@ def render(
     assets: EngineAssets,
     styles: StyleRegistry,
     start: str,
-    marks: bool = True,
+    media: Mapping[int, SlideMedia],
 ) -> str:
     """One HTML5 document: every style, the engine CSS, the CSS of each layout the deck uses
     (and of the partials those include), script and every slide inlined, all deck text
-    escaped. The root starts in style ``start``; the page script switches it. With
-    ``marks``, each open slide carries its owner chip and every slide the draft note."""
+    escaped. ``media`` holds each demo slide's resolved poster and clip, by slide number.
+    The root starts in style ``start``; the page script switches it. Each open slide
+    (src/deck/marks.py) carries its owner chip and, while any is open, every slide the draft
+    note; a deck with no open slide carries no working mark."""
     bodies = {name: t.body for name, t in assets.templates.items()}
     env = Environment(
         loader=DictLoader({_SHELL: assets.shell, **bodies}),
@@ -77,7 +80,8 @@ def render(
     return env.get_template(_SHELL).render(
         deck=deck,
         start=start,
-        open={o.number: o for o in open_slides(deck)} if marks else {},
+        media=media,
+        open={o.number: o for o in open_slides(deck)},
         css=Markup("\n".join(css)),
         js=Markup(assets.js),
         style_css=Markup(style_css(styles)),

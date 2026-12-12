@@ -74,6 +74,22 @@ CONTRAST_PAIRS: tuple[tuple[str, str, float], ...] = (
     ("--tracker-upcoming", "--bg", 3.0),
 )
 
+
+@dataclass(frozen=True)
+class Scrim:
+    """A translucent backing laid over a picture, and the colour of the marks on it."""
+
+    backing: str
+    alpha: float
+    mark: str
+
+
+# The engine's one scrim (ADR-008): marks on a picture lie on it, so they read on a
+# light and on a dark poster. Not a style token yet; a later styles issue may make it one.
+SCRIM = Scrim(backing="#000000", alpha=0.6, mark="#FFFFFF")
+# The engine custom properties a layout may read besides TOKENS, set from SCRIM.
+SCRIM_TOKENS = ("--scrim", "--scrim-mark")
+
 Mode = Literal["light", "dark"]
 MODES: tuple[Mode, ...] = ("light", "dark")
 
