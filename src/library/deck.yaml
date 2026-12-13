@@ -16,7 +16,7 @@ meta:
       - {name: You, line: What you take home}
 slides:
   - use: hook/cover-with-mark
-  - use: hook/opening-question
+  - use: hook/audience-question
   - use: hook/thesis-and-number
   - use: hook/two-line-statement
   - use: hook/thesis-with-terminal
