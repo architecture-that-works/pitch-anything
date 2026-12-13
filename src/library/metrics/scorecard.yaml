@@ -1,4 +1,4 @@
-title: Two to four measures, each on or off track
+title: Two to four measures, each on track, at risk or off track
 when: To report health at a glance, with the one measure that needs attention.
 slide:
   pattern: scorecard
@@ -7,5 +7,5 @@ slide:
   metrics:
     - {name: Teams moved, value: "4", delta: +2 this month, target: target 4}
     - {name: Failed releases, value: 1%, delta: −2 points, direction: down, target: target 2%}
-    - {name: Build time, value: 9 min, delta: +3 min, good: false, target: target 6 min}
+    - {name: Build time, value: 9 min, delta: +3 min, health: off-track, target: target 6 min}
   focus: {metric: Build time, text: Caches are not shared yet; that ships next week., owner: The platform team}

@@ -10,7 +10,7 @@ from typing import Any, Literal, get_args, get_origin
 from pydantic import BaseModel, ValidationError
 from pydantic_core import ErrorDetails
 
-from src.deck import rules
+from src.deck import rule_checks
 from src.deck.findings import At, Finding
 from src.deck.journey import check_journey
 from src.deck.structure import LINK, REF, DeckMeta, SlideBase, describe, unwrap
@@ -69,7 +69,7 @@ def _rules(model: type[SlideBase], slide: Mapping[Any, Any], at: At) -> list[Fin
     instance = model.model_validate(slide)
     findings = [
         at.finding(p.field, p.code, p.expected, p.extra)
-        for p in rules.check(model.layout_rules, instance.model_dump())
+        for p in rule_checks.check(model.layout_rules, instance.model_dump())
     ]
     words = visible_words(instance)
     if model.word_budget is not None and words > model.word_budget:

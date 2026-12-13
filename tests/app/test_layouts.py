@@ -53,8 +53,9 @@ NOT_SHOWN = {
     "execsummary": {"signal"},
     "hook": {"variant"},
     "layers": {"kind"},
-    "scorecard": {"direction", "spark"},
+    "scorecard": {"direction", "health", "spark"},
     "split": {"kind"},
+    "trend": {"decimals"},
 }
 # Per layout, the changes to its example slide that must fail the build: the path changed
 # (``cards.1.tag``, positions from 0), the value put there (``None``: the field is left out)
@@ -151,6 +152,7 @@ BREAKS: dict[str, dict[str, tuple[str, Any, str]]] = {
         ),
     },
     "pipeline": {
+        "missing title": ("title", None, "'title' is required"),
         "missing list": ("stages", None, "'stages' is required"),
         "missing stage detail": (
             "stages.0.detail",
@@ -171,6 +173,7 @@ BREAKS: dict[str, dict[str, tuple[str, Any, str]]] = {
         "missing question": ("question", None, "'question' is required"),
     },
     "roadmap": {
+        "missing title": ("title", None, "'title' is required"),
         "missing list": ("items", None, "'items' is required"),
         "undeclared lane": (
             "items.0.lane",
@@ -179,11 +182,22 @@ BREAKS: dict[str, dict[str, tuple[str, Any, str]]] = {
         ),
     },
     "scorecard": {
+        "missing title": ("title", None, "'title' is required"),
         "missing list": ("metrics", None, "'metrics' is required"),
         "unknown direction": (
             "metrics.0.direction",
-            "sideways",
-            "'metrics[1].direction' must be one of up, down, flat",
+            "flat",
+            "'metrics[1].direction' must be one of up, down",
+        ),
+        "unknown health": (
+            "metrics.0.health",
+            "fine",
+            "'metrics[1].health' must be one of on-track, at-risk, off-track",
+        ),
+        "the common status as health": (
+            "metrics.0.status",
+            "final",
+            "unknown key 'status' in 'metrics[1]'",
         ),
     },
     "scr": {
@@ -200,8 +214,28 @@ BREAKS: dict[str, dict[str, tuple[str, Any, str]]] = {
         ),
     },
     "trend": {
+        "missing title": ("title", None, "'title' is required"),
         "missing axis": ("x", None, "'x' is required"),
-        "event off the axis": ("event", "Q9", "event 'Q9' in 'event' is not in 'x'"),
+        "event off the axis": (
+            "event.at",
+            "Q9",
+            "at 'Q9' in 'event.at' is not in 'x'",
+        ),
+        "a value short": (
+            "series.1.values",
+            [1, 2, 3, 4, 5, 6],
+            "'series[2].values' must hold 7 entries, one per item of 'x'",
+        ),
+        "fifth line": (
+            "series",
+            [{"name": "L", "values": [1] * 7}] * 5,
+            "'series' must have 1 to 4 items",
+        ),
+        "target without its value": (
+            "target",
+            {"label": "Goal"},
+            "'target.value' is required",
+        ),
         "text among the values": (
             "series.0.values",
             [1, "two"],

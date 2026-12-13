@@ -12,20 +12,25 @@ slide to another, read once from the contract and checked on a slide that passed
 - ``one_of: [a, b]`` on a list of records: each record holds exactly one of those keys; an
   empty text or list does not count as held.
 - ``unique: true`` on a list: no item repeats.
+- ``per: <field>`` on a list, a record key's included: it holds one item per item of the list
+  field ``<field>``, such as the values of a line, one per point of its axis.
 
-Pure: ``collect`` reads contract data, ``check`` reads a slide dumped to plain data."""
+Pure: ``collect`` reads contract data; ``src/deck/rule_checks.py`` checks a slide against what it
+collects."""
 
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from typing import Any, Literal
 
 from src.deck.structure import DefinitionError
 
-RULE_KEYS = frozenset({"grid", "one_of", "unique", "in", "within", "span"})
+RULE_KEYS = frozenset({"grid", "one_of", "unique", "in", "within", "span", "per"})
 # One step of a path into a slide: a key of a record, or ITEM for every item of a list.
 ITEM = 0
 Path = tuple[str | int, ...]
-Kind = Literal["in", "within", "grid", "one_of", "unique"]
+Kind = Literal["in", "within", "grid", "one_of", "unique", "per"]
+# The rules that name one list field, each on the one type it may be declared on.
+_REFERS: tuple[tuple[Kind, str], ...] = (("in", "str"), ("per", "list"))
 
 
 @dataclass(frozen=True)
@@ -91,8 +96,7 @@ class _Declared:
 
     def collect(self, found: list[Rule], in_grid: bool) -> None:
         spec, path = self.spec, self.path
-        if self.need("in", ("str",), "has in but is not a str"):
-            found.append(Rule("in", path, (self.target("in", spec["in"]),)))
+        found += self.refers()
         within = "has within but is not an int or a list of two ints"
         if self.need("within", ("int", "list"), within):
             if spec.get("type") == "list" and spec.get("items") != "int":
@@ -118,6 +122,14 @@ class _Declared:
             _Declared(self.layout, self.lists, (*records, key), nested).collect(
                 found, grid
             )
+
+    def refers(self) -> list[Rule]:
+        """The rules naming one list field (``in``, ``per``) this field or key declares."""
+        return [
+            Rule(kind, self.path, (self.target(kind, self.spec[kind]),))
+            for kind, type_name in _REFERS
+            if self.need(kind, (type_name,), f"has {kind} but is not a {type_name}")
+        ]
 
     def records(self) -> Path:
         """Where the records this field holds sit: a grid holds rows of records, a list holds
@@ -157,130 +169,3 @@ def _tables(spec: Mapping[str, Any]) -> Iterator[tuple[str, Mapping[str, Any]]]:
             for key, nested in table.items():
                 if isinstance(nested, dict):
                     yield str(key), nested
-
-
-# Rule checks: on a slide whose types already passed, dumped to plain data.
-
-
-def check(rules: tuple[Rule, ...], slide: Mapping[str, Any]) -> list[Problem]:
-    """Every broken rule of ``slide``, in contract order."""
-    problems: list[Problem] = []
-    for rule in rules:
-        for label, value in _walk(slide, rule.path, ""):
-            problems += _CHECKS[rule.kind](rule, label, value, slide)
-    return problems
-
-
-def _walk(value: Any, path: Path, label: str) -> Iterator[tuple[str, Any]]:
-    """Each value at ``path``, with its place as the check names it: ``cells[2][1].kind``.
-    An absent value or an empty place has nothing to check."""
-    if value is None:
-        return
-    if not path:
-        yield label, value
-        return
-    step, rest = path[0], path[1:]
-    if step == ITEM and isinstance(value, list):
-        for number, item in enumerate(value, 1):
-            yield from _walk(item, rest, f"{label}[{number}]")
-    elif isinstance(step, str) and isinstance(value, Mapping):
-        yield from _walk(value.get(step), rest, f"{label}.{step}" if label else step)
-
-
-def _size(slide: Mapping[str, Any], field: str) -> int:
-    return len(slide.get(field) or [])
-
-
-def _in(rule: Rule, label: str, value: Any, slide: Mapping[str, Any]) -> list[Problem]:
-    (field,) = rule.targets
-    if value in (slide.get(field) or []):
-        return []
-    key = next((str(p) for p in reversed(rule.path) if p != ITEM), "")
-    return [Problem(label, "unknown-ref", field, f"{key} '{value}'")]
-
-
-def _within(
-    rule: Rule, label: str, value: Any, slide: Mapping[str, Any]
-) -> list[Problem]:
-    (field,) = rule.targets
-    count = _size(slide, field)
-    if isinstance(value, int):
-        if 1 <= value <= count:
-            return []
-        expected = f"must be a position in '{field}', 1 to {count}"
-    else:
-        if len(value) == 2 and 1 <= value[0] <= value[1] <= count:
-            return []
-        expected = f"must be a range [from, to] in '{field}', 1 to {count}"
-    return [Problem(label, "out-of-range", expected)]
-
-
-def _grid_check(
-    rule: Rule, label: str, value: Any, slide: Mapping[str, Any]
-) -> list[Problem]:
-    rows, columns = (_size(slide, t) for t in rule.targets)
-    if len(value) != rows:
-        expected = f"must hold {rows} entries, one per item of '{rule.targets[0]}'"
-        return [Problem(label, "out-of-range", expected)]
-    problems: list[Problem] = []
-    for r, row in enumerate(value, 1):
-        place = f"{label}[{r}]"
-        if len(row) != columns:
-            expected = (
-                f"must hold {columns} entries, one per item of '{rule.targets[1]}'"
-            )
-            problems.append(Problem(place, "out-of-range", expected))
-            continue
-        problems += _spans(rule, place, row, columns)
-    return problems
-
-
-def _spans(rule: Rule, place: str, row: list[Any], columns: int) -> list[Problem]:
-    problems: list[Problem] = []
-    covered, by = 0, ""
-    for c, entry in enumerate(row, 1):
-        if covered and entry is not None:
-            expected = f"must be empty: the span of '{by}' covers it"
-            problems.append(Problem(f"{place}[{c}]", "out-of-range", expected))
-        covered = max(covered - 1, 0)
-        span = entry.get(rule.span) if rule.span and entry else None
-        if span is None:
-            continue
-        if c + span - 1 > columns:
-            expected = f"must end within the {columns} columns"
-            problems.append(
-                Problem(f"{place}[{c}].{rule.span}", "out-of-range", expected)
-            )
-        covered, by = span - 1, f"{place}[{c}]"
-    return problems
-
-
-def _one_of(
-    rule: Rule, label: str, value: Any, slide: Mapping[str, Any]
-) -> list[Problem]:
-    # An empty text or list holds nothing: it would draw as neither of the keys.
-    held = [k for k in rule.targets if value.get(k) not in (None, "", [])]
-    if len(held) == 1:
-        return []
-    expected = "must hold exactly one of " + ", ".join(rule.targets)
-    return [Problem(label, "out-of-range", expected)]
-
-
-def _unique(
-    rule: Rule, label: str, value: Any, slide: Mapping[str, Any]
-) -> list[Problem]:
-    seen: list[Any] = []
-    for item in value:
-        if item in seen:
-            return [Problem(label, "out-of-range", f"must not repeat '{item}'")]
-        seen.append(item)
-    return []
-
-
-_CHECKS: dict[Kind, Callable[[Rule, str, Any, Mapping[str, Any]], list[Problem]]] = {
-    "in": _in,
-    "within": _within,
-    "grid": _grid_check,
-    "one_of": _one_of,
-    "unique": _unique,
-}

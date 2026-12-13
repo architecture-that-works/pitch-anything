@@ -5,7 +5,7 @@ in a style. Checked on the built HTML, CSS and script text (ADR-012)."""
 import re
 from pathlib import Path
 
-from test_layouts import FIRST_LAYOUTS
+from test_layouts import FIRST_LAYOUTS, example
 
 from src.cli import main
 from src.deck.layouts import LAYOUTS_DIR
@@ -169,6 +169,19 @@ def example_section(name: str, tmp_path: Path) -> str:
         main(["build", str(LAYOUTS_DIR / name / "example.yaml"), "-o", str(out)]) == 0
     )
     return section(out.read_text(encoding="utf-8"), 1)
+
+
+def test_the_pipeline_stages_are_build_steps_in_the_deck_order(tmp_path: Path) -> None:
+    pipeline = example_section("pipeline", tmp_path)
+    stages = example("pipeline")["slides"][0]["stages"]
+
+    names = re.findall(
+        r'<li class="pipeline-stage" data-step>.*?<p class="pipeline-name">(.*?)</p>',
+        pipeline,
+        re.DOTALL,
+    )
+    assert names == [stage["name"] for stage in stages]
+    assert pipeline.count("data-step") == len(stages)
 
 
 def test_objection_answers_and_the_recommended_badge_enter_as_build_steps(

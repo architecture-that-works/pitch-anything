@@ -15,6 +15,7 @@ from src.deck.layouts import Layout, Template, load_partials
 from src.deck.open_slides import open_slides
 from src.deck.structure import Deck
 from src.files import Reader
+from src.html.charts import chart, number
 from src.html.media import SlideMedia
 from src.styles.colour import rgb_alpha
 from src.styles.contract import MARK_SLOTS, SCRIM, Gradient, StyleRegistry
@@ -69,6 +70,9 @@ def render(
         undefined=StrictUndefined,
         keep_trailing_newline=True,
     )
+    # The functions a layout calls: chart geometry and numbers as text, pure (charts.py).
+    env.globals["chart"] = chart
+    env.filters["number"] = number
     used = list(dict.fromkeys(s.pattern for s in deck.slides))
     included = [
         name

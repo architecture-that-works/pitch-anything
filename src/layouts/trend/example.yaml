@@ -8,10 +8,9 @@ slides:
     title: Self-service overtook manual tickets the quarter the portal went live
     x: [Q1, Q2, Q3, Q4, Q5, Q6, Q7]
     suffix: "%"
+    decimals: 1
     series:
       - {name: Self-service requests, values: [12, 15, 19, 34, 48, 61, 72.5], focal: true}
       - {name: Manual tickets, values: [88, 85, 81, 66, 52, 39, 27.5]}
-    target: 80
-    target_label: Target
-    event: Q4
-    event_label: Portal live
+    target: {value: 80, label: Target}
+    event: {at: Q4, label: Portal live}
