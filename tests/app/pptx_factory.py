@@ -218,6 +218,24 @@ def replaced(data: bytes, name: str, part: bytes) -> bytes:
     return zipped({**parts, name: part})
 
 
+def damaged(data: bytes, name: str) -> bytes:
+    """The .pptx ``data`` with part ``name`` stored uncompressed and its first byte flipped
+    afterwards, so the archive still opens but that part fails its CRC check."""
+    parts = _parts(data)
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as target:
+        for part_name, part in parts.items():
+            kind = zipfile.ZIP_STORED if part_name == name else zipfile.ZIP_DEFLATED
+            target.writestr(part_name, part, compress_type=kind)
+    raw = bytearray(out.getvalue())
+    with zipfile.ZipFile(io.BytesIO(bytes(raw))) as archive:
+        info = archive.getinfo(name)
+    start = info.header_offset + 30
+    name_len, extra_len = struct.unpack("<HH", raw[start - 4 : start])
+    raw[start + name_len + extra_len] ^= 0xFF
+    return bytes(raw)
+
+
 def crowded(title: str, cells: Sequence[str], label: str) -> SlideMaker:
     """A title, a two-cell table, two loose pictures and a group of a picture and a text box."""
 

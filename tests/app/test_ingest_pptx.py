@@ -19,6 +19,7 @@ from pptx_factory import (
     bullets,
     chart,
     crowded,
+    damaged,
     deck,
     picture,
     replaced,
@@ -295,6 +296,16 @@ def test_meta_title_is_the_core_title_when_the_file_has_one(
             "a malformed theme",
             replaced(deck(bullets("A", "b")), "ppt/theme/theme1.xml", b"<a:theme"),
             "has a part that cannot be read",
+        ),
+        (
+            "a damaged slide part",
+            damaged(deck(bullets("A", "b")), "ppt/slides/slide1.xml"),
+            "not a PowerPoint file (damaged archive)",
+        ),
+        (
+            "a damaged picture part",
+            damaged(deck(picture("Pier", "At dusk")), "ppt/media/image1.png"),
+            "not a PowerPoint file",
         ),
     ],
 )

@@ -7,6 +7,7 @@ resolving entities. Pure: bytes in, data out."""
 import io
 import re
 import zipfile
+import zlib
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 from typing import Any, Literal
@@ -32,7 +33,10 @@ _SMARTART = "http://schemas.openxmlformats.org/drawingml/2006/diagram"
 Kind = Literal["chart", "table", "group", "SmartArt", "media", "other"]
 Role = Literal["title", "subtitle", "body", "unplaced"]
 # What python-pptx and its XML parser raise on a malformed file or part.
-_UNREADABLE = (PythonPptxError, KeyError, ValueError, SyntaxError)
+# What reading a damaged zip member raises (bad CRC, corrupt or truncated stream, unknown
+# compression method).
+_DAMAGED = (zipfile.BadZipFile, zlib.error, EOFError, NotImplementedError)
+_UNREADABLE = (PythonPptxError, KeyError, ValueError, SyntaxError, *_DAMAGED)
 _TITLES = {PP_PLACEHOLDER.TITLE, PP_PLACEHOLDER.CENTER_TITLE}
 # Placeholders every slide of a master may carry; their text is reported, never placed.
 _FURNITURE = {PP_PLACEHOLDER.DATE, PP_PLACEHOLDER.FOOTER, PP_PLACEHOLDER.SLIDE_NUMBER}
@@ -133,9 +137,13 @@ def _guard(data: bytes) -> None:
                 f"at most {MAX_PARTS} parts and {MAX_UNCOMPRESSED} bytes)"
             )
         for info in infos:
-            if info.filename.endswith((".xml", ".rels")) and _DECLARATIONS.search(
-                archive.read(info)
-            ):
+            if not info.filename.endswith((".xml", ".rels")):
+                continue
+            try:
+                part = archive.read(info)
+            except _DAMAGED as err:
+                raise IngestError("not a PowerPoint file (damaged archive)") from err
+            if _DECLARATIONS.search(part):
                 raise IngestError(f"declares a DTD or entity in {info.filename}")
 
 

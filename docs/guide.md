@@ -139,8 +139,9 @@ a style of your own (see [Switch styles](#switch-styles)).
 
 The command refuses, writing nothing, when the target already holds a `deck.yaml`, or when
 the file is not a PowerPoint file. It also refuses a file over its caps (`MAX_PARTS` parts or
-`MAX_UNCOMPRESSED` bytes unpacked), a file whose XML declares a DTD or entity, and a file
-with a part it cannot parse. A target folder that cannot be written is named on one line. The written
+`MAX_UNCOMPRESSED` bytes unpacked), a file whose XML declares a DTD or entity, a damaged
+archive (a part that fails its checksum or cannot be unpacked) and a file with a part it
+cannot parse. A target folder that cannot be written is named on one line. The written
 deck passes `pitch check`. `pitch build` inlines its pictures, so the page stays one offline
 file.
 
