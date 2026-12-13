@@ -81,7 +81,7 @@ For each kind of work, read these files before opening anything else. If an unex
 | new layout | `docs/guide.md` § Add a layout, `src/layouts/statement/statement.html` and `src/layouts/statement/example.yaml` (a small one to copy), `src/layouts/agenda/tests.yaml` (rows to copy), `tests/app/test_layouts.py` (reads every folder; not edited) |
 | layout contract grammar (a new field kind or rule) | `src/deck/contract.py`, `src/deck/rules.py`, `src/deck/structure.py`, `tests/app/test_contract.py` |
 | new style family | `docs/guide.md` § Add a style, `src/styles/styles.yaml`, `src/styles/contract.py`, `tests/app/test_styles.py` |
-| brand pack | `src/styles/packs.py`, `docs/guide.md` § Load a brand pack, `tests/app/test_brand_packs.py`, `tests/app/brand_pack.py` |
+| brand pack | `src/styles/packs.py`, `docs/guide.md` § Load a brand pack, `tests/app/test_brand_packs.py` |
 | default-slide library (#35) | `src/library/deck.yaml`, `src/deck/layouts.py` (a loader that finds folders, to copy), `src/deck/loader.py`, `src/deck/structure.py`, `src/deck/findings.py`, `src/cli.py`, `tests/app/test_library.py` |
 | build or CLI change | `src/cli.py`, `src/html/render.py`, `tests/app/test_build.py`, `tests/app/fake_files.py` (the in-memory files its tests build from), `pyproject.toml` (`[project.scripts]`) |
 | strict check or a new finding | `src/deck/check.py`, `src/deck/findings.py`, `src/deck/structure.py`, `tests/app/test_check.py` |

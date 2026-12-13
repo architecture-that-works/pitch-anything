@@ -83,7 +83,7 @@ organisation is ever written into this repository (ADR-009). That covers its col
 and its name, in tests, fixtures and documents alike.
 
 The example below is an invented brand, *Fernhollow Studio*. The tests write the same pack
-into a temporary folder at run time (`tests/app/brand_pack.py`).
+into a temporary folder at run time (`write_pack` in `tests/app/test_brand_packs.py`).
 
 ### The folder
 
