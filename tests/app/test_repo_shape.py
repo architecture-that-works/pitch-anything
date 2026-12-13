@@ -33,13 +33,14 @@ def test_every_layout_folder_holds_its_template_and_example_and_nothing_else() -
         name = folder.name
         held = {p.name for p in folder.iterdir()} - {CACHE}
         needed = {f"{name}.html", "example.yaml"}
-        own = needed | {"tests.yaml", f"test_{name}.py"}
-        # Besides its own files a folder holds only what its example names: a poster, a clip.
+        # Besides these a folder holds only what its example names: a poster, a clip.
         (slide,) = read_deck(FileSystem(), folder / "example.yaml")["slides"]
         named = {value for value in slide.values() if isinstance(value, str)}
 
         assert needed <= held, f"{name}: missing {sorted(needed - held)}"
-        assert held <= own | named, f"{name}: unexpected {sorted(held - own - named)}"
+        assert held <= needed | named, (
+            f"{name}: unexpected {sorted(held - needed - named)}"
+        )
 
 
 def _row_keys(text: str) -> set[tuple[str, str]]:

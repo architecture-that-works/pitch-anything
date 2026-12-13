@@ -1,17 +1,16 @@
 """Every layout of a talk (src/layouts/, ADR-002, ADR-005), checked from its own folder: its
 ``example.yaml``, a deck of one slide, builds into a page that shows the slide's text, each
-``breaks`` row of its ``tests.yaml`` fails the build naming the slide, and layouts read colour
-and type from the style contract tokens only. A new layout is tested by adding its folder;
-nothing here names it. All checked on the built HTML text (ADR-012)."""
+change in ``BREAKS`` fails the build naming the slide, and layouts read colour and type from
+the style contract tokens only. A new layout is tested by adding its folder; only a field
+it does not show as text and a change that must fail are written here. All checked on the built HTML text (ADR-012)."""
 
-import copy
 import re
 import shutil
 from pathlib import Path
 from typing import Any
 
 import pytest
-from building import build_deck, sections
+from building import build_deck, changed, sections
 from markupsafe import escape
 
 from src.cli import main
@@ -29,29 +28,179 @@ FIRST_LAYOUTS = {
     "agenda", "brief", "cards", "chapter", "closing", "compare", "cover", "demo",
     "journey", "layers", "quote", "split", "statement", "stats", "timeline",
 }  # fmt: skip
-# What a tests.yaml may hold: the fields the example does not show as text, and the changes
-# that break it.
-TESTS_KEYS = {"not_shown", "breaks"}
 # A layout's own text files; anything else in its folder is a file its example names.
 TEXT_SUFFIXES = {".html", ".yaml", ".py"}
 # A raw colour: a hex colour or a colour function (ADR-005); layouts use tokens instead.
 RAW_COLOUR = re.compile(
     r"#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(",
 )
-# Never shown on a slide: the layout's name and the speaker notes. An example adds its own
-# under ``not_shown``: a choice that steers the layout, a link target, an index, a file.
+# Never shown on a slide: the layout's name and the speaker notes.
 HIDDEN_KEYS = {"pattern", "notes"}
+# What a layout's example holds without showing it as text: a choice that steers the layout,
+# a link target, an index, a file.
+NOT_SHOWN = {
+    "agenda": {"current"},
+    "closing": {"url"},
+    "demo": {"poster"},
+    "layers": {"kind"},
+    "split": {"kind"},
+}
+# Per layout, the changes to its example slide that must fail the build: the path changed
+# (``cards.1.tag``, positions from 0), the value put there (``None``: the field is left out)
+# and the one line the build then fails with.
+BREAKS: dict[str, dict[str, tuple[str, Any, str]]] = {
+    "agenda": {
+        "too few items": ("points", ["Only one"], "'points' must have 2 to 6 items"),
+        "integer as text": ("current", "two", "'current' must be integer"),
+    },
+    "brief": {
+        "too many asks": (
+            "asks",
+            ["a", "b", "c", "d", "e"],
+            "'asks' must have 1 to 4 items",
+        ),
+        "due as a list": ("due", ["soon"], "'due' must be string"),
+    },
+    "cards": {
+        "unknown record key": (
+            "cards.1.colour",
+            "red",
+            "unknown key 'colour' in 'cards[2]'",
+        ),
+    },
+    "closing": {
+        "script link": (
+            "links.0.url",
+            "javascript:alert(1)",
+            "'links[1].url' must be a link starting with http",
+        ),
+        "upper-case scheme": (
+            "links.0.url",
+            "HTTPS://example.org",
+            "'links[1].url' must be a link starting with http",
+        ),
+    },
+    "compare": {
+        "missing list": ("rows", None, "'rows' is required"),
+    },
+    "layers": {
+        "sixth row": (
+            "rows",
+            [{"label": str(i)} for i in range(6)],
+            "'rows' must have 2 to 5 items",
+        ),
+        "sixth column": (
+            "columns",
+            [{"head": str(i)} for i in range(6)],
+            "'columns' must have 2 to 5 items",
+        ),
+        "fourth bar": (
+            "bars",
+            [{"name": "B", "after": 1}] * 4,
+            "'bars' must have at most 3 items",
+        ),
+        "fourth zone": (
+            "zones",
+            [{"label": "Z", "rows": [1, 1], "columns": [1, 1]}] * 4,
+            "'zones' must have at most 3 items",
+        ),
+        "fifth kind": (
+            "kinds",
+            ["A", "B", "C", "D", "E"],
+            "'kinds' must have at most 4 items",
+        ),
+        "seventh chip": (
+            "cells.1.0.chips",
+            ["a", "b", "c", "d", "e", "f", "g"],
+            "'cells[2][1].chips' must have 1 to 6 items",
+        ),
+        "undeclared kind": (
+            "cells.2.0.kind",
+            "Rented",
+            "kind 'Rented' in 'cells[3][1].kind' is not in 'kinds'",
+        ),
+        "short row": (
+            "cells.0",
+            [None, None],
+            "'cells[1]' must hold 3 entries, one per item of 'columns'",
+        ),
+        "span past the end": (
+            "cells.1.1.span",
+            3,
+            "'cells[2][2].span' must end within the 3 columns",
+        ),
+        "span over text": (
+            "cells.1.2",
+            {"text": "Taken"},
+            "'cells[2][3]' must be empty: the span of 'cells[2][2]'",
+        ),
+        "bar after no row": (
+            "bars.0.after",
+            5,
+            "'bars[1].after' must be a position in 'rows', 1 to 4",
+        ),
+        "zone outside the grid": (
+            "zones.0.columns",
+            [2, 4],
+            "'zones[1].columns' must be a range [from, to] in 'columns'",
+        ),
+        "text and chips": (
+            "cells.0.0.chips",
+            ["Cart"],
+            "'cells[1][1]' must hold exactly one of text, chips",
+        ),
+        "empty text": (
+            "cells.0.0.text",
+            "",
+            "'cells[1][1]' must hold exactly one of text, chips",
+        ),
+        "a fifth emphasis step": (
+            "cells.0.0.highlight",
+            True,
+            "unknown key 'highlight' in 'cells[1][1]'",
+        ),
+        "axis on no side": (
+            "axis.along",
+            "diagonal",
+            "'axis.along' must be one of rows, columns",
+        ),
+        "over its budget": (
+            "cells.0.0.text",
+            " ".join(["word"] * 100),
+            "157 words; the budget is 120",
+        ),
+    },
+    "quote": {
+        "undeclared field": ("title", "Said", "unknown field 'title'"),
+    },
+    "split": {
+        "too many items": (
+            "bullets",
+            ["a", "b", "c", "d", "e", "f"],
+            "'bullets' must have at most 5 items",
+        ),
+        "unknown visual kind": (
+            "visual.kind",
+            "image",
+            "'visual.kind' must be one of code, stat",
+        ),
+    },
+    "stats": {
+        "wrong kind in a record": (
+            "stats.0.value",
+            True,
+            "'stats[1].value' must be number",
+        ),
+    },
+    "timeline": {
+        "missing record key": ("events.0.title", "", "'events[1].title' is required"),
+    },
+}
 
 
 def example(name: str) -> dict[str, Any]:
     """The example of layout ``name``: a deck of one slide."""
     return read_deck(FileSystem(), LAYOUTS_DIR / name / "example.yaml")
-
-
-def rows_of(name: str) -> dict[str, Any]:
-    """The ``tests.yaml`` of layout ``name``, read as a deck is read; empty without one."""
-    path = LAYOUTS_DIR / name / "tests.yaml"
-    return read_deck(FileSystem(), path) if path.exists() else {}
 
 
 def catalog() -> dict[str, Any]:
@@ -92,7 +241,7 @@ def shown(value: Any, hidden: set[str], key: str = "") -> list[str]:
 
 def shown_by(name: str) -> list[str]:
     """The text the example slide of layout ``name`` shows."""
-    return shown(_slide(name), HIDDEN_KEYS | set(rows_of(name).get("not_shown", [])))
+    return shown(_slide(name), HIDDEN_KEYS | NOT_SHOWN.get(name, set()))
 
 
 def _slide(name: str) -> dict[str, Any]:
@@ -106,7 +255,6 @@ def test_every_layout_folder_holds_an_example_of_its_own_layout() -> None:
     assert FIRST_LAYOUTS <= set(KNOWN)
     for name in KNOWN:
         assert [slide["pattern"] for slide in example(name)["slides"]] == [name]
-        assert set(rows_of(name)) <= TESTS_KEYS, name
 
 
 @pytest.mark.parametrize("name", KNOWN)
@@ -162,43 +310,25 @@ def test_layout_text_in_records_is_html_escaped(tmp_path: Path) -> None:
     assert 'href="https://example.org/?a=1&amp;b=&#34;2&#34;"' in page
 
 
-def broken(name: str, row: dict[str, Any]) -> dict[str, Any]:
-    """The example slide of ``name`` as a ``breaks`` row of its tests.yaml changes it: each ``set`` path
-    (``cards.1.tag``, positions from 0) takes its value, each ``without`` field is left out."""
-    slide = copy.deepcopy(_slide(name))
-    for path, value in row.get("set", {}).items():
-        *parents, last = path.split(".")
-        target: Any = slide
-        for part in parents:
-            target = target[int(part) if part.isdigit() else part]
-        target[int(last) if last.isdigit() else last] = value
-    for field in row.get("without", []):
-        del slide[field]
-    return slide
-
-
-BREAKS = [
-    pytest.param(name, row, id=f"{name}: {row['case']}")
-    for name in KNOWN
-    for row in rows_of(name).get("breaks", [])
-]
-
-
-@pytest.mark.parametrize(("name", "row"), BREAKS)
+@pytest.mark.parametrize(
+    ("name", "row"),
+    [(name, row) for name, rows in BREAKS.items() for row in rows.values()],
+    ids=[f"{name}: {case}" for name, rows in BREAKS.items() for case in rows],
+)
 def test_a_slide_that_breaks_its_layout_fails_the_build_naming_it(
     name: str,
-    row: dict[str, Any],
+    row: tuple[str, Any, str],
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    assert set(row) <= {"case", "set", "without", "fails"}
+    path, value, fails = row
 
-    code, page = build(tmp_path, single(name, broken(name, row)))
+    code, page = build(tmp_path, single(name, changed(_slide(name), path, value)))
 
     assert (code, page) == (1, "")
     err = capsys.readouterr().err
     assert err.count("\n") == 1
-    assert err.startswith(f"deck.yaml: slide 1 ({name}): {row['fails']}")
+    assert err.startswith(f"deck.yaml: slide 1 ({name}): {fails}")
 
 
 def test_a_slide_naming_no_known_layout_fails_the_build_listing_the_layouts(

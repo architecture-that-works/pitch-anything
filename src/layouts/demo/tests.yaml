@@ -1,4 +1,0 @@
-# What the layout tests (tests/app/test_layouts.py) check on the demo example besides
-# building it and finding its text in the page.
-# Fields that steer the layout or name a file or a link target: not shown as text.
-not_shown: [poster]

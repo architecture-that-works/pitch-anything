@@ -1,6 +1,7 @@
 """What the application's tests share: a deck built through the command line, held in memory or
 written into a temporary folder, and the slides of the page it builds."""
 
+import copy
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
@@ -66,3 +67,19 @@ def build_deck(folder: Path, deck: dict[str, Any]) -> tuple[int, str]:
 
 def sections(page: str) -> list[str]:
     return [s.split("</section>")[0] for s in page.split('<section class="slide"')[1:]]
+
+
+def changed(data: dict[str, Any], path: str, value: Any) -> dict[str, Any]:
+    """A copy of ``data`` with ``value`` at ``path`` (``cards.1.tag``, positions from 0);
+    ``None`` leaves the key out."""
+    data = copy.deepcopy(data)
+    *parents, last = path.split(".")
+    target: Any = data
+    for part in parents:
+        target = target[int(part) if part.isdigit() else part]
+    key: Any = int(last) if last.isdigit() else last
+    if value is None:
+        del target[key]
+    else:
+        target[key] = value
+    return data

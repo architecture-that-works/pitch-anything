@@ -2,13 +2,12 @@
 ``journey`` overview and its mirrored close, and the tracker the page draws on every slide
 with a ``station``. All checked on the built HTML text (ADR-012)."""
 
-import copy
 import re
 from pathlib import Path
 from typing import Any
 
 import pytest
-from building import build_deck, sections
+from building import build_deck, changed, sections
 from jsonschema import Draft202012Validator
 
 from src.cli import main
@@ -153,30 +152,14 @@ def test_a_deck_with_an_unknown_station_builds_nothing(
     assert "unknown station 'nowhere'" in capsys.readouterr().err
 
 
-def _broken(path: str, value: Any) -> dict[str, Any]:
-    """The four-station deck with ``value`` set at ``path`` (``slides.6.lessons.Team``);
-    ``None`` removes the key."""
-    deck = copy.deepcopy(four_stations())
-    *parents, last = path.split(".")
-    target: Any = deck
-    for part in parents:
-        target = target[int(part) if part.isdigit() else part]
-    key: Any = int(last) if last.isdigit() else last
-    if value is None:
-        del target[key]
-    else:
-        target[key] = value
-    return deck
-
-
 def _no_journey() -> dict[str, Any]:
-    deck = _broken("meta.journey", None)
+    deck = changed(four_stations(), "meta.journey", None)
     deck["slides"] = deck["slides"][1:2]
     return deck
 
 
 def _journey_without_meta() -> dict[str, Any]:
-    deck = _broken("meta.journey", None)
+    deck = changed(four_stations(), "meta.journey", None)
     deck["slides"] = deck["slides"][:1]
     return deck
 
@@ -196,46 +179,52 @@ STATION = {"name": "Extra"}
             "slide 1 (journey): the 'journey' layout needs 'journey' in meta",
         ),
         (
-            _broken("slides.6.lessons.Team", None),
+            changed(four_stations(), "slides.6.lessons.Team", None),
             "slide 7 (journey): 'lessons' needs a lesson for station 'Team'",
         ),
         (
-            _broken("slides.6.lessons.Moon", "Too far"),
+            changed(four_stations(), "slides.6.lessons.Moon", "Too far"),
             (
                 "slide 7 (journey): unknown station 'Moon' in 'lessons'; "
                 "known stations: Market, Sector, Team, Listener"
             ),
         ),
         (
-            _broken("slides.6.lessons.Team", ["a", "b"]),
+            changed(four_stations(), "slides.6.lessons.Team", ["a", "b"]),
             "slide 7 (journey): 'lessons.Team' must be string",
         ),
         (
-            _broken("meta.journey.stations", [{"name": "A"}, {"name": "B"}]),
+            changed(
+                four_stations(), "meta.journey.stations", [{"name": "A"}, {"name": "B"}]
+            ),
             "meta: 'journey.stations' must have 3 to 6 items",
         ),
         (
-            _broken("meta.journey.stations", [{"name": str(n)} for n in range(7)]),
+            changed(
+                four_stations(),
+                "meta.journey.stations",
+                [{"name": str(n)} for n in range(7)],
+            ),
             "meta: 'journey.stations' must have 3 to 6 items",
         ),
         (
-            _broken("meta.journey.stations.3.name", "Team"),
+            changed(four_stations(), "meta.journey.stations.3.name", "Team"),
             "meta: 'journey.stations' must be unique by name",
         ),
         (
-            _broken("meta.journey.stations.3.name", ""),
+            changed(four_stations(), "meta.journey.stations.3.name", ""),
             "meta: 'journey.stations[4].name' is required",
         ),
         (
-            _broken("meta.journey.picture", "spiral"),
+            changed(four_stations(), "meta.journey.picture", "spiral"),
             "meta: 'journey.picture' must be one of nested, line",
         ),
         (
-            _broken("meta.journey.colour", "red"),
+            changed(four_stations(), "meta.journey.colour", "red"),
             "meta: unknown key 'colour' in 'journey'",
         ),
         (
-            _broken("meta.journey.stations.0.icon", "globe"),
+            changed(four_stations(), "meta.journey.stations.0.icon", "globe"),
             "meta: unknown key 'icon' in 'journey.stations[1]'",
         ),
     ],
@@ -267,7 +256,7 @@ def test_a_broken_journey_fails_the_build_naming_it(
 
 
 def test_an_overview_needs_no_lessons(tmp_path: Path) -> None:
-    deck = _broken("slides.6.mirror", False)
+    deck = changed(four_stations(), "slides.6.mirror", False)
     deck["slides"][6]["lessons"] = {"Team": "Only one"}
 
     code, page = build_deck(tmp_path, deck)
@@ -278,7 +267,7 @@ def test_an_overview_needs_no_lessons(tmp_path: Path) -> None:
 
 
 def test_station_names_and_lessons_are_html_escaped(tmp_path: Path) -> None:
-    deck = _broken("meta.journey.stations.2.name", '<b>"Team"</b>')
+    deck = changed(four_stations(), "meta.journey.stations.2.name", '<b>"Team"</b>')
     deck["slides"][4]["station"] = '<b>"Team"</b>'
     deck["slides"][6]["lessons"] = {
         **{k: v for k, v in deck["slides"][6]["lessons"].items() if k != "Team"},
