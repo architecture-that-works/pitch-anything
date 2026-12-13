@@ -1,0 +1,11 @@
+title: Two to five options, one behind each tab
+when: To walk through alternatives on request, opening only the one the room asks about.
+slide:
+  pattern: tabs
+  kicker: Pick one to look closer
+  title: Three ways to run the new service
+  tabs:
+    - {label: Shared, title: On the platform we already run, body: Cheapest to start; we share its limits.}
+    - {label: Own cluster, title: On a cluster of its own, body: Full control; one more thing to look after.}
+    - {label: Managed, title: On a provider's managed service, body: Least to run; least to change.}
+  notes: Open the tab the room asks about. Arrow keys still move to the next slide.

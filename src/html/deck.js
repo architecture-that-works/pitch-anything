@@ -149,8 +149,21 @@
       (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
   }
 
+  // A tab or a cycle node is a radio inside a slide. Picking one gives the keyboard back to
+  // the slides, and an arrow key on one moves the slides, never the checked radio.
+  function slideRadio(target) {
+    return target instanceof HTMLInputElement && target.type === 'radio' && !!target.closest('.slide');
+  }
+
+  const slideArrow = (e) => slideRadio(e.target) && e.key.startsWith('Arrow') && e.key in moves;
+
+  addEventListener('change', (e) => {
+    if (slideRadio(e.target)) e.target.blur();
+  });
+
   addEventListener('keydown', (e) => {
-    if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || typing(e.target)) return;
+    if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (!slideArrow(e) && typing(e.target)) return;
     const look = looksKeys[e.key.toLowerCase()];
     if (look) {
       e.preventDefault();

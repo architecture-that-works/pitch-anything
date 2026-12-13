@@ -1,0 +1,49 @@
+<!-- contract
+fields:
+  - {name: kicker, type: str, use: "a short line above the title"}
+  - {name: title, type: str, required: true, use: "what the tabs choose between"}
+  - name: tabs
+    type: list
+    required: true
+    min: 2
+    max: 5
+    use: "the options, one behind each tab; the first is open, a click opens another"
+    items:
+      label: {type: str, required: true, use: "the tab's short name"}
+      title: {type: str, required: true, use: "the heading of the tab's panel"}
+      body: {type: str, use: "one or two lines in the panel"}
+-->
+<div class="tabs">
+{% include "_heading" %}  <div class="tabs-box">
+{% for t in s.tabs %}    <input type="radio" class="tabs-radio" name="slide-{{ n }}-choice" id="slide-{{ n }}-choice-{{ loop.index }}"{% if loop.first %} checked{% endif %}>
+{% endfor %}    <div class="tabs-labels">
+{% for t in s.tabs %}      <label class="tabs-label" for="slide-{{ n }}-choice-{{ loop.index }}">{{ t.label }}</label>
+{% endfor %}    </div>
+    <div class="tabs-panels">
+{% for t in s.tabs %}      <div class="tabs-panel">
+        <h3>{{ t.title }}</h3>
+{% if t.body %}        <p class="tabs-body">{{ t.body }}</p>
+{% endif %}      </div>
+{% endfor %}    </div>
+  </div>
+</div>
+<style>
+.tabs-box { position: relative; display: flex; flex-direction: column; gap: 1.4em; }
+.tabs-radio { position: absolute; width: 1px; height: 1px; margin: 0; opacity: 0; pointer-events: none; }
+.tabs-labels { display: flex; gap: 0.4em; border-bottom: 1px solid var(--track); }
+.tabs-label { cursor: pointer; padding: 0.6em 1.1em; margin-bottom: -1px; border-bottom: 3px solid transparent; font: 500 clamp(0.9rem, 1.4vw, 1.15rem)/1.2 var(--font-mono); text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.tabs-panel { display: none; flex-direction: column; gap: 0.5em; max-width: 52rem; padding: 1.6em; background: var(--card); border: 1px solid var(--card-border); border-radius: 6px; }
+.tabs-panel h3 { font-size: clamp(1.3rem, 2.6vw, 2.2rem); line-height: 1.15; margin: 0; }
+.tabs-body { font-size: clamp(1rem, 1.6vw, 1.35rem); line-height: 1.5; color: var(--muted); margin: 0; }
+/* The checked radio opens its panel and marks its label: switching without a script. */
+.tabs-radio:nth-of-type(1):checked ~ .tabs-panels .tabs-panel:nth-child(1),
+.tabs-radio:nth-of-type(2):checked ~ .tabs-panels .tabs-panel:nth-child(2),
+.tabs-radio:nth-of-type(3):checked ~ .tabs-panels .tabs-panel:nth-child(3),
+.tabs-radio:nth-of-type(4):checked ~ .tabs-panels .tabs-panel:nth-child(4),
+.tabs-radio:nth-of-type(5):checked ~ .tabs-panels .tabs-panel:nth-child(5) { display: flex; }
+.tabs-radio:nth-of-type(1):checked ~ .tabs-labels .tabs-label:nth-child(1),
+.tabs-radio:nth-of-type(2):checked ~ .tabs-labels .tabs-label:nth-child(2),
+.tabs-radio:nth-of-type(3):checked ~ .tabs-labels .tabs-label:nth-child(3),
+.tabs-radio:nth-of-type(4):checked ~ .tabs-labels .tabs-label:nth-child(4),
+.tabs-radio:nth-of-type(5):checked ~ .tabs-labels .tabs-label:nth-child(5) { color: var(--accent-text); border-bottom-color: var(--accent); }
+</style>
