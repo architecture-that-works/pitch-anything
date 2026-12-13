@@ -58,6 +58,7 @@ is not edited here.
 | Settings read from `.env` | `src/config.py` |
 | The tests, by what the application does, and the decks they use | `tests/app/`, `tests/app/fixtures/`; a layout's own test sits in its folder |
 | How to write a deck, switch styles, load a brand pack, add a layout or a style | [`docs/guide.md`](docs/guide.md) |
+| What makes a slide and a story work, and how to review a deck | [`docs/design-principles.md`](docs/design-principles.md), [`docs/storytelling.md`](docs/storytelling.md), [`docs/review.md`](docs/review.md) |
 | Why it is built this way | the decision records in `docs/adr/`; this structure is [ADR-013](docs/adr/ADR-013-structure-grows-by-adding-folders.md) |
 | What is built next | [`docs/ROADMAP.md`](docs/ROADMAP.md) |
 | The v0.9.1 prototype, kept as reference and never imported | [`docs/prototype/`](docs/prototype/README.md) |
