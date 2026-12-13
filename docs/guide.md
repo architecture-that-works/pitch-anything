@@ -276,6 +276,10 @@ Copy a small one to start from, such as `src/layouts/statement/`.
 3. One `<style>` block with the layout's own CSS. Colour and type come from the style tokens
    only (`var(--accent)`), never a raw colour (ADR-005). `data-step` on an element makes it a
    build step, and `data-enter` lets it enter in sequence; the timing lives in the page stylesheet.
+   An element with `data-meter`, holding a `data-meter-fill` and a `data-meter-count`, is a
+   meter: the page script fills it and writes `<done> of <total>` as the slide's steps enter.
+   Build it full, as the `checklist` layout does, so a page without the script, under reduced
+   motion or in print shows it whole.
 
 **`example.yaml`** is a deck like any other, with one slide of the layout: invented content
 only (ADR-009), and in `meta` whatever the slide needs. A file the slide names, such as a

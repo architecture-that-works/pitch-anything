@@ -97,9 +97,24 @@
   let revealed = 0;
   const steps = (slide) => Array.from(slide.querySelectorAll('[data-step]'));
 
+  // A meter (data-meter) counts its slide's revealed steps: the fill's width and the count's
+  // text. The built text is the full meter, so it ends full whenever the slide shows whole.
+  function meter(slide, n) {
+    const total = steps(slide).length;
+    if (!total) return;
+    const done = Math.min(n, total);
+    slide.querySelectorAll('[data-meter]').forEach((m) => {
+      const fill = m.querySelector('[data-meter-fill]');
+      const count = m.querySelector('[data-meter-count]');
+      if (fill) fill.style.width = `${(done / total) * 100}%`;
+      if (count) count.textContent = `${done} of ${total}`;
+    });
+  }
+
   function setSteps(n) {
     steps(slides[current]).forEach((el, j) => el.classList.toggle('is-revealed', j < n));
     shown = n;
+    meter(slides[current], n);
   }
 
   // `full` shows every step: entering backwards, or jumping (Home, End, #slide-<n>).

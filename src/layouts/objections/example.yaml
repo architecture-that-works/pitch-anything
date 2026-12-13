@@ -10,8 +10,6 @@ slides:
       - objection: Does a central gateway not add delay and a single point of failure?
         answer: Stateless proxies run in every zone, with a second provider to fall back on.
         evidence: 18 ms added at the slowest five percent, no outage in 90 days
-        link: https://example.org/decisions/12
-        link_label: Decision 12
       - objection: Does this tie us to one vendor?
         answer: Swapping a provider behind the gateway is a setting, not a rewrite in every team.
         evidence: two providers swapped in the pilot without a code change

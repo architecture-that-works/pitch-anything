@@ -1,5 +1,5 @@
 """Status marks (#33, ADR-008): the scorecard, options, decision and bricks layouts show on
-track and off track, a rating and an adoption ring in the style's status tokens (--positive,
+track and off track, an option's mark and an adoption ring in the style's status tokens (--positive,
 --warning, --danger), always with a glyph and a word beside the colour, so the meaning never
 rests on colour alone. Checked on the built HTML text (ADR-012)."""
 
@@ -55,31 +55,27 @@ def test_a_brick_shows_its_ring_as_a_glyph_and_a_word_in_the_ring_s_colour() -> 
     assert 'class="brick"' not in section  # every brick here carries its ring
 
 
-def test_an_option_rating_is_a_mark_and_a_word() -> None:
+def test_an_option_mark_is_a_shape_and_a_word_in_its_status_colour() -> None:
     slide = {
         "pattern": "options",
         "title": "T",
         "options": [{"name": "A"}, {"name": "B"}],
         "criteria": ["C1", "C2"],
         "cells": [
-            [{"rating": "good"}, {"rating": "fair"}],
-            [{"rating": "poor", "text": "slow"}, None],
+            [{"mark": "positive"}, {"mark": "warning"}],
+            [{"mark": "danger", "text": "slow"}, None],
         ],
         "trade_off": "T",
     }
     section, page = _page(slide)
 
-    for rating, token in (
-        ("good", "--positive"),
-        ("fair", "--warning"),
-        ("poor", "--danger"),
-    ):
+    for mark in ("positive", "warning", "danger"):
         assert (
-            f'options-{rating}" aria-hidden="true"></span><span class="options-rating">{rating}</span>'
+            f'options-{mark}" aria-hidden="true"></span><span class="options-word">{mark}</span>'
             in section
         )
-        assert f"var({token})" in _rule(page, f".options-{rating}")
-    assert "poor</span> · slow" in section
+        assert f"var(--{mark})" in _rule(page, f".options-{mark}")
+    assert "danger</span> · slow" in section
 
 
 def test_the_decision_outcomes_carry_a_glyph_and_a_word() -> None:

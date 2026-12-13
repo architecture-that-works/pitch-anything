@@ -41,13 +41,13 @@ slides:
   - use: metrics/scorecard
   - use: compare/claim-and-pushback
   - use: compare/options-behind-tabs
-  - use: decide/options-matrix
-  - use: decide/fair-challenges
+  - use: options/two-paths
+  - use: objections/fair-challenges
   - use: roadmap/pipeline
   - use: roadmap/timeline
   - use: roadmap/now-next-later
   - use: roadmap/feedback-loop
-  - use: analysis/checklist
+  - use: findings/ready-to-move
   - use: decide/the-ask
   - use: hook/open-brief
   - use: close/line-to-remember
