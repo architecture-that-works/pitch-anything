@@ -209,6 +209,12 @@ def test_the_checklist_meter_fills_and_empties_with_the_steps(tmp_path: Path) ->
     assert "const done = Math.min(n, total);" in js
     assert "fill.style.width = `${(done / total) * 100}%`;" in js
     assert "count.textContent = `${done} of ${total}`;" in js
+    # Print shows every step, so every meter is filled before it and the live one restored after.
+    assert (
+        "addEventListener('beforeprint', () => slides.forEach((s) => meter(s, Infinity)));"
+        in js
+    )
+    assert "addEventListener('afterprint', () => meter(slides[current], shown));" in js
     assert "innerHTML" not in js
     fill = re.search(r"\[data-meter-fill\] \{([^}]*)\}", PAGE_CSS.read_text("utf-8"))
     assert fill is not None

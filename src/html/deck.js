@@ -117,6 +117,10 @@
     meter(slides[current], n);
   }
 
+  // Print shows every step, so every meter prints full; the live one comes back afterwards.
+  addEventListener('beforeprint', () => slides.forEach((s) => meter(s, Infinity)));
+  addEventListener('afterprint', () => meter(slides[current], shown));
+
   // `full` shows every step: entering backwards, or jumping (Home, End, #slide-<n>).
   function activate(i, full) {
     current = Math.max(0, Math.min(slides.length - 1, i));
