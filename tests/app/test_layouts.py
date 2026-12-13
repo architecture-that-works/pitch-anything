@@ -50,6 +50,7 @@ NOT_SHOWN = {
     "canvas": {"type", "box", "style", "align", "shape", "fill", "stroke", "role"},
     "closing": {"url"},
     "demo": {"poster"},
+    "execsummary": {"signal"},
     "hook": {"variant"},
     "layers": {"kind"},
     "objections": {"link"},
@@ -99,6 +100,7 @@ BREAKS: dict[str, dict[str, tuple[str, Any, str]]] = {
         ),
     },
     "execsummary": {
+        "missing title": ("title", None, "'title' is required"),
         "missing ask": ("ask", None, "'ask' is required"),
         "the common owner as the decider": (
             "decider",
@@ -186,6 +188,7 @@ BREAKS: dict[str, dict[str, tuple[str, Any, str]]] = {
         ),
     },
     "scr": {
+        "missing title": ("title", None, "'title' is required"),
         "missing trigger": ("trigger", None, "'trigger' is required"),
         "missing panel line": ("action.head", "", "'action.head' is required"),
     },

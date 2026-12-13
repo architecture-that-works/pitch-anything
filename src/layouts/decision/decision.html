@@ -15,7 +15,6 @@ fields:
       recommended: {type: bool, use: "mark the option you recommend"}
   - {name: if_yes, type: str, use: "what happens if the answer is yes"}
   - {name: if_no, type: str, use: "what happens if the answer is no"}
-  - {name: recommended_label, type: str, use: "the badge on the recommended option; Recommended when left out"}
 -->
 <div class="decision">
   <div class="decision-ask">
@@ -25,7 +24,7 @@ fields:
 {% endif %}  </div>
 {% if s.options %}  <ol class="decision-options">
 {% for o in s.options %}    <li class="decision-option{% if o.recommended %} rec{% endif %}" data-enter="{{ loop.index0 }}">
-      <p class="decision-name">{{ o.name }}{% if o.recommended %}<span class="decision-badge">{{ s.recommended_label or "Recommended" }}</span>{% endif %}</p>
+      <p class="decision-name">{{ o.name }}{% if o.recommended %}<span class="decision-badge">Recommended</span>{% endif %}</p>
 {% if o.detail %}      <p class="decision-detail">{{ o.detail }}</p>
 {% endif %}    </li>
 {% endfor %}  </ol>

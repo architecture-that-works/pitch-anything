@@ -7,7 +7,6 @@ fields:
     required: true
     use: "where we stand"
     keys:
-      label: {type: str, use: "the panel's label; Situation when left out"}
       head: {type: str, required: true, use: "the panel's line"}
       body: {type: str, use: "one or two lines under it"}
   - name: trigger
@@ -15,7 +14,6 @@ fields:
     required: true
     use: "what changed: the tension"
     keys:
-      label: {type: str, use: "the panel's label; Trigger when left out"}
       head: {type: str, required: true, use: "the panel's line"}
       body: {type: str, use: "one or two lines under it"}
   - name: action
@@ -23,14 +21,13 @@ fields:
     required: true
     use: "what we do about it: the resolution"
     keys:
-      label: {type: str, use: "the panel's label; Action when left out"}
       head: {type: str, required: true, use: "the panel's line"}
       body: {type: str, use: "one or two lines under it"}
 -->
 <div class="scr">
 {% include "_heading" %}  <ol class="scr-row">
 {% for key, p, label in [("situation", s.situation, "Situation"), ("trigger", s.trigger, "Trigger"), ("action", s.action, "Action")] %}    <li class="scr-panel scr-{{ key }}" data-enter="{{ loop.index0 }}">
-      <p class="scr-label">{{ p.label or label }}</p>
+      <p class="scr-label">{{ label }}</p>
       <h3>{{ p.head }}</h3>
 {% if p.body %}      <p class="scr-body">{{ p.body }}</p>
 {% endif %}    </li>

@@ -8,9 +8,9 @@ slides:
     situation: Each team rebuilds its proposal slides for every board
     complication: Quality drifts and the ask hides on slide fourteen
     proofs:
-      - {label: Why now, value: "20", text: proven layouts cover the slides we need most}
-      - {label: How, value: "0", text: findings before any deck ships}
-      - {label: Cost, value: 2 people, text: one quarter; adoption is the main risk}
+      - {label: Why now, value: "20", text: proven layouts cover the slides we need most, signal: positive}
+      - {label: How, value: "0", text: findings before any deck ships, signal: positive}
+      - {label: Cost, value: 2 people, text: one quarter; adoption is the main risk, signal: warning}
     ask: Approve two engineers for one quarter to run the library for every team
     decider: The platform board
     by: the end of the month
