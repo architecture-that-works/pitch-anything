@@ -5,6 +5,7 @@ holds the contract header, the markup and the layout's own CSS in one ``<style>`
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
+from functools import cache
 from pathlib import Path
 
 from src.deck.contract import layout_model, split_contract
@@ -45,13 +46,20 @@ def load_layouts(reader: Reader, folder: Path = LAYOUTS_DIR) -> dict[str, Layout
     layouts: dict[str, Layout] = {}
     for name in reader.list_folders(folder):
         path = folder / name / f"{name}.html"
-        if not reader.exists(path):
-            continue
-        declared, rest = split_contract(name, reader.read_text(path))
-        template = split_style(rest)
-        model = layout_model(name, declared.fields, declared.budget)
-        layouts[name] = Layout(body=template.body, css=template.css, model=model)
+        if reader.exists(path):
+            layouts[name] = _layout(name, reader.read_text(path))
     return layouts
+
+
+@cache
+def _layout(name: str, text: str) -> Layout:
+    """The layout that the text of ``<name>.html`` declares. The same text always gives the
+    same layout, and parsing the contract and building its model is most of what loading
+    costs, so each text is worked out once per process."""
+    declared, rest = split_contract(name, text)
+    template = split_style(rest)
+    model = layout_model(name, declared.fields, declared.budget)
+    return Layout(body=template.body, css=template.css, model=model)
 
 
 def load_partials(reader: Reader, folder: Path = LAYOUTS_DIR) -> dict[str, Template]:

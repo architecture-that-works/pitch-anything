@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from fake_files import FakeFiles
 
 from src.cli import main
 from src.deck import build as first_build
@@ -40,37 +41,6 @@ slides:
   - pattern: cover
     title: Closing act
 """
-
-
-class FakeFiles:
-    """The deck text in memory, writes recorded; the page's own assets come from disk."""
-
-    def __init__(self, files: dict[Path, str]) -> None:
-        self.files = files
-        self.writes: dict[Path, str] = {}
-
-    def read_text(self, path: Path) -> str:
-        if path in self.files:
-            return self.files[path]
-        return FileSystem().read_text(path)
-
-    def read_bytes(self, path: Path) -> bytes:
-        return FileSystem().read_bytes(path)
-
-    def exists(self, path: Path) -> bool:
-        return path in self.files or FileSystem().exists(path)
-
-    def size(self, path: Path) -> int:
-        return FileSystem().size(path)
-
-    def list_names(self, folder: Path, suffix: str) -> list[str]:
-        return FileSystem().list_names(folder, suffix)
-
-    def list_folders(self, folder: Path) -> list[str]:
-        return FileSystem().list_folders(folder)
-
-    def write_text(self, path: Path, text: str) -> None:
-        self.writes[path] = text
 
 
 def build(deck_text: str) -> tuple[int, FakeFiles]:
@@ -296,6 +266,8 @@ def test_the_pitch_command_is_the_one_command_line() -> None:
 def test_the_first_build_command_builds_the_same_file_as_pitch_build(
     tmp_path: Path,
 ) -> None:
+    """Takes about two seconds: it starts ``python -m src.deck.build`` in a process of its own,
+    the only way to prove that the first command line still runs."""
     deck, first = tmp_path / "deck.yaml", tmp_path / "first.html"
     deck.write_text(TWO_COVERS, encoding="utf-8")
     assert main(["build", str(deck), "-o", str(tmp_path / "pitch.html")]) == 0

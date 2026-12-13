@@ -6,9 +6,9 @@ HTML text, the exit codes and the printed lines (ADR-012)."""
 from pathlib import Path
 
 import pytest
+from fake_files import FakeFiles
 
 from src.cli import main
-from src.files import FileSystem
 
 TEAM = Path(__file__).parent / "fixtures" / "open_slides" / "team.yaml"
 DECK = Path("/decks/team.yaml")
@@ -27,46 +27,17 @@ slides:
 """
 
 
-class FakeFiles:
-    """The deck text in memory, writes recorded; the page's own assets come from disk."""
-
-    def __init__(self, deck_text: str) -> None:
-        self.deck_text = deck_text
-        self.writes: dict[Path, str] = {}
-
-    def read_text(self, path: Path) -> str:
-        return self.deck_text if path == DECK else FileSystem().read_text(path)
-
-    def read_bytes(self, path: Path) -> bytes:
-        return FileSystem().read_bytes(path)
-
-    def exists(self, path: Path) -> bool:
-        return path == DECK or FileSystem().exists(path)
-
-    def size(self, path: Path) -> int:
-        return FileSystem().size(path)
-
-    def list_names(self, folder: Path, suffix: str) -> list[str]:
-        return FileSystem().list_names(folder, suffix)
-
-    def list_folders(self, folder: Path) -> list[str]:
-        return FileSystem().list_folders(folder)
-
-    def write_text(self, path: Path, text: str) -> None:
-        self.writes[path] = text
-
-
 def team() -> str:
     return TEAM.read_text(encoding="utf-8")
 
 
 def build(deck_text: str, *flags: str) -> tuple[int, FakeFiles]:
-    files = FakeFiles(deck_text)
+    files = FakeFiles({DECK: deck_text})
     return main(["build", str(DECK), *flags], files), files
 
 
 def owners(deck_text: str) -> tuple[int, FakeFiles]:
-    files = FakeFiles(deck_text)
+    files = FakeFiles({DECK: deck_text})
     return main(["owners", str(DECK)], files), files
 
 

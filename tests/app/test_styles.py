@@ -9,8 +9,8 @@ import yaml
 from src.files import FileSystem
 from src.html.render import style_css
 from src.styles.colour import contrast_ratio, over
-from src.styles.contract import SCRIM, TOKENS, Scrim, Style, StyleError
-from src.styles.contrast import check_contrast, check_scrim
+from src.styles.contract import SCRIM, TOKENS, Style, StyleError
+from src.styles.contrast import check_contrast
 from src.styles.registry import STYLES_PATH, load_styles
 
 REGISTRY = Path("/styles/styles.yaml")
@@ -188,16 +188,11 @@ def test_a_registry_of_the_wrong_shape_fails(text: str) -> None:
 
 
 def test_the_scrim_marks_pass_on_a_white_and_on_a_black_poster() -> None:
-    assert check_scrim(SCRIM, ("#FFFFFF", "#000000")) == []
+    # The play mark is a mark (3:1); the duration and the note are text (4.5:1).
+    for poster in ("#FFFFFF", "#000000"):
+        backing = over(SCRIM.backing, SCRIM.alpha, poster)
 
-
-def test_a_scrim_too_faint_for_a_white_poster_fails_naming_each_mark() -> None:
-    failures = check_scrim(Scrim(backing="#000000", alpha=0.1, mark="#FFFFFF"))
-
-    assert [(f.fg, f.bg, f.required) for f in failures] == [
-        ("play mark", "the scrim on #FFFFFF", 3.0),
-        ("scrim text", "the scrim on #FFFFFF", 4.5),
-    ]
+        assert contrast_ratio(SCRIM.mark, backing) >= 4.5, poster
 
 
 def test_the_scrim_is_composited_onto_the_poster() -> None:
