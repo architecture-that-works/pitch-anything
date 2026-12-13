@@ -12,7 +12,7 @@ Accepted
 
 Decks take their colours, type and marks from the Architecture that Works design system. Today it is a set of files in Claude; later it becomes a repository in the architecture-that-works organisation. Copying its tokens into this repo would fork it.
 
-Recorded as D-1 in the prototype plan (`docs/prototype/docs/IMPLEMENTATION-PLAN.md`).
+Recorded as D-1 in the prototype plan.
 
 ## Considered Options
 
@@ -25,6 +25,6 @@ Chosen option: reference in place, because one source of truth survives the move
 
 ### Confirmation
 
-* The adapter (prototype: `docs/prototype/design/adapters/claude-design-system.yaml`) is the only file that names design system tokens
+* The adapter is the only file that names design system tokens: today the manifest of a brand pack, `pack.yaml`, read by `src/styles/packs.py`
 * Tests run offline from fixture tokens; only a manual build reaches the live design system
 * Revisit when the design system becomes a repository: switch references to `git+<url>@<tag>`

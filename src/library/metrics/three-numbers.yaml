@@ -1,0 +1,12 @@
+title: Three numbers with a note
+when: Proof points and scale; the numbers must be real and sourced in the source field.
+slide:
+  pattern: stats
+  kicker: So far
+  title: Small team, strict checks
+  stats:
+    - {value: 12, label: services moved in one quarter}
+    - {value: 3.5, suffix: min, label: from commit to a running build}
+    - {value: 0, label: releases rolled back, accent: true}
+  note: Invented figures; put your own and name the source.
+  notes: One number at a time. Say what each one means for the listener, not how it was counted.

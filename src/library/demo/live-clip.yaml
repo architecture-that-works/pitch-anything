@@ -1,0 +1,14 @@
+title: A recorded demo with what to watch for
+when: To show a thing working; set poster (and clip) to files beside your deck, as this one names its own poster beside the default deck.
+slide:
+  pattern: demo
+  kicker: Watch it run
+  title: One deck, built in a minute
+  poster: demo/live-clip.svg
+  duration: "1:42"
+  clip_location: Team drive, demos/build-run.mp4
+  points:
+    - {label: The check, line: A broken slide stops the build.}
+    - {label: The build, line: One HTML file comes out.}
+    - {label: The switch, line: One key changes the style.}
+  notes: Talk over the first ten seconds, then let it run.

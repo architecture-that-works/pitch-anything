@@ -1,0 +1,7 @@
+title: The core shift in two lines
+when: Right after the cover, to land the one idea the talk is about.
+slide:
+  pattern: statement
+  text: Writing the code got cheap. Understanding it did not.
+  sub: The work moved from typing to reading.
+  notes: Say the first line, pause, then let the second one land.

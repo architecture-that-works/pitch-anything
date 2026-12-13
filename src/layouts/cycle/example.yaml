@@ -1,0 +1,14 @@
+# The example of the cycle layout: a deck of one slide, invented content only (ADR-009).
+# See it: uv run pitch build src/layouts/cycle/example.yaml -o build/cycle.html
+meta:
+  title: The cycle layout
+slides:
+  - pattern: cycle
+    kicker: The loop
+    title: How a garden feeds itself
+    center: Soil
+    nodes:
+      - {name: Plant, detail: Seeds go in the ground in spring.}
+      - {name: Grow, detail: Leaves gather light all summer.}
+      - {name: Harvest, detail: What ripens is picked in autumn.}
+      - {name: Compost, detail: What is left goes back to the soil.}

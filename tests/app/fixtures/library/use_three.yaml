@@ -1,0 +1,9 @@
+# Three default slides by name: one overrides its title, one its list, one nothing.
+meta:
+  title: A talk from the library
+slides:
+  - use: hook/cover-with-mark
+    title: Our own opening line
+  - use: agenda/road-ahead
+    points: [Where we stand, Where we go]
+  - use: close/closing-question

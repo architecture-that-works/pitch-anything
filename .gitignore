@@ -17,6 +17,8 @@ __pycache__/
 
 # Build
 dist/
+# A built deck: build/deck.html beside its deck.yaml by default
+build/
 *.egg-info/
 
 # Test artefacts

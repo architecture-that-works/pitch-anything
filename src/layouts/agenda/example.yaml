@@ -1,0 +1,10 @@
+# The example of the agenda layout: a deck of one slide, invented content only (ADR-009).
+# See it: uv run pitch build src/layouts/agenda/example.yaml -o build/agenda.html
+meta:
+  title: The agenda layout
+slides:
+  - pattern: agenda
+    kicker: Today
+    title: Where we are going
+    points: [The problem, Three options, The plan, Next steps]
+    current: 2

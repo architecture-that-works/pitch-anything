@@ -1,0 +1,8 @@
+title: A peer's words, quoted as said
+when: To set a bar in someone else's words; replace the text with a real, attributed quote.
+slide:
+  pattern: quote
+  text: If you cannot sketch how it works on a whiteboard, it is not ready to ship.
+  cite: A workshop participant
+  role: Platform lead, Example Corp
+  notes: Credit the speaker. Then say why this bar is easier to state than to meet.

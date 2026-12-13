@@ -1,0 +1,13 @@
+# The example of the compare layout: a deck of one slide, invented content only (ADR-009).
+# See it: uv run pitch build src/layouts/compare/example.yaml -o build/compare.html
+meta:
+  title: The compare layout
+slides:
+  - pattern: compare
+    kicker: Why layouts
+    title: Hand-built slides against named layouts
+    left_label: Hand-built
+    right_label: With layouts
+    rows:
+      - {left: Every slide is a new design choice, right: Pick a layout and fill its fields}
+      - {left: Style drifts slide by slide, right: One theme sets every colour}

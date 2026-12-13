@@ -1,0 +1,11 @@
+title: Three to six moments on a line
+when: History, a roadmap or how something grew, revealed in order.
+slide:
+  pattern: timeline
+  kicker: The road
+  title: Start small, then expand
+  events:
+    - {when: Q1, title: First slice, body: One team tries one service.}
+    - {when: Q2, title: Full set, body: Every service on the same path.}
+    - {when: Next, title: Your turn, body: Each new need earns its place here.}
+  notes: One moment per click. Spend the most time on the last one.

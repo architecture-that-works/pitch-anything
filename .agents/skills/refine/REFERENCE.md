@@ -17,8 +17,10 @@ Before opening any file:
 
 ### Phase 1 — Codebase orientation (before any questions)
 
-1. Read `CONTEXT.md` fully — establish current glossary, boundaries, constraints, and
-   out-of-scope declarations.
+1. Read `CONTEXT.md` fully — establish the project's glossary, boundaries, constraints, and
+   out-of-scope declarations — and `TEMPLATE.md` § Architectural Constraints, the constraints
+   every project inherits. Read the rest of `TEMPLATE.md` (the template's glossary and Module
+   Map) only when the feature touches a template-owned path.
 2. Read `AGENTS.md` — confirm standing instructions and skill invocation order.
 3. List `docs/adr/` and read the ADRs whose titles match the task.
 4. Identify which bounded context the new feature touches — write it down explicitly before
@@ -31,7 +33,7 @@ the file.
 
 For every noun and verb in the raw user request:
 
-1. **Existing term?** Check `CONTEXT.md` Glossary. If found, confirm the user means the same
+1. **Existing term?** Check the `CONTEXT.md` Glossary (and `TEMPLATE.md`'s for a template term). If found, confirm the user means the same
    thing. If ambiguous, surface the two most likely meanings and recommend one.
 2. **New term?** Draft a definition: `Term | Definition | Disambiguation`. Present it with a
    recommendation. Do not accept vague language — demand a precise, agreed token.
@@ -44,12 +46,14 @@ No interface design or code discussion until glossary terms are agreed.
 
 For every bounded context that the feature touches:
 
-1. Read the `Owns` / `Does Not Own` columns in `CONTEXT.md`.
+1. Read the `Owns` / `Does Not Own` columns in `CONTEXT.md` (`TEMPLATE.md` for a
+   template-owned path).
 2. Ask: does the feature add logic to a context that does not own it? Flag as boundary
    violation risk.
 3. Ask: does the feature require a new bounded context? If yes, draft its `Owns` / `Does Not
    Own` columns before proceeding.
-4. Confirm that each constraint in `CONTEXT.md` Architectural Constraints is still satisfied.
+4. Confirm that each constraint under Architectural Constraints in `TEMPLATE.md` and
+   `CONTEXT.md` is still satisfied.
 
 **ADR trigger:** Any decision that relaxes or revises an existing architectural constraint must
 be captured in a new ADR before the questioning session ends.
@@ -70,58 +74,20 @@ Write the Agent Brief only after Phases 1–3 are complete. Rules:
 After every questioning round:
 
 1. Any decision that was debated → write an ADR (`docs/adr/ADR-NNN.md`, MADR format).
-2. Any constraint that changed → update `CONTEXT.md` Architectural Constraints.
-3. Any new glossary term → update `CONTEXT.md` Glossary.
+2. Any constraint that changed → update Architectural Constraints in the document that holds it
+   (a project's own in `CONTEXT.md`; an inherited one in `TEMPLATE.md`, only in the template
+   repository).
+3. Any new glossary term → the Glossary that
+   [SKILL.md § Glossary Destination Rule](SKILL.md#glossary-destination-rule) names.
 4. Any rejected concept → add a dated `## ` entry to `.out-of-scope.md`.
 
 ---
 
-## CONTEXT.md — Full Schema Reference
+## TEMPLATE.md and CONTEXT.md — Schemas
 
-```markdown
-# CONTEXT.md — <project-name>
-
-<project-description>
-
----
-
-## Glossary
-
-| Term | Definition | Disambiguation |
-|------|------------|----------------|
-
-## Bounded Contexts
-
-| Context | Owns | Does Not Own |
-|---------|------|--------------|
-
-## Module Map
-
-Navigation index for agents. Read CONTEXT.md, identify the target bounded context,
-then open only the files in that row.
-
-| Module | Path | Bounded Context | Entry points |
-|--------|------|-----------------|--------------|
-
-## Issue-Type → Files Index
-
-For each kind of work, read these files before opening anything else.
-
-| Working on... | Read first |
-|---------------|------------|
-
-## Architectural Constraints
-
-Invariants that must not be violated in any implementation.
-(bullet list)
-
-## Out of Scope
-
-Concepts explicitly deferred or rejected. Prevents re-proposal in planning sessions.
-
-| Concept | Reason deferred | Date |
-|---------|-----------------|------|
-```
+Both documents' headings are defined once, in
+[SKILL.md § TEMPLATE.md and CONTEXT.md Schemas](SKILL.md#templatemd-and-contextmd-schemas). A
+fresh project's `CONTEXT.md` holds no template rows.
 
 ---
 

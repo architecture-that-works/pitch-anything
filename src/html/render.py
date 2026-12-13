@@ -1,0 +1,140 @@
+"""Rendering a deck into one self-contained HTML document: the page shell, the page's own CSS and
+script beside this file, each used layout, and what the page carries of the style registry (one
+scoped CSS block per style and the switch data the page script reads). ``render`` is pure: no
+I/O."""
+
+import json
+from collections.abc import Mapping
+from dataclasses import dataclass
+from pathlib import Path
+
+from jinja2 import DictLoader, Environment, StrictUndefined, meta
+from markupsafe import Markup
+
+from src.deck.layouts import Layout, Template, load_partials
+from src.deck.open_slides import open_slides
+from src.deck.structure import Deck
+from src.files import Reader
+from src.html.media import SlideMedia
+from src.styles.colour import rgb_alpha
+from src.styles.contract import MARK_SLOTS, SCRIM, Gradient, StyleRegistry
+from src.styles.tokens import ResolvedTokens, resolve_tokens
+
+_HERE = Path(__file__).parent
+_SHELL = "shell"
+# A translucent surface is emitted with its opacity folded in, ready to paint.
+_OPACITY_OF = {"--card": "--card-opacity", "--inset": "--inset-opacity"}
+
+
+@dataclass(frozen=True)
+class PageAssets:
+    """The page's shell, CSS and script, and every layout and partial template by
+    name."""
+
+    shell: str
+    css: str
+    js: str
+    templates: Mapping[str, Template]
+
+
+def load_assets(reader: Reader, layouts: Mapping[str, Layout]) -> PageAssets:
+    """The page's own files and partials, read through ``reader``, with the loaded
+    layouts."""
+    return PageAssets(
+        shell=reader.read_text(_HERE / "shell.html"),
+        css=reader.read_text(_HERE / "deck.css"),
+        js=reader.read_text(_HERE / "deck.js"),
+        templates={**load_partials(reader), **layouts},
+    )
+
+
+def render(
+    deck: Deck,
+    assets: PageAssets,
+    styles: StyleRegistry,
+    start: str,
+    media: Mapping[int, SlideMedia],
+) -> str:
+    """One HTML5 document: every style, the page's own CSS, the CSS of each layout the deck uses
+    (and of the partials those include), script and every slide inlined, all deck text
+    escaped. ``media`` holds each demo slide's resolved poster and clip, by slide number.
+    The root starts in style ``start``; the page script switches it. Every layout reads
+    ``marks.<slot>``, true when a family on the page has that brand mark; never a file. Each
+    open slide (src/deck/open_slides.py) carries its owner chip and, while any is open, every slide
+    the draft note; a deck with no open slide carries no working mark."""
+    bodies = {name: t.body for name, t in assets.templates.items()}
+    env = Environment(
+        loader=DictLoader({_SHELL: assets.shell, **bodies}),
+        autoescape=True,
+        undefined=StrictUndefined,
+        keep_trailing_newline=True,
+    )
+    used = list(dict.fromkeys(s.pattern for s in deck.slides))
+    included = [
+        name
+        for layout in used
+        for name in sorted(
+            n
+            for n in meta.find_referenced_templates(env.parse(bodies[layout]))
+            if n is not None
+        )
+    ]
+    css = [assets.css] + [
+        assets.templates[name].css for name in dict.fromkeys(included + used)
+    ]
+    # The page's own CSS and JS, the layouts' CSS and the checked style registry are
+    # trusted and inlined as they are; deck text is not.
+    return env.get_template(_SHELL).render(
+        deck=deck,
+        start=start,
+        media=media,
+        open={o.number: o for o in open_slides(deck)},
+        css=Markup("\n".join(css)),
+        js=Markup(assets.js),
+        style_css=Markup(style_css(styles)),
+        switch_data=Markup(switch_data(styles, start)),
+        marks={
+            slot: any(slot in f.marks for f in styles.families) for slot in MARK_SLOTS
+        },
+    )
+
+
+def style_css(registry: StyleRegistry) -> str:
+    """One ``:root[data-style="<name>"]`` block per style, setting every resolved token and,
+    as ``--mark-<slot>``, each mark its family carries (so a mark follows the live switch),
+    after one ``:root`` block setting the page's scrim."""
+    scrim = rgb_alpha(SCRIM.backing, SCRIM.alpha)
+    blocks = [f":root {{ --scrim: {scrim}; --scrim-mark: {SCRIM.mark}; }}"]
+    for style in registry.styles.values():
+        resolved = resolve_tokens(style)
+        marks = registry.family_of(style.name)[0].marks
+        body = " ".join(
+            [f"{token}: {_css_value(resolved, token)};" for token in resolved.values]
+            + [f'--mark-{slot}: url("{uri}");' for slot, uri in marks.items()]
+        )
+        blocks.append(f':root[data-style="{style.name}"] {{ {body} }}')
+    return "\n".join(blocks)
+
+
+def _css_value(resolved: ResolvedTokens, token: str) -> str:
+    value = resolved.values[token]
+    if isinstance(value, Gradient):
+        return f"linear-gradient({value.angle:g}deg, {', '.join(value.stops)})"
+    if not isinstance(value, str):
+        return f"{value:g}"
+    if token in _OPACITY_OF:
+        return rgb_alpha(value, resolved.opacity(_OPACITY_OF[token]))
+    return value
+
+
+def switch_data(registry: StyleRegistry, start_style: str) -> str:
+    """The families and the starting family and mode, as JSON safe inside a script block."""
+    family, mode = registry.family_of(start_style)
+    data = {
+        "families": [
+            {"name": f.name, "label": f.label, "light": f.light, "dark": f.dark}
+            for f in registry.families
+        ],
+        "start": {"family": family.name, "mode": mode},
+    }
+    return json.dumps(data).replace("<", "\\u003c")

@@ -1,0 +1,35 @@
+# The pitch-anything default deck: every default slide of this library once, and so every layout
+# at least once. Build it as it is, or start a talk from the slides it names:
+#   uv run pitch build src/library/deck.yaml -o build/default.html
+#   uv run pitch library            # every default slide: kind, variant, layout and title
+# It sets no meta.style, so it starts in the registry's default (Architecture that Works dark);
+# M switches to light, as does ?style=atw&mode=light. Invented content only (ADR-009).
+meta:
+  title: The pitch-anything default deck
+  lang: en
+  author: The deck team
+  journey:
+    picture: nested
+    stations:
+      - {name: The field, line: Where every talk starts}
+      - {name: The team, line: Who builds it}
+      - {name: You, line: What you take home}
+slides:
+  - use: hook/cover-with-mark
+  - use: hook/two-line-statement
+  - use: agenda/journey-overview
+  - use: agenda/road-ahead
+  - use: quote/peer-words
+  - use: chapter/chapter
+  - use: team/six-cards
+  - use: team/layer-ownership
+  - use: demo/code-beside-claim
+  - use: demo/live-clip
+  - use: metrics/three-numbers
+  - use: compare/claim-and-pushback
+  - use: compare/options-behind-tabs
+  - use: roadmap/timeline
+  - use: roadmap/feedback-loop
+  - use: hook/open-brief
+  - use: close/line-to-remember
+  - use: close/closing-question

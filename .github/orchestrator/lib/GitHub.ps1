@@ -771,7 +771,7 @@ function Set-AgentState {
     # immediately rather than silently reaching the wrong state. A refused
     # transition means the issue left the designed path somewhere: the entry point
     # that brought it here is what to close; the table is never widened to accept it
-    # (CONTEXT.md, "The state machine is rigid").
+    # (TEMPLATE.md, "The state machine is rigid").
     if ($spec -and $spec.ContainsKey('AllowedFrom') -and $null -ne $spec.AllowedFrom -and @($spec.AllowedFrom).Count -gt 0) {
         $currentLabel = if ($current.Count -gt 0) { $current[0] } else { $null }
         if (-not (@($spec.AllowedFrom) -contains $currentLabel)) {
@@ -1453,7 +1453,8 @@ With the server running, open ``http://localhost:8000`` (the project page) and
 | ``src/`` | Application code: ``src/main.py`` (the server), ``src/config.py`` (typed settings from ``.env``), ``src/utils/`` (generic ``m_*.py`` modules) |
 | [``tests/README.md``](tests/README.md) | The map of what is tested where and how |
 | [``docs/adr/``](docs/adr/ADR-000-template-architecture-decision.md) | This project's Architecture Decision Records — ADR-000 is the blank form; add ADR-001 onwards |
-| [``CONTEXT.md``](CONTEXT.md) | Glossary, Module Map, architectural constraints — what the project *is* |
+| [``CONTEXT.md``](CONTEXT.md) | This project's own glossary, Module Map and constraints — what the project *is* |
+| [``TEMPLATE.md``](TEMPLATE.md) | The template's map of itself — the Module Map of the orchestrator's files and the constraints every project inherits; renewed by every template update |
 | [``AGENTS.md``](AGENTS.md) | Standing instructions and skill index for AI agents |
 | [``.agents/skills/README.md``](.agents/skills/README.md) | What a skill is and how one is loaded |
 
@@ -1483,7 +1484,8 @@ function Read-RestRepository {
 }
 
 # What start.ps1 starts from, read without writing anything: { Stop; Template; Owner;
-# Slug; Repository }. Stop is '' when the start may go on, otherwise why it may not.
+# Slug; Creator; Repository }. Creator is your gh login, read even when -Owner is given:
+# start makes it a direct collaborator of the new repository (Add-ProjectCollaborator). Stop is '' when the start may go on, otherwise why it may not.
 # The template is the repository of the run context when it is a template repository,
 # otherwise the template it was created from (template_repository), so a project can
 # start the next one; either way its is_template must be true. The new repository is
@@ -1494,7 +1496,7 @@ function Read-RestRepository {
 # { Slug; CloneUrl; DefaultBranch }, the shape New-ProjectRepository returns.
 function Get-ProjectStart {
     param([Parameter(Mandatory)][string]$Name, [string]$Owner = '', [switch]$Resume)
-    $result = [pscustomobject]@{ Stop = ''; Template = ''; Owner = ''; Slug = ''; Repository = $null }
+    $result = [pscustomobject]@{ Stop = ''; Template = ''; Owner = ''; Slug = ''; Creator = ''; Repository = $null }
     $stop = { param($Message) $result.Stop = $Message; return $result }
 
     $template = (Get-OrchestratorContext).Repo
@@ -1508,11 +1510,11 @@ function Get-ProjectStart {
     $result.Template = $template
     if (-not $read.Repo.is_template) { return & $stop "$template is not a template repository" }
 
+    $creator = "$(gh api user --jq '.login' 2>$null)".Trim()
+    if ($LASTEXITCODE -ne 0 -or -not $creator) { return & $stop 'Could not read your GitHub login (gh api user) — run gh auth login' }
+    $result.Creator = $creator
     $owner = $Owner.Trim()
-    if (-not $owner) {
-        $owner = "$(gh api user --jq '.login' 2>$null)".Trim()
-        if ($LASTEXITCODE -ne 0 -or -not $owner) { return & $stop 'Could not read your GitHub login (gh api user) — run gh auth login' }
-    }
+    if (-not $owner) { $owner = $creator }
     $result.Owner = $owner
     $result.Slug  = "$owner/$Name"
     # The orchestrator signs in as a GitHub App, which reaches only an organization's board.
@@ -1539,6 +1541,22 @@ function Get-ProjectStart {
         Ready = (Wait-ProjectBranch -Slug $result.Slug -Branch "$($target.Repo.default_branch)")
     }
     return $result
+}
+
+# Makes -Login a direct admin collaborator of -Repo (REST PUT), so GitHub reports their
+# issues and comments as COLLABORATOR — one of TrustedAuthors — even when their membership
+# of the owning organization is private, which GitHub shows the public as CONTRIBUTOR.
+# Safe to repeat. Returns { Added; Error }: an empty answer (GitHub's 204, a member of the
+# organization or already a collaborator) is added; an invitation (201) or a refusal is
+# not, with the reason in Error.
+function Add-ProjectCollaborator {
+    param([Parameter(Mandatory)][string]$Repo, [Parameter(Mandatory)][string]$Login)
+    $out = (gh api --method PUT "repos/$Repo/collaborators/$Login" -f permission=admin 2>&1 | Out-String).Trim()
+    if ($LASTEXITCODE -ne 0) { return [pscustomobject]@{ Added = $false; Error = $out } }
+    if (-not $out) { return [pscustomobject]@{ Added = $true; Error = '' } }
+    $invitation = try { $out | ConvertFrom-Json } catch { $null }
+    $reason = if ($invitation.id) { "GitHub sent $Login an invitation instead ($($invitation.html_url))" } else { "GitHub answered: $out" }
+    return [pscustomobject]@{ Added = $false; Error = $reason }
 }
 
 # Waits, NewRepositoryTimeoutSeconds at most, until -Branch of -Slug exists (GitHub

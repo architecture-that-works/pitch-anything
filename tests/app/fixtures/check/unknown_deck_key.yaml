@@ -1,0 +1,6 @@
+meta:
+  title: A deck with a key the deck does not have
+slides:
+  - pattern: cover
+    title: Opening
+appendix: later

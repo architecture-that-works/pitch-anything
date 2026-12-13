@@ -1,0 +1,22 @@
+<!-- contract
+fields:
+  - {name: text, type: str, required: true, use: "someone's real words, 25 at most; never invent a quote"}
+  - {name: cite, type: str, use: "who said it"}
+  - {name: role, type: str, use: "their role, or where and when it was said"}
+-->
+<figure class="quote">
+  <span class="quote-mark" aria-hidden="true">&ldquo;</span>
+  <div class="quote-body">
+    <blockquote>{{ s.text }}</blockquote>
+{% if s.cite or s.role %}    <figcaption>{% if s.cite %}<span class="quote-cite">{{ s.cite }}</span>{% endif %}{% if s.role %}<span class="quote-role">{{ s.role }}</span>{% endif %}</figcaption>
+{% endif %}  </div>
+</figure>
+<style>
+.quote { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2vw; align-items: start; margin: 0; max-width: 64rem; }
+.quote-mark { font: 700 clamp(5rem, 14vw, 12rem)/0.8 var(--font-display); color: var(--accent); }
+.quote-body { display: flex; flex-direction: column; gap: 1.2em; }
+.quote blockquote { font: 500 clamp(1.8rem, 4.4vw, 3.8rem)/1.12 var(--font-display); letter-spacing: -0.02em; max-width: 22ch; margin: 0; }
+.quote figcaption { display: flex; flex-direction: column; gap: 0.2em; }
+.quote-cite { font-size: clamp(1rem, 1.6vw, 1.4rem); color: var(--text); }
+.quote-role { font: 0.95rem var(--font-mono); color: var(--muted); }
+</style>

@@ -13,7 +13,7 @@ One folder per kind of test. Each folder of the repository, and where it is test
 
 | Folder of the repository | Tested in | How |
 |---|---|---|
-| `src/` (`main.py`, `config.py`), `src/utils/`, `src/deck/`, `src/brand/` | `tests/app/` | pytest, by what the code does: the HTTP server answers requests, the schema accepts and rejects states, a deck builds into one offline HTML file, a deck is checked strictly against its one structure definition and its JSON Schema (fixtures in `tests/app/fixtures/`), the style registry loads only styles that set every token and pass the contrast check. Counted by the 80% coverage gate for `src/` |
+| `src/` — the application: `cli.py`, `deck/`, `layouts/`, `styles/`, `html/`, `library/` and the sample server (`main.py`, `config.py`, `utils/`) | `tests/app/` | pytest, one file per behaviour: a deck builds into one offline HTML file (`test_build.py`), a deck is checked strictly against its one structure definition and its JSON Schema (`test_check.py`, fixtures in `tests/app/fixtures/`), a layout contract declares fields and rules (`test_contract.py`), every layout builds its own example and reads colour and type from tokens only (`test_layouts.py` reads each `src/layouts/<name>/example.yaml`, a deck of one slide, and holds in `BREAKS` the changes that must fail the build), a layout with behaviour of its own has a test file (`test_layers.py`, the layers map; `test_demo.py`, the demo clip), the style registry loads only styles that set every token and pass the contrast check (`test_styles.py`, `test_style_tokens.py`), a brand pack written at test time outside the source tree (an invented brand) builds a deck in its own styles and marks or fails naming the pack (`test_brand_packs.py`), open slides and `--final` (`test_open_slides.py`), motion (`test_motion.py`), stations and tracker (`test_talk_journey.py`), the slide library: `use:` slides resolve, the default deck uses every entry once and every layout at least once, `pitch library` lists the entries (`test_library.py`, fixtures in `tests/app/fixtures/library/`), the shape of `src/` holds (`test_repo_shape.py`), the sample server answers requests (`test_main.py`, `test_log.py`). Counted by the 80% coverage gate for `src/` |
 | `docs/adr/`, `AGENTS.md`, `CONTEXT.md` and the other documents | `.github/checks/` | the checks job, not a test |
 | the PowerShell scripts as source: the Library/Runnable contract, the GraphQL budget, the engine boundary, the settings table | `.github/checks/` | the checks job, not a test |
 | the size of the Python code: a module under `src/`, and every function's complexity, arguments and statements | `.github/checks/`; the `[tool.ruff.lint]` section of `pyproject.toml` | the checks job and the lint job, not a test |
@@ -44,12 +44,48 @@ measured line coverage and the floor, and exits non-zero when either runner fail
 **The application** (pytest):
 
 ```bash
-uv run pytest tests/app                                              # quick pass
-uv run pytest tests/app --cov=src --cov-report=term-missing --cov-fail-under=80
+uv run pytest tests/app src/layouts                                  # quick pass
+uv run pytest tests/app src/layouts --cov=src --cov-report=term-missing --cov-fail-under=80
 uv run pytest -x tests/app/test_main.py                              # one file, stop on first failure
 ```
 
 The coverage floor is 80% (`--cov-fail-under=80`); the `test` job fails below it.
+
+## The application's tests: time, guards and rules
+
+**Time.** The quick pass takes about 17 seconds on an idle laptop and has a budget of 20; the
+whole pytest run takes about 5 seconds in CI and has a budget of 15. A busy machine doubles the
+laptop number, so CI is the measure. A new layout may add 0.3 seconds. A test slower than one
+second says why in its docstring; two do today, and both start a process of their own (the
+first build command, a check without settings).
+
+**Guards.** Enough coverage is defined by behaviour, not by a percentage: the suite must fail
+when one of these breaks. Each was broken once on purpose to see its guard fail.
+
+| Behaviour | Guard |
+|---|---|
+| Slides come out in deck order, in one offline file | `test_build.py`: `test_each_slide_is_a_section_with_its_number_and_title`, `test_a_two_slide_deck_builds_into_one_offline_html_file` |
+| `python -m src.deck.build` builds what `pitch build` builds | `test_build.py`: `test_the_first_build_command_builds_the_same_file_as_pitch_build` |
+| A wrong deck is refused, naming slide and field, and nothing is written | `test_build.py`: `test_an_invalid_deck_fails_naming_the_field_and_writes_nothing`; `test_check.py`: `test_each_invalid_fixture_fails_naming_the_slide_and_field` |
+| `pitch check` exits 1 on a finding, and needs no settings | `test_check.py`: `test_check_prints_one_line_per_finding_and_exits_1`, `test_a_check_runs_where_the_settings_cannot_be_read` |
+| Every layout folder is a layout, builds its example and refuses its `BREAKS` rows | `test_layouts.py`: `test_every_layout_folder_holds_an_example_of_its_own_layout`, `test_the_example_of_a_layout_builds_as_it_is_written`, `test_a_slide_that_breaks_its_layout_fails_the_build_naming_it` |
+| The page carries every style; a style that fails contrast is refused | `test_build.py`: `test_a_built_deck_holds_every_style_and_starts_in_meta_style`, `test_a_style_failing_contrast_on_a_gradient_fails_the_build` |
+| A brand pack from outside the tree adds its style and marks | `test_brand_packs.py`: `test_a_deck_builds_in_the_packs_light_and_dark_style_from_outside_the_tree` |
+| A draft marks open slides; `--final` refuses while one is open | `test_open_slides.py`: `test_a_final_build_refuses_open_slides_naming_each_and_writes_nothing` |
+| The talk journey lights the right station | `test_talk_journey.py`: `test_each_station_slide_lights_its_own_station_with_earlier_passed_and_later_upcoming` |
+| A clip up to the limit is inlined, a larger one linked | `test_demo.py`: `test_a_clip_up_to_the_limit_is_inlined_and_plays_in_the_frame` |
+| Deck text is escaped; an unsafe link is refused | `test_build.py`: `test_slide_text_is_html_escaped`; the two link rows of `closing` in `BREAKS` (`test_layouts.py`) |
+| The schema rejects what the check rejects | `test_check.py`: `test_the_generated_schema_rejects_each_invalid_fixture` |
+| A layout file that changes is read again in the same process | `test_contract.py`: `test_a_layout_file_that_changes_is_read_again_in_the_same_process` |
+| The default deck uses every library entry once and every layout at least once | `test_library.py`: `test_the_default_deck_uses_every_library_entry_exactly_once`, `test_the_default_deck_uses_every_layout_at_least_once` |
+| A `use:` slide takes the entry's fields with its own replacing them; an unknown `use` names the kind's entries | `test_library.py`: `test_three_use_slides_build_with_an_overridden_title_and_list`; `test_check.py`: `test_an_unknown_use_fails_the_check_naming_the_slide_and_the_kind_s_entries` |
+| The repository keeps its shape | `test_repo_shape.py` |
+| The page presents: keys, steps, the slide link | `test_motion.py`, **as text of the script only**: no test runs the page |
+
+**Rules.** The standard is `.agents/skills/implement/REFERENCE.md`: its coding principles, its
+rules for a test, its fixture and table conventions and its rule that every test traces to an
+acceptance criterion apply here as written and are not repeated. What several test files share
+(the deck build, the file fake, the slides of a page) is in `tests/app/building.py`.
 
 ## conftest.py — Shared Fixtures
 
@@ -105,7 +141,7 @@ Use pytest's built-in `tmp_path` fixture for tests that write or read files. Nev
 
 ## Test Naming and Structure
 
-- Test files: `test_<module>.py`
+- Test files: `test_<behaviour>.py` in `tests/app/`. Every test file name is unique across the test folders: pytest imports them by name
 - Test functions: `test_<behaviour>` — describe what the test asserts, not what it calls
 - Group related tests in a class only when shared setup (e.g. a `setup_method`) justifies it; otherwise use plain functions
 

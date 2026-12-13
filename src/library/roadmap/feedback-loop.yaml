@@ -1,0 +1,13 @@
+title: Three to six steps in a loop
+when: To show a feedback loop, opening each step's detail as you reach it.
+slide:
+  pattern: cycle
+  kicker: The loop
+  title: Every release teaches the next one
+  center: Learn
+  nodes:
+    - {name: Build, detail: "A small change, ready in days."}
+    - {name: Ship, detail: It reaches a few users first.}
+    - {name: Measure, detail: We watch what they actually do.}
+    - {name: Decide, detail: "Keep it, change it or drop it."}
+  notes: Click each step in turn. The loop never ends; say so at the last one.

@@ -1,0 +1,109 @@
+# Storytelling
+
+Which published method governs which deck, what to take from each and what to leave out, and
+the steps from a brief to a deck. The rules for a single slide are in
+[`design-principles.md`](design-principles.md); how to judge the result is in
+[`review.md`](review.md).
+
+## Frameworks: adopt, adapt or avoid
+
+| Framework | Verdict | Use it for | Leave out |
+|---|---|---|---|
+| **Minto**, the Pyramid Principle and SCQA (situation, complication, question, answer) | Adopt, first choice for internal decks | Answer first, an SCQA opening, two to four supporting groups that do not overlap and leave nothing out, action titles, logic across and down, the titles written before any slide | Nothing: it is the default for an exec-brief |
+| **Anderson**, the official TED guide, and the TEDx speaker guides | Adopt for stage, adapt for internal | A through-line, building an idea as a gift, the five tools (connection, narration, explanation, persuasion, revelation), visuals only for revelation, explanation or delight, 18 minutes at most, invisible structure, type of 42 pt or more on screen | An agenda slide on stage, a sales pitch, opening with yourself or with a run of numbers |
+| **Duarte**, the sparkline and the Glance Test | Adapt | Vision talks, pitches for a change, what is against what could be; every slide grasped in a few seconds | Over-engineering a routine deck |
+| **Reynolds**, Presentation Zen | Adopt as the visual baseline, adapt the density | White space, one visual anchor, no template chrome | Extreme minimalism in an exec-brief, where slides must stand alone |
+| **Knaflic, Tufte, Cairo** | Adopt for all data | Declutter, grey plus one accent, direct labels, takeaway titles, a lie factor of 0.95 to 1.05, small multiples, truthfulness | Chart junk, a truncated bar axis, spaghetti lines, a legend far from the data |
+| **Kahneman** | Adopt the replicated core | Loss and gain framing with numbers, anchoring on a transparent baseline, fluency with caveats, showing rejected options and downsides against "what you see is all there is", the peak-end rule | Priming and ego depletion, which failed replication |
+| **Klaff**, Pitch Anything | Adapt heavily, avoid manipulation | Crisp time boxes, short real stories about what is at stake as hooks, a calm peer posture, frame awareness as a diagnostic | The croc brain science, power busting, false deadlines, prizing games, frame stacking to dodge scrutiny |
+
+## Two conflicts, resolved by delivery mode
+
+1. **Answer first against suspense.** In an `exec-brief` Minto governs: the answer is on slide
+   2. In a `stage-keynote` Duarte and Anderson govern: tension first, resolution late.
+2. **Standalone density against the billboard.** An `exec-brief` has action titles and sourced
+   exhibits and reads as a document. A `stage-keynote` has one idea in 12 words or fewer,
+   edge to edge.
+
+## Rules for every deck
+
+- Write the titles first and read them alone. In an exec-brief they must argue the whole
+  case.
+- An exec-brief opens with SCQA and puts the answer on slide 2, as an executive summary.
+- A stage-keynote has one through-line and no agenda. It opens with drama, curiosity, a
+  strong visual or a tease, and it closes on what changes.
+- One idea per slide, one picture per slide, one accent per slide.
+- Real material only, credited. Never invent a quote, a testimonial, a number or a result.
+  In a decision deck, pair every vivid anecdote with a base rate.
+
+## The ethics line
+
+Persuasion here respects the audience. Never manufacture scarcity or a deadline, hide a
+denominator, distort a scale, present a hand-picked anecdote as typical, or play deal-making
+games with the people who decide. Always show at least one real downside of the option you
+recommend.
+
+## The 20-minute pitch, recalibrated
+
+Klaff's six steps, with what the evidence keeps and what it replaces, for a pitch to
+engineers and the people who lead them.
+
+| Klaff's step | Keep | Replace with | Why |
+|---|---|---|---|
+| Set the frame | A shared time box | The answer first (SCQA) in the first 90 seconds, with the decision named up front | Authority comes from being concise and in command of the trade-off, not from status games |
+| Tell the story | Concrete stakes | What is against what could be (Duarte), without blaming teams | |
+| Reveal the intrigue | A short story with tension | A real, anonymised incident or near miss from your own floor | Experts argue back when they sense evasion; a real problem keeps them engaged |
+| Offer the prize | The offer | The paved road is the prize and stays optional; going off-road is allowed at the team's own cost | Controlling language ("must", "mandatory") raises reactance, most of all for freedoms engineers already hold |
+| Nail the hookpoint | A memorable moment | Show it running, then raise the two toughest objections yourself and answer them: support first, then refute | A two-sided message that refutes beats a one-sided one; conceding without refuting does worse |
+| Get a decision | One clear ask | Approvals that are yes or no, each with an owner; dates only for Now (Now, Next, Later) | A fragile date costs credibility |
+
+Rules that follow for the slides:
+
+- One action title of 15 words or fewer carries the argument, with two or three labels placed
+  on the diagram itself.
+- Morph only between slides that show the same thing at two zoom levels, never between
+  unrelated slides.
+- Never colour alone for a status: add a border, a glyph and a word.
+
+## Evidence status
+
+A claim is graded before it reaches a slide or a talk. **Established** means a well-known,
+replicated source that could be placed. **Verify** means: check the primary source before
+quoting it.
+
+| Claim | Source | Status |
+|---|---|---|
+| The triune brain ("croc brain") is not how vertebrate brains evolved | Cesario, Johnson and Eisthen 2020 | Established |
+| A two-sided message that refutes beats a one-sided one; conceding without refuting does worse | O'Keefe 1999, meta-analysis | Established (small effects, r about 0.08) |
+| Controlling language drives reactance through anger and counter-argument | Rains 2013 | Established |
+| Gain and loss framing do not differ in persuasiveness in general | O'Keefe and Jensen 2006 | Established |
+| Ego depletion and social priming failed preregistered multi-lab replications | Hagger et al. 2016, Vohs et al. 2021 | Established |
+| Prospect theory framing replicated across countries | Ruggeri et al. 2020 | Established |
+| Partial redundancy (short labels with visuals) helps | Adesope and Nesbit 2012 | Established |
+| An animated transition helps only with real semantic correspondence | Heer and Robertson 2007 | Established |
+| Effect sizes for freedom-threatening language (r 0.17 to 0.21) | "Li and Shi 2026", multilevel meta-analysis | **Verify**: this paper could not be placed |
+| The effect sizes quoted for Mayer's principles | Mayer 2021 | **Verify** against the edition you cite |
+
+Figures from a vendor, from a law or from your own organisation are always **Verify**: take
+each number from its primary source, label a vendor's claim as a vendor's claim, and check an
+internal incident with the people involved.
+
+## From brief to deck
+
+1. **Brief.** Pin down the audience, the one message, the length in minutes, the source
+   material and the setting: stage, call, phone or print. Ask only for what is missing and
+   decides something, in one round.
+2. **Delivery mode and storyline.** Set `meta.profile`. Write the titles as the storyline and
+   read them alone before any slide exists.
+3. **Map to layouts.** For each title, take a default slide from the library when one fits
+   (`uv run pitch library` lists them; `use: <kind>/<variant>` picks one) and rewrite its
+   words. Otherwise pick the layout whose use fits. Mind the rhythm: dense then calm, no
+   layout three times in a row, a cover first and a closing last.
+4. **Build and check until clean.** `uv run pitch check deck.yaml` reports every finding;
+   fix each one. A finding is never waived. When a slide cannot pass in its layout, change
+   the layout or split the slide. Never style one deck by hand.
+5. **Review with a fresh reader**, at most three rounds ([`review.md`](review.md)).
+6. **Grow the library, not the deck.** A slide that worked becomes a default slide in
+   `src/library/`. An arrangement you wanted twice becomes a layout
+   ([`guide.md`](guide.md#add-a-layout)). A new look is a style or a brand pack, never
+   overrides in a deck.

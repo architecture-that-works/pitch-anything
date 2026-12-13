@@ -1,0 +1,13 @@
+# The example of the stats layout: a deck of one slide, invented content only (ADR-009).
+# See it: uv run pitch build src/layouts/stats/example.yaml -o build/stats.html
+meta:
+  title: The stats layout
+slides:
+  - pattern: stats
+    kicker: So far
+    title: Small numbers, strict checks
+    stats:
+      - {value: 15, label: layouts in the catalog}
+      - {value: 2.5, prefix: "~", suffix: s, label: to build a deck}
+      - {value: 0, label: errors allowed before a deck ships, accent: true}
+    note: Invented figures for the catalog.

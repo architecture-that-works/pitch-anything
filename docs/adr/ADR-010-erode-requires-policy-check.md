@@ -12,7 +12,7 @@ Accepted (owner, 11 December 2026)
 
 Erode compares pull request diffs with a LikeC4 model and sends the diffs to an AI provider.
 
-Recorded as D-10 in the prototype plan (`docs/prototype/docs/IMPLEMENTATION-PLAN.md`).
+Recorded as D-10 in the prototype plan.
 
 ## Considered Options
 

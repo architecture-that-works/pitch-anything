@@ -1,0 +1,9 @@
+title: Agenda with the current part lit
+when: After the hook in a longer talk, and again between acts with current set.
+slide:
+  pattern: agenda
+  kicker: Today
+  title: Where we are going
+  points: [The problem, Three options, The plan, Your next step]
+  current: 1
+  notes: Read the parts as headlines, not as a table of contents. Light the part you are in.

@@ -1,6 +1,6 @@
 [project]
 name = "pitch-anything"
-description = "Turn a YAML outline into a single-file HTML pitch deck: slide patterns, themes and presenter tools, readable on a phone."
+description = "Turn a YAML outline into a single-file HTML pitch deck: slide layouts, styles and presenter tools, readable on a phone."
 version = "0.2.0"
 requires-python = "==3.14.*"
 dependencies = [
@@ -10,6 +10,10 @@ dependencies = [
     "pydantic-settings>=2.16.4",
     "pyyaml>=6.0.3",
 ]
+
+[project.scripts]
+# The one command line: `uv run pitch build|check|owners|schema` (src/cli.py).
+pitch = "src.cli:main"
 
 [dependency-groups]
 dev = [

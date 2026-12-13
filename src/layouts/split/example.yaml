@@ -1,0 +1,14 @@
+# The example of the split layout: a deck of one slide, invented content only (ADR-009).
+# See it: uv run pitch build src/layouts/split/example.yaml -o build/split.html
+meta:
+  title: The split layout
+slides:
+  - pattern: split
+    kicker: The format
+    title: Write text, get a deck
+    body: A slide is a few named fields.
+    bullets: [Pick a layout per slide, Fill in its fields, Build one offline page]
+    visual:
+      kind: code
+      code: "- pattern: quote\n  text: Keep it short & sharp <always>."
+      caption: deck.yaml

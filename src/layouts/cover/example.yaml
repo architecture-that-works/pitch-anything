@@ -1,0 +1,10 @@
+# The example of the cover layout: a deck of one slide, invented content only (ADR-009).
+# See it: uv run pitch build src/layouts/cover/example.yaml -o build/cover.html
+meta:
+  title: The cover layout
+slides:
+  - pattern: cover
+    kicker: A field guide
+    title: Every layout once
+    subtitle: One slide per layout, built and checked on every change
+    byline: The deck team
