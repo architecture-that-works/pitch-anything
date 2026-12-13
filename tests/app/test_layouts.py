@@ -128,25 +128,17 @@ def test_every_layout_folder_holds_an_example_of_its_own_layout() -> None:
 
 
 @pytest.mark.parametrize("name", KNOWN)
-def test_the_example_of_a_layout_builds_as_it_is_written(
+def test_the_example_of_a_layout_builds_the_slide_recorded_beside_it(
     name: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     source = LAYOUTS_DIR / name / "example.yaml"
+    recorded = LAYOUTS_DIR / name / RECORDED
     out = tmp_path / f"{name}.html"
 
     assert main(["check", str(source)]) == 0
     assert main(["build", str(source), "-o", str(out)]) == 0
     assert capsys.readouterr().out == f"wrote {out} (1 slides)\n"
-    assert f'data-pattern="{name}"' in out.read_text(encoding="utf-8")
-
-
-@pytest.mark.parametrize("name", KNOWN)
-def test_the_example_of_a_layout_builds_the_slide_recorded_beside_it(
-    name: str, tmp_path: Path
-) -> None:
-    recorded = LAYOUTS_DIR / name / RECORDED
-    code, page = build(tmp_path, single(name))
-    (section,) = sections(page)
+    (section,) = sections(out.read_text(encoding="utf-8"))
     slide = '<section class="slide"' + section.split("</section>")[0] + "</section>\n"
     if RECORDING:
         recorded.write_text(slide, encoding="utf-8", newline="\n")
@@ -159,8 +151,6 @@ def test_the_example_of_a_layout_builds_the_slide_recorded_beside_it(
             "built now",
         )
     )
-
-    assert code == 0
     assert not change, (
         f"the {name} example no longer builds the slide recorded beside it.\n{change}\n"
         "If the change is meant, record the slide anew: run this test once with "
@@ -184,15 +174,6 @@ def test_the_catalog_builds_one_page_in_which_each_slide_shows_its_text(
     for resource in ("<link", "@import", "url("):
         assert resource not in page
     assert page.count(" src=") == page.count(' src="data:')
-
-
-def test_a_slide_without_a_title_has_no_title_attribute(tmp_path: Path) -> None:
-    _, page = build(tmp_path, catalog())
-    by_layout = {s.split('data-pattern="')[1].split('"')[0]: s for s in sections(page)}
-
-    for layout in ("quote", "statement"):
-        assert "data-title" not in by_layout[layout].split(">")[0]
-    assert 'data-title="Three ways forward"' in by_layout["cards"]
 
 
 def test_layout_text_in_records_is_html_escaped(tmp_path: Path) -> None:

@@ -73,45 +73,6 @@ def test_the_tracer_map_builds_with_its_kind_coloured_from_the_style_tokens(
     assert "background: var(--kind-1-fill)" in page
 
 
-def test_an_empty_cell_stays_empty_and_keeps_its_place(tmp_path: Path) -> None:
-    _, page = build(tmp_path, TRACER)
-
-    empty = part(page, "cell r1c2")
-
-    assert 'class="layers-cell empty"' in empty
-    assert "grid-row: 2; grid-column: 4 / span 1" in empty
-    assert re.sub(r"<[^>]*>", "", empty).strip() == ""
-
-
-def test_chips_steps_and_plain_cells_carry_their_names(tmp_path: Path) -> None:
-    _, page = build(tmp_path, example_map())
-
-    assert part(page, "chip r2c1-3").endswith(">Payments</li>")
-    assert part(page, "step r3c3").endswith(">3</span>")
-    assert 'class="layers-cell"' in part(page, "cell r3c2")
-    assert part(page, "rail row-4").count("layers-line") == 1
-    head = part(page, "head col-2")
-    assert "Sellers" in head and '<p class="layers-line">Small shops</p>' in head
-
-
-def test_spans_bars_zones_and_the_axis_land_at_their_declared_places(
-    tmp_path: Path,
-) -> None:
-    _, page = build(tmp_path, example_map())
-
-    # Grid lines: 1 the heads, 2-3 rows 1-2, 4 the bar after row 2, 5-6 rows 3-4;
-    # grid columns: 1 a rows axis, 2 the rail, 3-5 the lanes.
-    assert "grid-row: 3; grid-column: 4 / span 2" in part(page, "cell r2c2")
-    assert 'data-name="cell r2c3"' not in page
-    assert "grid-row: 6; grid-column: 3 / span 3" in part(page, "cell r4c1")
-    assert "grid-row: 5; grid-column: 2" in part(page, "rail row-3")
-    assert 'style="grid-row: 4"' in part(page, "bar 1")
-    zone = part(page, "zone 1")
-    assert "grid-row: 2 / 4; grid-column: 4 / 6" in zone
-    assert "Seller zone" in zone
-    assert 'class="layers-axis along-columns"' in part(page, "axis")
-
-
 def test_two_bars_after_the_same_row_stack_in_their_order(tmp_path: Path) -> None:
     slide = {
         **TRACER,

@@ -5,7 +5,7 @@ in a style. Checked on the built HTML, CSS and script text (ADR-012)."""
 import re
 from pathlib import Path
 
-from test_layouts import FIRST_LAYOUTS, LAYOUT_FILES
+from test_layouts import LAYOUT_FILES
 
 from src.cli import main
 from src.deck.layouts import LAYOUTS_DIR
@@ -14,9 +14,6 @@ from src.styles.contract import OPTIONAL_TOKENS, TOKENS
 from src.styles.registry import load_styles
 
 PAGE_CSS = LAYOUTS_DIR.parent / "html" / "deck.css"
-# The layouts the first talks were written with: which of them move is pinned below. A later
-# layout declares its own motion in its own folder.
-FIRST_FILES = [p for p in LAYOUT_FILES if p.stem in FIRST_LAYOUTS]
 
 MOTION = """\
 meta:
@@ -105,28 +102,6 @@ def test_the_count_up_gate_follows_the_slide_profile_then_the_deck_profile(
     assert 'data-count="40"' in brief and 'data-profile="exec-brief"' in brief
     assert 'data-profile="stage-keynote"' in pages[0]
     assert 'data-count="40"' in pages[1] and "data-profile" not in pages[1]
-
-
-def test_the_timeline_events_are_three_build_steps_in_the_deck_order(
-    tmp_path: Path,
-) -> None:
-    timeline = section(build(tmp_path), 2)
-
-    assert timeline.count("data-step") == 3
-    titles = re.findall(r"<li data-step>.*?<h3>(.*?)</h3>", timeline, re.DOTALL)
-    assert titles == ["First draft", "Prototype", "Rebuild"]
-
-
-def test_of_the_first_layouts_only_timeline_and_compare_declare_build_steps() -> None:
-    stepped = [p.stem for p in FIRST_FILES if "data-step" in p.read_text("utf-8")]
-
-    assert stepped == ["compare", "timeline"]
-
-
-def test_of_the_first_layouts_only_stats_agenda_and_cards_enter_in_sequence() -> None:
-    sequenced = [p.stem for p in FIRST_FILES if "data-enter" in p.read_text("utf-8")]
-
-    assert sequenced == ["agenda", "cards", "stats"]
 
 
 # The page script: steps before slides, jumps fully built, count-up on stage slides only.

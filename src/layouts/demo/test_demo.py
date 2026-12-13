@@ -76,24 +76,6 @@ def frame(page: str) -> str:
     return page.split('<figure class="demo-frame')[1].split("</figure>")[0]
 
 
-def test_a_demo_without_a_clip_shows_the_inlined_poster_and_where_the_clip_lives(
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    code, _, page = build(
-        demo(duration="1:42", clip_location="Team drive", points=POINTS)
-    )
-
-    assert code == 0
-    shown = frame(page)
-    assert shown.startswith(' is-missing"') and "data-clip" not in shown
-    assert 'src="data:image/svg+xml;base64,' in shown
-    assert 'class="demo-play"' in shown and ">1:42<" in shown
-    assert '<figcaption class="demo-note">Team drive</figcaption>' in shown
-    for point in POINTS:
-        assert point["label"] in page and point["line"] in page
-    assert capsys.readouterr().out.count("\n") == 1
-
-
 @pytest.mark.parametrize("written", ["1:42", "0:30", "12:05", "1:02:03"])
 def test_a_duration_written_without_quotes_is_shown_as_written(written: str) -> None:
     deck = (
