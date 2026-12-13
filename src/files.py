@@ -28,6 +28,8 @@ class Reader(Protocol):
 class Writer(Protocol):
     def write_text(self, path: Path, text: str) -> None: ...
 
+    def write_bytes(self, path: Path, data: bytes) -> None: ...
+
 
 class Files(Reader, Writer, Protocol):
     """Both directions, as the build command needs them."""
@@ -57,3 +59,7 @@ class FileSystem:
     def write_text(self, path: Path, text: str) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")
+
+    def write_bytes(self, path: Path, data: bytes) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)

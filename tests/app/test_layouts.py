@@ -192,8 +192,13 @@ BREAKS: dict[str, dict[str, tuple[str, Any, str]]] = {
         ),
         "unknown visual kind": (
             "visual.kind",
-            "image",
-            "'visual.kind' must be one of code, stat",
+            "video",
+            "'visual.kind' must be one of code, stat, image",
+        ),
+        "image without a picture": (
+            "visual",
+            {"kind": "image", "caption": "A picture"},
+            "'visual.src' is required",
         ),
     },
     "stats": {

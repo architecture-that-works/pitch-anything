@@ -7,6 +7,7 @@ lives is in the README, under "Where things are".
 | You want to | Go to |
 |---|---|
 | write a talk | [Write a deck](#write-a-deck) |
+| start from a PowerPoint draft | [Start from a PowerPoint file](#start-from-a-powerpoint-file) |
 | change how it looks | [Switch styles](#switch-styles) |
 | present in a client's look | [Load a brand pack](#load-a-brand-pack) |
 | add a kind of slide | [Add a layout](#add-a-layout) |
@@ -95,6 +96,50 @@ The default deck `src/library/deck.yaml` uses every default slide once. It sets 
 `meta.style`, so it starts in Architecture that Works dark; `M` or `?style=atw&mode=light`
 opens it in light. A default slide that names a file, such as the poster of `demo/live-clip`,
 names it beside the default deck: set that field to your own file.
+
+## Start from a PowerPoint file
+
+A draft in PowerPoint becomes a deck you can build and improve with one command:
+
+```bash
+uv run python -m src.ingest draft.pptx talks/harbour
+```
+
+It writes `talks/harbour/deck.yaml` and one file per picture beside it (`slide03-1.png`: the
+slide number and the picture's place on it, never a name from the file). It then prints the
+import report. Every title, line and speaker note is kept word for word and in reading order:
+the title first, then the subtitle, then the bodies, then any other shapes top to bottom and
+left to right. Only the spaces inside a line are tidied. Speaker notes go to `notes`, which is
+never on screen.
+
+Each slide lands on the first layout in this table that fits what it holds. The table is
+`RULES` in `src/ingest/placing.py`:
+
+| The slide holds | It becomes |
+|---|---|
+| the first slide: a title and a subtitle of at most two lines | `cover` (the second line is the byline) |
+| the last slide: a title and at most one line of twelve words or fewer | `closing` (the line is `sub`) |
+| a title and one picture, with at most one body | `split` with an image visual; a body of one line is its caption, a longer one the bullets |
+| a title and one body | `split`, its lines as the bullets |
+| a title and two bodies of the same length | `compare`: each body's first line is its column's label, the lines after it pair up row by row |
+| anything else | the fallback: `split`, its first line as the title, every other line as a bullet, its first picture as the visual |
+
+Text longer than a layout holds (five bullets, four rows) carries on over more slides with the
+same title and layout. A slide holding a shape a deck cannot show (a chart, table, SmartArt,
+group, video or audio) takes the fallback when that shape carries text, and that text is added
+to its bullets. Every such shape and every picture not shown is named in the report. The
+pictures inside it are still written as files.
+
+The report has one line per slide: its number, title, layout, whether it took the fallback,
+and the slides it carried over to. Under that line come the shapes not placed. The report
+ends with the file's theme colours and its major and minor fonts. They are only reported; pick
+a style of your own (see [Switch styles](#switch-styles)).
+
+The command refuses, writing nothing, when the target already holds a `deck.yaml`, or when
+the file is not a PowerPoint file. It also refuses a file over its caps (`MAX_PARTS` parts or
+`MAX_UNCOMPRESSED` bytes unpacked) and a file whose XML declares a DTD or entity. The written
+deck passes `pitch check`. `pitch build` inlines its pictures, so the page stays one offline
+file.
 
 ## Switch styles
 

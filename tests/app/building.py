@@ -24,6 +24,7 @@ class FakeFiles:
         self.sizes: dict[Path, int] = {}
         self.read: list[Path] = []
         self.writes: dict[Path, str] = {}
+        self.binary: dict[Path, bytes] = {}
 
     def read_text(self, path: Path) -> str:
         value = self.files.get(path)
@@ -48,6 +49,9 @@ class FakeFiles:
 
     def write_text(self, path: Path, text: str) -> None:
         self.writes[path] = text
+
+    def write_bytes(self, path: Path, data: bytes) -> None:
+        self.binary[path] = data
 
 
 def build_text(deck_text: str, *flags: str) -> tuple[int, FakeFiles]:

@@ -57,7 +57,7 @@ def render(
 ) -> str:
     """One HTML5 document: every style, the page's own CSS, the CSS of each layout the deck uses
     (and of the partials those include), script and every slide inlined, all deck text
-    escaped. ``media`` holds each demo slide's resolved poster and clip, by slide number.
+    escaped. ``media`` holds each slide's resolved picture and clip, by slide number.
     The root starts in style ``start``; the page script switches it. Every layout reads
     ``marks.<slot>``, true when a family on the page has that brand mark; never a file. Each
     open slide (src/deck/open_slides.py) carries its owner chip and, while any is open, every slide

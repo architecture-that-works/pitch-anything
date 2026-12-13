@@ -1,5 +1,5 @@
-"""The pictures and clips of a deck's demo slides, resolved for one HTML file (ADR-003): the
-poster is always inlined; a local clip up to ``EMBED_LIMIT`` is inlined, a larger one is linked
+"""The pictures and clips of a deck's slides, resolved for one HTML file (ADR-003): a slide's
+picture (a demo's poster, a split's image visual) is always inlined; a local clip up to ``EMBED_LIMIT`` is inlined, a larger one is linked
 relative to the HTML, and an http(s) URL is linked as written. Reads go through the Reader."""
 
 import base64
@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
-from src.deck.structure import Deck, DeckError
+from src.deck.structure import Deck, DeckError, SlideBase
 from src.files import Reader
 
 # The largest local clip inlined into the HTML; a larger one is linked beside it.
@@ -26,10 +26,11 @@ ClipKind = Literal["video", "youtube"]
 
 @dataclass(frozen=True)
 class SlideMedia:
-    """What a demo slide's frame shows and plays. ``clip`` is a data URI, a link or None;
-    ``notice`` names what must be present when the deck is shown, for a linked clip."""
+    """What a slide shows and plays: its picture as a data URI and, for a demo, ``clip``, a
+    data URI, a link or None; ``notice`` names what must be present when the deck is shown,
+    for a linked clip."""
 
-    poster: str
+    picture: str
     clip: str | None
     kind: ClipKind | None
     notice: str | None
@@ -38,19 +39,33 @@ class SlideMedia:
 def resolve_media(
     files: Reader, deck_path: Path, out_path: Path, deck: Deck
 ) -> dict[int, SlideMedia]:
-    """The media of every slide with a ``poster``, keyed by slide number (from 1). A poster
-    or local clip that cannot be read raises DeckError naming the deck, slide and field."""
+    """The media of every slide with a picture, keyed by slide number (from 1). A picture or
+    local clip that cannot be read raises DeckError naming the deck, slide and field."""
     media = {}
     for n, slide in enumerate(deck.slides, start=1):
-        poster = getattr(slide, "poster", None)
-        if poster is None:
+        field, picture = _picture(slide)
+        if field is None:
             continue
         label = f"slide {n} ({slide.pattern})"
         where = f"{deck_path.name}: {label}"
+        if not picture:
+            raise DeckError(f"{where}: '{field}' is required")
         clip = getattr(slide, "clip", None)
-        inlined = _inline(files, deck_path.parent / poster, where, "poster")
+        inlined = _inline(files, deck_path.parent / picture, where, field)
         media[n] = SlideMedia(inlined, *_clip(files, deck_path, out_path, clip, label))
     return media
+
+
+def _picture(slide: SlideBase) -> tuple[str | None, str | None]:
+    """The field naming the slide's picture and its path: a demo's ``poster`` or the ``src``
+    of an image visual; no field when the slide shows no picture."""
+    poster = getattr(slide, "poster", None)
+    if poster is not None:
+        return "poster", poster
+    visual = getattr(slide, "visual", None)
+    if getattr(visual, "kind", None) == "image":
+        return "visual.src", getattr(visual, "src", None)
+    return None, None
 
 
 def _clip(
