@@ -60,6 +60,10 @@ While a deck is in the making, a slide with `status: draft` or `status: review`,
 A talk with stations names them once in `meta.journey`; a slide with `station:` then shows the
 tracker, and the `journey` layout draws the overview.
 
+The `tabs` layout (two to five options) and the `cycle` layout (a ring of three to six steps)
+switch on a click, with no script of their own: the first tab or step is open, and a click on
+another opens it. The arrow keys still move the slides after a click.
+
 ### Start from the library
 
 The library, `src/library/`, holds the default slides: one file per slide at

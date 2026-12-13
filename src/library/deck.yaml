@@ -27,7 +27,9 @@ slides:
   - use: demo/live-clip
   - use: metrics/three-numbers
   - use: compare/claim-and-pushback
+  - use: compare/options-behind-tabs
   - use: roadmap/timeline
+  - use: roadmap/feedback-loop
   - use: hook/open-brief
   - use: close/line-to-remember
   - use: close/closing-question
