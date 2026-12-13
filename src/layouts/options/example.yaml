@@ -12,7 +12,7 @@ slides:
       - {name: Build our own, note: fully custom}
     criteria: [Time to run, Audit trail, Vendor tie-in]
     cells:
-      - [{rating: good, text: now}, {rating: good, text: 2 months}, {rating: poor, text: 9 months}]
-      - [{rating: poor, text: none}, {rating: good, text: built in}, {rating: good, text: built in}]
-      - [{rating: poor, text: per team}, {rating: fair, text: one contract}, null]
+      - [{mark: positive, text: now}, {mark: positive, text: 2 months}, {mark: danger, text: 9 months}]
+      - [{mark: danger, text: none}, {mark: positive, text: built in}, {mark: positive, text: built in}]
+      - [{mark: danger, text: per team}, {mark: warning, text: one contract}, null]
     trade_off: We give up full control of routing; custom rules stay possible behind the same interface.

@@ -6,7 +6,6 @@ slides:
   - pattern: checklist
     kicker: The build check
     title: What every build is checked for
-    meter_label: Checks passed
     checks:
       - {text: Every slide names a known layout with valid fields}
       - {text: Every colour comes from the style, note: so each slide reads in light and dark}

@@ -53,7 +53,6 @@ NOT_SHOWN = {
     "execsummary": {"signal"},
     "hook": {"variant"},
     "layers": {"kind"},
-    "objections": {"link"},
     "scorecard": {"direction", "spark"},
     "split": {"kind"},
 }
@@ -89,7 +88,9 @@ BREAKS: dict[str, dict[str, tuple[str, Any, str]]] = {
         ),
     },
     "checklist": {
+        "missing title": ("title", None, "'title' is required"),
         "missing list": ("checks", None, "'checks' is required"),
+        "a label of its own": ("meter_label", "Done", "unknown field 'meter_label'"),
     },
     "decision": {
         "missing ask": ("ask", None, "'ask' is required"),
@@ -131,19 +132,17 @@ BREAKS: dict[str, dict[str, tuple[str, Any, str]]] = {
         ),
     },
     "objections": {
+        "missing title": ("title", None, "'title' is required"),
         "missing list": ("items", None, "'items' is required"),
-        "script link": (
-            "items.0.link",
-            "javascript:alert(1)",
-            "'items[1].link' must be a link starting with http",
-        ),
+        "missing answer": ("items.0.answer", "", "'items[1].answer' is required"),
     },
     "options": {
+        "missing title": ("title", None, "'title' is required"),
         "missing trade-off": ("trade_off", None, "'trade_off' is required"),
-        "unknown rating": (
-            "cells.0.0.rating",
+        "a mark that is no status": (
+            "cells.0.0.mark",
             "great",
-            "'cells[1][1].rating' must be one of good, fair, poor",
+            "'cells[1][1].mark' must be one of positive, warning, danger",
         ),
         "short row": (
             "cells.0",

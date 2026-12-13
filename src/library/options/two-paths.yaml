@@ -9,6 +9,6 @@ slide:
     - {name: Shared platform, recommended: true}
   criteria: [Time to move, Support risk]
   cells:
-    - [{rating: good, text: none}, {rating: fair, text: 6 weeks}]
-    - [{rating: poor, text: out of support}, {rating: good, text: supported}]
+    - [{mark: positive, text: none}, {mark: warning, text: 6 weeks}]
+    - [{mark: danger, text: out of support}, {mark: positive, text: supported}]
   trade_off: We give up our own build tweaks; the platform takes requests.

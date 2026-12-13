@@ -162,6 +162,65 @@ def test_the_timeline_events_are_three_build_steps_in_the_deck_order(
     assert titles == ["First draft", "Prototype", "Rebuild"]
 
 
+def example_section(name: str, tmp_path: Path) -> str:
+    """The one slide of layout ``name``'s example, built."""
+    out = tmp_path / f"{name}.html"
+    assert (
+        main(["build", str(LAYOUTS_DIR / name / "example.yaml"), "-o", str(out)]) == 0
+    )
+    return section(out.read_text(encoding="utf-8"), 1)
+
+
+def test_objection_answers_and_the_recommended_badge_enter_as_build_steps(
+    tmp_path: Path,
+) -> None:
+    objections = example_section("objections", tmp_path)
+    options = example_section("options", tmp_path)
+
+    answers = re.findall(
+        r'<div class="objections-a" data-step>(.*?)</div>', objections, re.DOTALL
+    )
+    assert len(answers) == objections.count("data-step") == 2
+    assert all("<p>" in a and "<small>" in a for a in answers)  # answer and evidence
+    assert '<em class="options-badge" data-step>Recommended</em>' in options
+    assert options.count("data-step") == 1
+
+
+def test_the_checklist_shows_each_check_as_a_step_and_its_meter_full_as_built(
+    tmp_path: Path,
+) -> None:
+    checklist = example_section("checklist", tmp_path)
+    checks = re.findall(r'<li class="checklist-item" data-step>', checklist)
+
+    assert len(checks) == checklist.count("data-step") == 4
+    assert '<div class="checklist-meter" data-meter>' in checklist
+    # The built text is the final state: the meter full, as without the script or in print.
+    assert "<span data-meter-count>4 of 4</span>" in checklist
+    assert "<i data-meter-fill></i>" in checklist
+
+
+def test_the_checklist_meter_fills_and_empties_with_the_steps(tmp_path: Path) -> None:
+    page = build(tmp_path)
+    js = script(page)
+    set_steps = js.split("function setSteps(n) {")[1].split("\n  }")[0]
+
+    # Every path that changes steps (next, prev, a jump, reduced motion) runs setSteps.
+    assert "meter(slides[current], n);" in set_steps
+    assert "const done = Math.min(n, total);" in js
+    assert "fill.style.width = `${(done / total) * 100}%`;" in js
+    assert "count.textContent = `${done} of ${total}`;" in js
+    # Print shows every step, so every meter is filled before it and the live one restored after.
+    assert (
+        "addEventListener('beforeprint', () => slides.forEach((s) => meter(s, Infinity)));"
+        in js
+    )
+    assert "addEventListener('afterprint', () => meter(slides[current], shown));" in js
+    assert "innerHTML" not in js
+    fill = re.search(r"\[data-meter-fill\] \{([^}]*)\}", PAGE_CSS.read_text("utf-8"))
+    assert fill is not None
+    assert "transition: width var(--motion-step) var(--motion-ease);" in fill[1]
+
+
 def test_of_the_first_layouts_only_timeline_and_compare_declare_build_steps() -> None:
     stepped = [p.stem for p in FIRST_FILES if "data-step" in p.read_text("utf-8")]
 
