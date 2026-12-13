@@ -1,0 +1,14 @@
+# The example of the profile layout: a deck of one slide, invented content only (ADR-009).
+# See it: uv run pitch build src/layouts/profile/example.yaml -o build/profile.html
+meta:
+  title: The profile layout
+slides:
+  - pattern: profile
+    kicker: Who is talking
+    name: Robin Vale
+    role: Platform architect at a harbour logistics firm
+    line: Designs the platform, then ships it.
+    proof:
+      - {value: 120, suffix: "+", label: services moved onto one platform}
+      - {value: 6, label: teams grown from two}
+      - {value: 30, suffix: "+", label: engineers building on it daily}

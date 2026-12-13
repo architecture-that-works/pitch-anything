@@ -1,0 +1,14 @@
+# The example of the checklist layout: a deck of one slide, invented content only (ADR-009).
+# See it: uv run pitch build src/layouts/checklist/example.yaml -o build/checklist.html
+meta:
+  title: The checklist layout
+slides:
+  - pattern: checklist
+    kicker: The build check
+    title: What every build is checked for
+    meter_label: Checks passed
+    checks:
+      - {text: Every slide names a known layout with valid fields}
+      - {text: Every colour comes from the style, note: so each slide reads in light and dark}
+      - {text: The page loads nothing from outside}
+      - {text: Every dense slide stays within its word budget}

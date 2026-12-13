@@ -1,0 +1,14 @@
+# The example of the issuetree layout: a deck of one slide, invented content only (ADR-009).
+# See it: uv run pitch build src/layouts/issuetree/example.yaml -o build/issuetree.html
+meta:
+  title: The issuetree layout
+slides:
+  - pattern: issuetree
+    kicker: Problem analysis
+    title: The drift came from structure, not from any single change
+    root: Why did a reviewed codebase drift?
+    branches:
+      - {name: Code, leaves: [Unused variables, Scripts nothing calls]}
+      - {name: Naming, leaves: [One part with five names]}
+      - {name: Settings, leaves: [Silent fallbacks to defaults, Checks that barely check], focus: true}
+      - {name: Process, leaves: ["Reviews see the change, not the system"]}

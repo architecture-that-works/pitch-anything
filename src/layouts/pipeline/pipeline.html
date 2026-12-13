@@ -1,0 +1,32 @@
+<!-- contract
+fields:
+  - {name: kicker, type: str, use: "a short line above the title"}
+  - {name: title, type: str, required: true, use: "what the stages make"}
+  - {name: body, type: str, use: "one line under the title"}
+  - name: stages
+    type: list
+    required: true
+    min: 3
+    max: 8
+    use: "the stages, in order along the rail"
+    items:
+      name: {type: str, required: true, use: "the stage"}
+      detail: {type: str, required: true, use: "one line on what happens there"}
+-->
+<div class="pipeline">
+{% include "_heading" %}  <ol class="pipeline-stages">
+{% for st in s.stages %}    <li class="pipeline-stage" data-enter="{{ loop.index0 }}">
+      <span class="pipeline-dot" aria-hidden="true">{{ loop.index }}</span>
+      <p class="pipeline-name">{{ st.name }}</p>
+      <p class="pipeline-detail">{{ st.detail }}</p>
+    </li>
+{% endfor %}  </ol>
+</div>
+<style>
+.pipeline-stages { position: relative; list-style: none; padding: 0; margin: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 1.6vw; }
+.pipeline-stages::before { content: ""; position: absolute; top: 1em; left: 1em; right: 1em; border-top: 2px solid var(--accent); }
+.pipeline-stage { position: relative; display: flex; flex-direction: column; gap: 0.5em; }
+.pipeline-dot { display: grid; place-items: center; width: 2em; height: 2em; border-radius: 50%; border: 2px solid var(--accent); background: var(--bg-gradient); font: 500 clamp(0.75rem, 1.1vw, 0.95rem)/1 var(--font-mono); color: var(--accent-text); }
+.pipeline-name { margin: 0.3em 0 0; font: 600 clamp(1rem, 1.7vw, 1.4rem)/1.2 var(--font-display); color: var(--title); }
+.pipeline-detail { margin: 0; font-size: clamp(0.85rem, 1.3vw, 1.1rem); line-height: 1.4; color: var(--muted); }
+</style>

@@ -1,0 +1,56 @@
+<!-- contract
+fields:
+  - {name: kicker, type: str, use: "a short line above the headline"}
+  - {name: headline, type: str, required: true, use: "the thesis: the one line that earns the next ten minutes"}
+  - {name: sub, type: str, use: "one line under the headline"}
+  - {name: byline, type: str, use: "who is talking, at the foot of the text"}
+  - name: metric
+    type: map
+    use: "one tension number beside the thesis (an executive opening)"
+    keys:
+      value: {type: str, required: true, use: "the number, with its unit"}
+      label: {type: str, use: "what the number counts"}
+      compare: {type: str, use: "what it is set against"}
+  - name: artifact
+    type: map
+    use: "a terminal beside the thesis, so the room sees it run at once"
+    keys:
+      window: {type: str, use: "the name in the window bar"}
+      lines:
+        type: list
+        required: true
+        min: 1
+        max: 8
+        one_of: [cmd, out]
+        use: "the session: each line a command or an output"
+        items:
+          cmd: {type: str, use: "a command, typed after the prompt"}
+          out: {type: str, use: "what the command printed"}
+-->
+<div class="hook{% if s.metric or s.artifact %} hook-side{% endif %}">
+  <div class="hook-text">
+{% if s.kicker %}    <p class="kicker">{{ s.kicker }}</p>
+{% endif %}    <h1 class="hook-headline">{{ s.headline }}</h1>
+{% if s.sub %}    <p class="lead">{{ s.sub }}</p>
+{% endif %}{% if s.byline %}    <p class="byline">{{ s.byline }}</p>
+{% endif %}  </div>
+{% if s.metric or s.artifact %}  <div class="hook-aside">
+{% if s.metric %}    <div class="hook-metric" data-enter="1">
+      <p class="hook-value">{{ s.metric.value }}</p>
+{% if s.metric.label %}      <p class="hook-label">{{ s.metric.label }}</p>
+{% endif %}{% if s.metric.compare %}      <p class="hook-compare">{{ s.metric.compare }}</p>
+{% endif %}    </div>
+{% endif %}{% if s.artifact %}{% set term = s.artifact %}{% include "_terminal" %}
+{% endif %}  </div>
+{% endif %}</div>
+<style>
+.hook { display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; gap: 5vw; }
+.hook-side { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
+.hook-text { display: flex; flex-direction: column; gap: 0.6em; }
+.hook-headline { font-size: clamp(2.2rem, 5.6vw, 5rem); line-height: 1.02; letter-spacing: -0.03em; max-width: 18ch; margin: 0; }
+.hook-aside { display: flex; flex-direction: column; gap: 2em; }
+.hook-metric { display: flex; flex-direction: column; gap: 0.5em; padding-left: 1.6em; border-left: 3px solid var(--accent); }
+.hook-value { font: 700 clamp(3rem, 9vw, 7.5rem)/0.9 var(--font-display); letter-spacing: -0.04em; color: var(--accent-text); margin: 0; }
+.hook-label { font: 600 clamp(1.1rem, 2vw, 1.7rem)/1.25 var(--font-display); color: var(--text); margin: 0; }
+.hook-compare { font-size: clamp(0.95rem, 1.5vw, 1.25rem); line-height: 1.4; color: var(--muted); margin: 0; }
+</style>

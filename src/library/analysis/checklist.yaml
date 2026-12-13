@@ -1,0 +1,10 @@
+title: The checks that are done
+when: To show what has been checked, all of it, before the room asks.
+slide:
+  pattern: checklist
+  kicker: Ready to move
+  title: What each team checks before it moves
+  checks:
+    - {text: Every build runs on the shared platform}
+    - {text: The release still passes all its tests, note: run twice in a row}
+    - {text: Someone on the team can explain the pipeline}

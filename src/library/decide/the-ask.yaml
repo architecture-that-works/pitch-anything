@@ -1,0 +1,10 @@
+title: The decision you ask for, with both outcomes
+when: To close a proposal on one clear ask, who decides it and by when.
+slide:
+  pattern: decision
+  kicker: What we ask today
+  ask: Move every team's builds to the shared platform by summer
+  decider: The engineering board
+  by: the next board meeting
+  if_yes: Every team releases from one proven pipeline
+  if_no: Two teams rebuild their servers in spring

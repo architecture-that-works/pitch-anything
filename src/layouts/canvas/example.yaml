@@ -1,0 +1,16 @@
+# The example of the canvas layout: a deck of one slide, invented content only (ADR-009).
+# See it: uv run pitch build src/layouts/canvas/example.yaml -o build/canvas.html
+meta:
+  title: The canvas layout
+slides:
+  - pattern: canvas
+    title: From deck.yaml to one page
+    elements:
+      - {type: text, style: kicker, text: The canvas layout, box: [7, 8, 40, 6]}
+      - {type: text, style: h2, text: Place anything by hand, box: [7, 14, 60, 12]}
+      - {type: shape, shape: round, label: deck.yaml, box: [7, 42, 22, 20]}
+      - {type: shape, shape: arrow, box: [31, 49, 8, 6]}
+      - {type: shape, shape: diamond, stroke: accent, label: Check, box: [41, 38, 18, 28]}
+      - {type: shape, shape: arrow, box: [61, 49, 8, 6]}
+      - {type: shape, shape: ellipse, fill: accent, stroke: none, label: One page, box: [71, 40, 22, 24]}
+      - {type: placeholder, role: body, text: "Every box is a percentage of the slide, so it fits any screen.", box: [7, 74, 86, 10]}

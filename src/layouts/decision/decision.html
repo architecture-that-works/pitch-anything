@@ -1,0 +1,56 @@
+<!-- contract
+fields:
+  - {name: kicker, type: str, use: "a short line above the ask"}
+  - {name: ask, type: str, required: true, use: "the decision you ask for, in one line"}
+  - {name: decider, type: str, use: "who takes the decision"}
+  - {name: by, type: str, use: "when the decision is needed"}
+  - name: options
+    type: list
+    min: 2
+    max: 3
+    use: "the options on the table"
+    items:
+      name: {type: str, required: true, use: "the option"}
+      detail: {type: str, use: "one line on what it means"}
+      recommended: {type: bool, use: "mark the option you recommend"}
+  - {name: if_yes, type: str, use: "what happens if the answer is yes"}
+  - {name: if_no, type: str, use: "what happens if the answer is no"}
+  - {name: recommended_label, type: str, use: "the badge on the recommended option; Recommended when left out"}
+-->
+<div class="decision">
+  <div class="decision-ask">
+{% if s.kicker %}    <p class="kicker">{{ s.kicker }}</p>
+{% endif %}    <h2 class="decision-text">{{ s.ask }}</h2>
+{% if s.decider or s.by %}    <p class="decision-meta">{% if s.decider %}<span><i>Decision from</i>{{ s.decider }}</span>{% endif %}{% if s.by %}<span><i>Needed by</i>{{ s.by }}</span>{% endif %}</p>
+{% endif %}  </div>
+{% if s.options %}  <ol class="decision-options">
+{% for o in s.options %}    <li class="decision-option{% if o.recommended %} rec{% endif %}" data-enter="{{ loop.index0 }}">
+      <p class="decision-name">{{ o.name }}{% if o.recommended %}<span class="decision-badge">{{ s.recommended_label or "Recommended" }}</span>{% endif %}</p>
+{% if o.detail %}      <p class="decision-detail">{{ o.detail }}</p>
+{% endif %}    </li>
+{% endfor %}  </ol>
+{% endif %}{% if s.if_yes or s.if_no %}  <div class="decision-outcomes">
+{% if s.if_yes %}    <p class="decision-out yes"><i><span aria-hidden="true">✓ </span>If yes</i>{{ s.if_yes }}</p>
+{% endif %}{% if s.if_no %}    <p class="decision-out no"><i><span aria-hidden="true">✕ </span>If no</i>{{ s.if_no }}</p>
+{% endif %}  </div>
+{% endif %}</div>
+<style>
+.decision { display: flex; flex-direction: column; gap: 1.6em; }
+.decision-ask { display: flex; flex-direction: column; gap: 0.5em; }
+.decision-text { font-size: clamp(1.9rem, 4.4vw, 3.8rem); line-height: 1.06; letter-spacing: -0.02em; max-width: 26ch; margin: 0; }
+.decision-meta { display: flex; flex-wrap: wrap; gap: 0.6em 3vw; margin: 0; }
+.decision-meta span, .decision-out { display: flex; flex-direction: column; gap: 0.2em; font-size: clamp(0.95rem, 1.5vw, 1.25rem); line-height: 1.35; color: var(--text); }
+.decision-meta i, .decision-out i { font: normal 500 clamp(0.75rem, 1.1vw, 0.95rem)/1.2 var(--font-mono); text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.decision-options { list-style: none; padding: 0; margin: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2vw; }
+.decision-option { display: flex; flex-direction: column; gap: 0.35em; padding: 1em 1.2em; border-radius: 6px; border: 1px solid var(--card-border); background: var(--card); }
+.decision-option.rec { border: 2px solid var(--accent); }
+.decision-name { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.6em; margin: 0; font: 600 clamp(1.05rem, 1.8vw, 1.5rem)/1.25 var(--font-display); color: var(--title); }
+.decision-badge { font: 500 0.6em/1 var(--font-mono); text-transform: uppercase; letter-spacing: 0.08em; color: var(--accent-text); }
+.decision-detail { margin: 0; font-size: clamp(0.9rem, 1.4vw, 1.15rem); line-height: 1.4; color: var(--muted); }
+.decision-outcomes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 3vw; }
+.decision-out { margin: 0; padding-left: 1em; border-left: 3px solid var(--track); }
+.decision-out.yes { border-left-color: var(--positive); }
+.decision-out.yes i span { color: var(--positive); }
+.decision-out.no { border-left-color: var(--danger); }
+.decision-out.no i span { color: var(--danger); }
+</style>

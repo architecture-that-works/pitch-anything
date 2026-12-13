@@ -1,0 +1,15 @@
+# The example of the terminal layout: a deck of one slide, invented content only (ADR-009).
+# See it: uv run pitch build src/layouts/terminal/example.yaml -o build/terminal.html
+meta:
+  title: The terminal layout
+slides:
+  - pattern: terminal
+    kicker: One command each
+    title: Build it, check it, ship it
+    window: harbour-app
+    lines:
+      - {cmd: make build}
+      - {out: built 14 pages in 2 seconds}
+      - {comment: the check runs on every change}
+      - {cmd: make check}
+      - {out: 0 findings}

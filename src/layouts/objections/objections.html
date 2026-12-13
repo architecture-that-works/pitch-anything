@@ -1,0 +1,48 @@
+<!-- contract
+budget: 110
+fields:
+  - {name: kicker, type: str, use: "a short line above the title"}
+  - {name: title, type: str, required: true, use: "the trade-off in one line"}
+  - name: items
+    type: list
+    required: true
+    min: 1
+    max: 3
+    use: "the fair challenges, each with what we did about it"
+    items:
+      objection: {type: str, required: true, use: "the challenge, as the room would put it"}
+      answer: {type: str, required: true, use: "what we did about it"}
+      evidence: {type: str, use: "the proof: a number or a result"}
+      link: {type: url, use: "where the decision is written down"}
+      link_label: {type: str, use: "the words of the link; the link itself when left out"}
+  - {name: accepted, type: str, use: "the trade-off you chose on purpose, in one line"}
+  - {name: challenge_label, type: str, use: "the head of the challenge column; The fair challenge when left out"}
+  - {name: answer_label, type: str, use: "the head of the answer column; What we did about it when left out"}
+-->
+<div class="objections">
+{% include "_heading" %}  <p class="objections-cols" aria-hidden="true"><span>{{ s.challenge_label or "The fair challenge" }}</span><span>{{ s.answer_label or "What we did about it" }}</span></p>
+  <ol class="objections-list">
+{% for it in s.items %}    <li class="objections-row" data-enter="{{ loop.index0 }}">
+      <p class="objections-q"><span class="objections-n">{{ loop.index }}</span>{{ it.objection }}</p>
+      <div class="objections-a">
+        <p>{{ it.answer }}</p>
+{% if it.evidence or it.link %}        <small>{% if it.evidence %}{{ it.evidence }}{% endif %}{% if it.evidence and it.link %} · {% endif %}{% if it.link %}<a href="{{ it.link }}">{{ it.link_label or it.link }}</a>{% endif %}</small>
+{% endif %}      </div>
+    </li>
+{% endfor %}  </ol>
+{% if s.accepted %}  <p class="objections-accepted"><b>Trade-off we chose</b>{{ s.accepted }}</p>
+{% endif %}</div>
+<style>
+.objections-cols, .objections-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 3vw; }
+.objections-cols { margin: 0 0 0.4em; font: 500 clamp(0.75rem, 1.1vw, 0.95rem)/1.2 var(--font-mono); text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.objections-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; }
+.objections-row { padding: 1em 0; border-top: 1px solid var(--track); }
+.objections-q { display: flex; gap: 0.8em; margin: 0; font: 600 clamp(1rem, 1.8vw, 1.5rem)/1.3 var(--font-display); color: var(--title); }
+.objections-n { flex: none; display: grid; place-items: center; width: 1.6em; height: 1.6em; border-radius: 50%; border: 1px solid var(--accent); font: 500 0.75em/1 var(--font-mono); color: var(--accent-text); }
+.objections-a { display: flex; flex-direction: column; gap: 0.35em; padding-left: 1.2em; border-left: 3px solid var(--accent); }
+.objections-a p { margin: 0; font-size: clamp(0.95rem, 1.6vw, 1.3rem); line-height: 1.4; color: var(--text); }
+.objections-a small { font: 400 clamp(0.75rem, 1.15vw, 0.95rem)/1.4 var(--font-mono); color: var(--muted); }
+.objections-a a { color: var(--accent-text); }
+.objections-accepted { display: flex; flex-direction: column; gap: 0.25em; margin: 1em 0 0; padding: 0.9em 1.2em; border-radius: 6px; border: 1px solid var(--card-border); background: var(--card); font-size: clamp(0.95rem, 1.5vw, 1.25rem); line-height: 1.4; color: var(--text); }
+.objections-accepted b { font: 500 clamp(0.75rem, 1.1vw, 0.95rem)/1.2 var(--font-mono); text-transform: uppercase; letter-spacing: 0.08em; color: var(--accent-text); }
+</style>

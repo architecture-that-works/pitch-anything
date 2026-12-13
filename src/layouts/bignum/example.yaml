@@ -1,0 +1,10 @@
+# The example of the bignum layout: a deck of one slide, invented content only (ADR-009).
+# See it: uv run pitch build src/layouts/bignum/example.yaml -o build/bignum.html
+meta:
+  title: The bignum layout
+slides:
+  - pattern: bignum
+    kicker: One number
+    value: 3
+    label: screen sizes every page is checked at
+    context: Desktop, laptop and phone, before anyone in the room sees it.

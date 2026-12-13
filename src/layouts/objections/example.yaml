@@ -1,0 +1,18 @@
+# The example of the objections layout: a deck of one slide, invented content only (ADR-009).
+# See it: uv run pitch build src/layouts/objections/example.yaml -o build/objections.html
+meta:
+  title: The objections layout
+slides:
+  - pattern: objections
+    kicker: Two fair challenges
+    title: We accepted one extra hop to remove a whole class of data leaks
+    items:
+      - objection: Does a central gateway not add delay and a single point of failure?
+        answer: Stateless proxies run in every zone, with a second provider to fall back on.
+        evidence: 18 ms added at the slowest five percent, no outage in 90 days
+        link: https://example.org/decisions/12
+        link_label: Decision 12
+      - objection: Does this tie us to one vendor?
+        answer: Swapping a provider behind the gateway is a setting, not a rewrite in every team.
+        evidence: two providers swapped in the pilot without a code change
+    accepted: One more hop on every call, in exchange for one place to enforce data rules.

@@ -1,0 +1,81 @@
+<!-- contract
+fields:
+  - {name: title, type: str, required: true, use: "what the sketch shows; read out, and named in the slide list"}
+  - name: elements
+    type: list
+    max: 40
+    use: "what sits on the slide, each placed by hand, later ones on top"
+    items:
+      type: {type: str, values: [text, shape, placeholder], required: true, use: "a text, a shape or a placeholder"}
+      box: {type: list, items: int, min: 4, max: 4, required: true, use: "[x, y, width, height] in percent of the slide"}
+      text: {type: str, use: "the words of a text or a placeholder"}
+      bullets: {type: list, items: str, max: 8, use: "a list under the words"}
+      style: {type: str, values: [kicker, h1, h2, lead, body], use: "how a text looks; body when left out"}
+      align: {type: str, values: [left, center, right], use: "how a text lines up; left when left out"}
+      shape: {type: str, values: [rect, round, ellipse, diamond, line, arrow], use: "the shape; rect when left out. A line or an arrow runs left to right through its box"}
+      fill: {type: str, values: [none, card, inset, accent], use: "the token a shape is filled with"}
+      stroke: {type: str, values: [none, track, card-border, muted, text, accent, positive, warning, danger], use: "the token a shape is drawn with"}
+      dash: {type: bool, use: "draw the shape's edge dashed"}
+      label: {type: str, use: "the words inside a shape"}
+      role: {type: str, values: [title, subtitle, body, quote], use: "what a placeholder holds; it sets the look"}
+      prompt: {type: str, use: "what an empty placeholder asks for"}
+-->
+{% set PROMPTS = {"title": "Add a title", "subtitle": "Add a subtitle", "body": "Add text", "quote": "Add a quote"} %}{% set ROLE_STYLE = {"title": "h1", "subtitle": "lead", "body": "body", "quote": "h2"} %}<div class="canvas">
+  <h2 class="canvas-title">{{ s.title }}</h2>
+{% for e in s.elements or [] %}{% set x, y, w, h = e.box %}  <div class="canvas-el canvas-{{ e.type }}" style="left: {{ x }}%; top: {{ y }}%; width: {{ w }}%; height: {{ h }}%">
+{% if e.type == "shape" %}{% set shape = e.shape or "rect" %}{% set line = shape in ["line", "arrow"] %}    <div class="canvas-shape shape-{{ shape }} fill-{{ e.fill or ('none' if line else 'card') }} stroke-{{ e.stroke or ('accent' if line else 'card-border') }}{% if e.dash %} dash{% endif %}">{% if shape == "diamond" %}<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polygon points="50,1 99,50 50,99 1,50"></polygon></svg>{% elif shape == "arrow" %}<svg viewBox="0 0 100 20" preserveAspectRatio="none" aria-hidden="true"><line x1="0" y1="10" x2="96" y2="10"></line><polygon points="100,10 88,2 88,18"></polygon></svg>{% endif %}{% if e.label %}<span class="canvas-label">{{ e.label }}</span>{% endif %}</div>
+{% elif e.text or e.bullets %}{% set style = e.style or ROLE_STYLE.get(e.role, "body") %}    <div class="canvas-text text-{{ style }} align-{{ e.align or 'left' }}">
+{% if e.text %}      <p>{{ e.text }}</p>
+{% endif %}{% if e.bullets %}      <ul>{% for b in e.bullets %}<li>{{ b }}</li>{% endfor %}</ul>
+{% endif %}    </div>
+{% else %}    <p class="canvas-prompt">{{ e.prompt or PROMPTS.get(e.role, "Add text") }}</p>
+{% endif %}  </div>
+{% endfor %}</div>
+<style>
+.canvas { position: relative; flex: 1; margin: -4vh -4vw; }
+.canvas-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.canvas-el { position: absolute; display: flex; }
+.canvas-placeholder { border: 1px dashed var(--muted); border-radius: 6px; }
+.canvas-prompt { margin: auto; font: 500 clamp(0.8rem, 1.2vw, 1rem)/1.2 var(--font-mono); color: var(--muted); }
+.canvas-text { width: 100%; }
+.canvas-text p, .canvas-text ul { margin: 0; }
+.canvas-text ul { padding-left: 1.2em; margin-top: 0.4em; line-height: 1.45; color: var(--muted); }
+.text-kicker { font: 500 clamp(0.85rem, 1.4vw, 1.1rem)/1.3 var(--font-mono); text-transform: uppercase; letter-spacing: 0.12em; color: var(--accent-text); }
+.text-h1 { font: 700 clamp(2rem, 5vw, 4.4rem)/1.04 var(--font-display); letter-spacing: -0.03em; color: var(--title); }
+.text-h2 { font: 700 clamp(1.5rem, 3.4vw, 2.8rem)/1.1 var(--font-display); letter-spacing: -0.02em; color: var(--title); }
+.text-lead { font-size: clamp(1.1rem, 2.2vw, 1.8rem); line-height: 1.35; color: var(--muted); }
+.text-body { font-size: clamp(0.95rem, 1.6vw, 1.3rem); line-height: 1.45; color: var(--text); }
+.align-center { text-align: center; }
+.align-right { text-align: right; }
+.canvas-shape { position: relative; flex: 1; display: grid; place-items: center; border: 2px solid transparent; }
+.canvas-shape svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.canvas-shape svg * { vector-effect: non-scaling-stroke; stroke-width: 2; }
+.shape-round { border-radius: 12px; }
+.shape-ellipse { border-radius: 50%; }
+.shape-diamond, .shape-line, .shape-arrow { border-color: transparent !important; background: none !important; }
+.shape-line::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; border-top: 2px solid currentColor; }
+.dash { border-style: dashed; }
+.canvas-label { position: relative; padding: 0 0.6em; text-align: center; font: 600 clamp(0.85rem, 1.5vw, 1.25rem)/1.25 var(--font-display); color: var(--text); }
+.fill-card { background: var(--card); }
+.fill-inset { background: var(--inset); }
+.fill-accent { background: var(--accent); }
+.fill-accent .canvas-label { color: var(--bg); }
+.fill-none svg polygon { fill: none; }
+.fill-card svg polygon { fill: var(--card); }
+.fill-inset svg polygon { fill: var(--inset); }
+.fill-accent svg polygon { fill: var(--accent); }
+.shape-arrow svg polygon { fill: currentColor; }
+.canvas-shape svg line, .canvas-shape svg polygon { stroke: currentColor; }
+.stroke-none { border-color: transparent; }
+.stroke-track { border-color: var(--track); color: var(--track); }
+.stroke-card-border { border-color: var(--card-border); color: var(--card-border); }
+.stroke-muted { border-color: var(--muted); color: var(--muted); }
+.stroke-text { border-color: var(--text); color: var(--text); }
+.stroke-accent { border-color: var(--accent); color: var(--accent); }
+.stroke-positive { border-color: var(--positive); color: var(--positive); }
+.stroke-warning { border-color: var(--warning); color: var(--warning); }
+.stroke-danger { border-color: var(--danger); color: var(--danger); }
+.shape-line.stroke-none::before, .shape-diamond.stroke-none svg polygon { stroke: none; border-top-color: transparent; }
+.dash.shape-line::before { border-top-style: dashed; }
+.dash svg * { stroke-dasharray: 6 4; }
+</style>
