@@ -110,6 +110,27 @@ On the page:
 The families and styles are listed in `src/styles/styles.yaml`. Motion belongs to the layouts
 and the page, never to a style, so a deck moves the same way in every style (ADR-005).
 
+## Export to PowerPoint
+
+```bash
+uv run pitch pptx deck.yaml --style atw-chartroom -o workshop.pptx
+```
+
+This writes one 16:9 PowerPoint file in the style you name, so co-editors can change the slides
+by hand. Each title sits in the slide's title placeholder, every text is a live text box, every
+shape is a native shape, and `notes` become the speaker notes. A shape is named after its field
+(`Title`, `Kicker`, `Card 2 body`), and the names are the same in every style. The file names
+each style's Office font (`--font-display-fallback`, `--font-body-fallback`,
+`--font-mono-fallback`; Arial and Courier New by default), so it looks the same without the
+style's own fonts. A raster poster (PNG, JPEG, GIF) becomes a picture. An SVG poster is drawn as
+a frame in its place.
+
+The command never overwrites a file. It writes nothing and exits 1 when the output exists, the
+style is unknown, the deck has findings, a layout has no PowerPoint drawing, or a text does not
+fit its box at its smallest size (`slide 3 (cards): field 'cards[2].body' does not fit its box
+at 11pt`). Shorten that text; it is never shrunk further or cut off. The sizes are set in
+`TEXT_ROLES` in `src/styles/contract.py`.
+
 ## Load a brand pack
 
 A brand pack gives a deck the look of an organisation you present for: its colours in light
@@ -214,9 +235,9 @@ property `--mark-primary` paints it for the current style.
 
 ### The PowerPoint template
 
-The build checks only that the file named by `pptx_template` exists. A later issue covers the
-PowerPoint export that builds on the template's masters, keeping the master's own footer and
-label shapes.
+The build checks only that the file named by `pptx_template` exists. `pitch pptx` does not
+use it yet: building on the template's masters, with the master's own footer and label shapes,
+is a later issue.
 
 ### Use a pack
 

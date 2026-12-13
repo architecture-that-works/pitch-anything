@@ -9,7 +9,9 @@ import yaml
 
 from src.styles.contract import (
     COLOR,
+    FONT_METRICS,
     MODES,
+    OFFICE_FONT,
     OPACITY,
     OPTIONAL_TOKENS,
     TOKENS,
@@ -172,6 +174,11 @@ def _optional(name: str, token: str, kind: str, value: Any) -> str | float | Gra
         return _colour(value, where)
     if kind == OPACITY:
         return _number(value, 1, f"{where} must be a number from 0 to 1, got {value!r}")
+    if kind == OFFICE_FONT:
+        if not isinstance(value, str) or value.strip() not in FONT_METRICS:
+            known = ", ".join(FONT_METRICS)
+            raise StyleError(f"{where} must be one of {known}, got {value!r}")
+        return value.strip()
     if not isinstance(value, dict) or set(value) != {"stops", "angle"}:
         raise StyleError(f"{where} must be a mapping of exactly stops and angle")
     stops = value["stops"]
