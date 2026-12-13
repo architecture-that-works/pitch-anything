@@ -68,7 +68,7 @@ when one of these breaks. Each was broken once on purpose to see its guard fail.
 | `python -m src.deck.build` builds what `pitch build` builds | `test_build.py`: `test_the_first_build_command_builds_the_same_file_as_pitch_build` |
 | A wrong deck is refused, naming slide and field, and nothing is written | `test_build.py`: `test_an_invalid_deck_fails_naming_the_field_and_writes_nothing`; `test_check.py`: `test_each_invalid_fixture_fails_naming_the_slide_and_field` |
 | `pitch check` exits 1 on a finding, and needs no settings | `test_check.py`: `test_check_prints_one_line_per_finding_and_exits_1`, `test_a_check_runs_where_the_settings_cannot_be_read` |
-| Every layout folder is a layout, builds its example and refuses its `breaks` rows | `test_layouts.py`: `test_every_layout_folder_holds_an_example_of_its_own_layout`, `test_the_example_of_a_layout_builds_as_it_is_written`, `test_a_slide_that_breaks_its_layout_fails_the_build_naming_it` |
+| Every layout folder is a layout, builds its example and refuses its `breaks` rows | `test_layouts.py`: `test_every_layout_folder_holds_an_example_of_its_own_layout`, `test_the_example_of_a_layout_builds_the_slide_recorded_beside_it`, `test_a_slide_that_breaks_its_layout_fails_the_build_naming_it` |
 | The page carries every style; a style that fails contrast is refused | `test_build.py`: `test_a_built_deck_holds_every_style_and_starts_in_meta_style`, `test_a_style_failing_contrast_on_a_gradient_fails_the_build` |
 | A brand pack from outside the tree adds its style and marks | `test_brand_packs.py`: `test_a_deck_builds_in_the_packs_light_and_dark_style_from_outside_the_tree` |
 | A draft marks open slides; `--final` refuses while one is open | `test_open_slides.py`: `test_a_final_build_refuses_open_slides_naming_each_and_writes_nothing` |
@@ -83,9 +83,15 @@ when one of these breaks. Each was broken once on purpose to see its guard fail.
 
 **Rules.**
 
-- A test is removed only when it runs the same lines as another test and reading both shows
-  that the other decides the same thing at least as strictly. The same lines with another kind
-  of input become a row. A guard above, a `breaks` row and a test that came from a bug stay.
+- A test earns its place in one of three ways: it guards a behaviour of the list above; it is a
+  row of a table (a layout's example or `breaks` row, a rule of the contract, an invalid
+  fixture); or it states a rule of one feature that no recorded slide shows, such as a
+  variation, a failure or a message. A test that came from a bug stays.
+- A layout's markup is decided in one place: `expected.html` beside its example, the slide the
+  example builds. No test looks for markup that a recorded slide shows. When markup changes on
+  purpose, the slide is recorded anew (`RECORD_PAGES=1`) and the difference is reviewed.
+- A test is removed when a recorded slide or another test decides the same thing at least as
+  strictly. The same lines with another kind of input become a row.
 - `src/` holds no code that only a test calls.
 - A bug that gets through becomes an issue, and its fix starts with the failing test.
 

@@ -219,6 +219,7 @@ lists the layouts, so adding one changes no shared file.
 src/layouts/<name>/
 ├── <name>.html       # the contract header, the markup and the layout's own CSS (required)
 ├── example.yaml      # a deck of one slide that shows the layout (required)
+├── expected.html     # the slide that example builds, recorded by the tests (required)
 ├── tests.yaml        # what the layout tests check on the example (optional)
 └── test_<name>.py    # only when the layout has behaviour of its own (optional)
 ```
@@ -249,6 +250,16 @@ poster, sits beside it in the folder. Build it to look at the layout:
 uv run pitch build src/layouts/<name>/example.yaml -o build/<name>.html
 ```
 
+**`expected.html`** is the slide the example builds, recorded. The layout tests build the
+example on every run and show any difference from the recording, so the recording is the one
+place that decides the layout's markup: never write it by hand, and write no test that looks
+for markup the recording shows. Record it once the example looks right, and again whenever
+the markup changes on purpose; the difference is then reviewed in the pull request:
+
+```bash
+RECORD_PAGES=1 uv run pytest tests/app/test_layouts.py    # PowerShell: $env:RECORD_PAGES = "1" first
+```
+
 **`tests.yaml`** holds what the layout tests check on the example besides building it:
 
 - `breaks`: rows that each change the example slide (`set`, a path such as `cards.1.tag` with
@@ -261,8 +272,8 @@ uv run pitch build src/layouts/<name>/example.yaml -o build/<name>.html
 test file in `tests/app/`: pytest imports test files by name. Code that a template calls, such
 as a geometry helper, is a function of the renderer in `src/html/`, not a file in the folder.
 
-Then run the layout tests. They build the example, look for its text on the page, run each
-`breaks` row and check that the CSS reads tokens only:
+Then run the layout tests. They build the example, compare its slide with the recorded one,
+look for its text on the page, run each `breaks` row and check that the CSS reads tokens only:
 
 ```bash
 uv run pytest tests/app/test_layouts.py tests/app/test_repo_shape.py
