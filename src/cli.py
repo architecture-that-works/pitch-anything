@@ -241,6 +241,9 @@ def _schema(files: Files, out: Path | None, layouts: Models, library: Library) -
     return 0
 
 
+_EXISTS = "{}: already exists; pptx never overwrites a file"
+
+
 def _pptx(
     args: argparse.Namespace, files: Files, layouts: Models, library: Library
 ) -> int:
@@ -249,8 +252,8 @@ def _pptx(
         data = read_deck(files, args.deck)
     except (StyleError, DeckError) as err:
         return _fail([str(err)])
-    if files.exists(args.out):
-        return _fail([f"{args.out}: already exists; pptx never overwrites a file"])
+    if files.exists(args.out):  # fail fast; the write itself refuses too
+        return _fail([_EXISTS.format(args.out)])
     if args.style not in styles.styles:
         known = ", ".join(styles.names())
         return _fail([f"style {args.style!r} is unknown; known styles: {known}"])
@@ -265,7 +268,10 @@ def _pptx(
         except DeckError as err:
             return _fail([str(err)])
         if drawn.data is not None:
-            files.write_bytes(args.out, drawn.data)
+            try:
+                files.create_bytes(args.out, drawn.data)
+            except FileExistsError:
+                return _fail([_EXISTS.format(args.out)])
             print(drawn.summary(args.out, len(deck.slides)), *drawn.notices, sep="\n")
             return 0
         lines = drawn.findings

@@ -374,6 +374,16 @@ def test_a_word_wider_than_its_box_breaks_between_characters() -> None:
     assert count_lines("abcdabcdab", ARIAL, size, box) == 3
 
 
+def test_indentation_and_runs_of_spaces_are_measured_as_office_sets_them() -> None:
+    courier = FONT_METRICS["Courier New"]
+    code_box = 4_998_720  # the code box of a split slide
+
+    assert count_lines("a" * 44, courier, 14, code_box) == 1
+    assert count_lines("    " + "a" * 44, courier, 14, code_box) == 2
+    assert count_lines("a" * 22 + "    " + "a" * 22, courier, 14, code_box) == 2
+    assert count_lines("    ", courier, 14, code_box) == 1
+
+
 def test_capitals_are_measured_wider_than_lowercase() -> None:
     assert (
         width("WIDE", ARIAL, 12) > width("wide", ARIAL, 12) > width("tide", ARIAL, 12)
@@ -409,10 +419,36 @@ class _Text:
         return self.text
 
 
-def test_files_write_bytes_and_tell_whether_a_path_exists(tmp_path: Path) -> None:
+def test_files_create_bytes_and_tell_whether_a_path_exists(tmp_path: Path) -> None:
     path = tmp_path / "nested" / "out.pptx"
     assert not FILES.exists(path)
 
-    FILES.write_bytes(path, b"PK")
+    FILES.create_bytes(path, b"PK")
 
     assert FILES.exists(path) and FILES.read_bytes(path) == b"PK"
+    with pytest.raises(FileExistsError):
+        FILES.create_bytes(path, b"other")
+    assert FILES.read_bytes(path) == b"PK"
+
+
+class _SavedMeanwhile(FakeFiles):
+    """A file saved at the output path after the export checked it and before it wrote."""
+
+    def exists(self, path: Path) -> bool:
+        return False if path == OUT else super().exists(path)
+
+    def create_bytes(self, path: Path, data: bytes) -> None:
+        raise FileExistsError(path)
+
+
+def test_a_file_saved_during_the_export_is_not_overwritten(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    fake = _SavedMeanwhile({DECK: COVER})
+    args = ["pptx", str(DECK), "--style", "neutral-light", "-o", str(OUT)]
+
+    assert main(args, fake) == 1
+    assert fake.binary == {}
+    assert capsys.readouterr().err.strip() == (
+        f"{OUT}: already exists; pptx never overwrites a file"
+    )

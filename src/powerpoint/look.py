@@ -9,6 +9,7 @@ from src.styles.colour import over
 from src.styles.contract import (
     COLOR,
     FONT_METRICS,
+    OPACITY_OF,
     OPTIONAL_TOKENS,
     TEXT_ROLES,
     TOKENS,
@@ -17,9 +18,6 @@ from src.styles.contract import (
     TextRole,
 )
 from src.styles.tokens import ResolvedTokens
-
-# A translucent surface is drawn opaque: its colour composited over the slide background.
-_OPACITY_OF = {"--card": "--card-opacity", "--inset": "--inset-opacity"}
 
 
 @dataclass(frozen=True)
@@ -66,7 +64,8 @@ def look_of(tokens: ResolvedTokens) -> Look:
         for token, kind in {**TOKENS, **OPTIONAL_TOKENS}.items()
         if kind == COLOR
     }
-    for token, opacity in _OPACITY_OF.items():
+    # A translucent surface is drawn opaque: its colour composited over the slide background.
+    for token, opacity in OPACITY_OF.items():
         colours[token] = over(
             colours[token], tokens.opacity(opacity), background.stops[0]
         )

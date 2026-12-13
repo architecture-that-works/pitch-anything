@@ -56,6 +56,8 @@ OPTIONAL_TOKENS: dict[str, str] = {
     "--font-body-fallback": OFFICE_FONT,
     "--font-mono-fallback": OFFICE_FONT,
 }
+# Each translucent surface and the opacity token it is painted at.
+OPACITY_OF: dict[str, str] = {"--card": "--card-opacity", "--inset": "--inset-opacity"}
 
 
 @dataclass(frozen=True)

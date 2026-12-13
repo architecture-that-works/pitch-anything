@@ -50,7 +50,9 @@ class FakeFiles:
     def write_text(self, path: Path, text: str) -> None:
         self.writes[path] = text
 
-    def write_bytes(self, path: Path, data: bytes) -> None:
+    def create_bytes(self, path: Path, data: bytes) -> None:
+        if self.exists(path) or path in self.binary:
+            raise FileExistsError(path)
         self.binary[path] = data
 
 

@@ -8,6 +8,8 @@ from src.styles.contract import FontMetrics
 EMU_PER_PT = 12700
 # Characters at least as wide as a capital in a sans-serif face.
 _WIDE = frozenset("mwMW@%&")
+# Office's default tab stops are an inch apart, so a tab advances at most one inch.
+_TAB_STOP_EMU = 914400
 
 
 def advance(char: str, metrics: FontMetrics) -> float:
@@ -20,9 +22,16 @@ def width(text: str, metrics: FontMetrics, size_pt: float) -> float:
     return sum(advance(c, metrics) for c in text) * size_pt * EMU_PER_PT
 
 
+def _span(text: str, metrics: FontMetrics, size_pt: float) -> float:
+    """The width of ``text`` with each tab taken as a whole default tab stop, its widest."""
+    tabs = text.count("\t")
+    return width(text.replace("\t", ""), metrics, size_pt) + tabs * _TAB_STOP_EMU
+
+
 def count_lines(text: str, metrics: FontMetrics, size_pt: float, box_emu: int) -> int:
     """The lines ``text`` takes in a box ``box_emu`` wide: each paragraph (a line of ``text``)
-    wrapped greedily at spaces, a word wider than the box broken between characters."""
+    wrapped greedily at spaces, every space counted (indentation and runs included), a word wider
+    than the box broken between characters."""
     return sum(
         _paragraph_lines(paragraph, metrics, size_pt, box_emu)
         for paragraph in text.split("\n")
@@ -32,12 +41,15 @@ def count_lines(text: str, metrics: FontMetrics, size_pt: float, box_emu: int) -
 def _paragraph_lines(
     paragraph: str, metrics: FontMetrics, size_pt: float, box_emu: int
 ) -> int:
+    # Split on single spaces, as Office keeps them: leading indentation and each space in a run
+    # still take a full advance (an empty word between two spaces adds just its space).
     lines, used = 1, 0.0
     space = width(" ", metrics, size_pt)
-    for word in paragraph.split():
-        need = width(word, metrics, size_pt)
-        if used and used + space + need <= box_emu:
-            used += space + need
+    for index, word in enumerate(paragraph.split(" ")):
+        need = _span(word, metrics, size_pt)
+        step = need if index == 0 else space + need
+        if used + step <= box_emu:
+            used += step
             continue
         if used:
             lines += 1
@@ -47,7 +59,7 @@ def _paragraph_lines(
             continue
         # A word wider than the box breaks between characters, onto as many lines as it needs.
         for char in word:
-            step = width(char, metrics, size_pt)
+            step = _span(char, metrics, size_pt)
             if used and used + step > box_emu:
                 lines += 1
                 used = 0.0
