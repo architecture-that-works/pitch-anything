@@ -28,17 +28,12 @@ dev = [
 ]
 
 [tool.pytest.ini_options]
-# A layout's own test sits beside it (src/layouts/<name>/test_<name>.py).
-testpaths = ["tests", "src/layouts"]
+testpaths = ["tests"]
 # Evals call a model: opt in with `uv run pytest -m eval` (a later -m overrides this one).
 addopts = ["-m", "not eval"]
 markers = [
     "eval: runs one stage's instructions on a stored case and checks the outcome in code; calls Claude (run with -m eval)",
 ]
-
-[tool.coverage.run]
-# The tests beside the layouts are tests, not source the coverage gate measures.
-omit = ["src/layouts/*/test_*.py"]
 
 [tool.ruff]
 # docs/prototype/ is the v0.9.1 prototype kept as read-only reference (docs/prototype/README.md):
