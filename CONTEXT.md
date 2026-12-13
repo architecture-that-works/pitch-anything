@@ -20,7 +20,7 @@ One name per concept; folder, file and identifier names follow it (ADR-013). A t
 | Deck | A `deck.yaml` of slides, built into one HTML file | — |
 | Layout | The arrangement a slide names: one folder in `src/layouts/` with its field contract, markup and CSS | Written `pattern:` in a deck and "pattern" in messages; not a style |
 | Contract | What a layout declares about its fields, in the header of its template | The token contract is the styles' own (`src/styles/contract.py`) |
-| Example | A layout's deck of one slide (`example.yaml`); build it to see the layout | The rows its tests run are `tests.yaml` beside it. All examples in one deck are the catalog; no file holds it |
+| Example | A layout's deck of one slide (`example.yaml`); build it to see the layout | Its tests are in `tests/app/`, not beside it. All examples in one deck are the catalog; no file holds it |
 | Style | A named look, light or dark: a value for every token | Called "theme" in the prototype |
 | Family | A light and a dark style that belong together; `S` moves between families, `M` between light and dark | — |
 | Token | A value a style sets, such as `--accent` | — |
