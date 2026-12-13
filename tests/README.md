@@ -53,9 +53,11 @@ The coverage floor is 80% (`--cov-fail-under=80`); the `test` job fails below it
 
 ## The application's tests: time, guards and rules
 
-**Time.** The quick pass takes about 17 seconds on a laptop and has a budget of 20. A new
-layout may add 0.3 seconds. A test slower than one second says why in its docstring; two do
-today, and both start a subprocess (the first build command, a check without settings).
+**Time.** The quick pass takes about 17 seconds on an idle laptop and has a budget of 20; the
+whole pytest run takes about 5 seconds in CI and has a budget of 15. A busy machine doubles the
+laptop number, so CI is the measure. A new layout may add 0.3 seconds. A test slower than one
+second says why in its docstring; two do today, and both start a process of their own (the
+first build command, a check without settings).
 
 **Guards.** Enough coverage is defined by behaviour, not by a percentage: the suite must fail
 when one of these breaks. Each was broken once on purpose to see its guard fail.
@@ -74,6 +76,7 @@ when one of these breaks. Each was broken once on purpose to see its guard fail.
 | A clip up to the limit is inlined, a larger one linked | `src/layouts/demo/test_demo.py`: `test_a_clip_up_to_the_limit_is_inlined_and_plays_in_the_frame` |
 | Deck text is escaped; an unsafe link is refused | `test_build.py`: `test_slide_text_is_html_escaped`; the two link rows under `breaks` in `src/layouts/closing/tests.yaml` |
 | The schema rejects what the check rejects | `test_check.py`: `test_the_generated_schema_rejects_each_invalid_fixture` |
+| A layout file that changes is read again in the same process | `test_contract.py`: `test_a_layout_file_that_changes_is_read_again_in_the_same_process` |
 | The starter deck builds as a final deck | `test_library.py`: `test_a_library_deck_builds_as_a_final_deck` |
 | The repository keeps its shape | `test_repo_shape.py` |
 | The page presents: keys, steps, the slide link | `test_motion.py`, **as text of the script only**: no test runs the page |

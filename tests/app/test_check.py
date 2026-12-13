@@ -59,7 +59,8 @@ def test_the_generated_schema_rejects_each_invalid_fixture(name: str) -> None:
 
 
 def test_a_check_runs_where_the_settings_cannot_be_read() -> None:
-    """Only a build reads the settings (.env): a broken one stops no check."""
+    """Only a build reads the settings (.env): a broken one stops no check. Takes over a
+    second: the settings come from the environment, so the check runs in a process of its own."""
     run = subprocess.run(
         [sys.executable, "-m", "src.cli", "check", str(FIXTURES / "valid.yaml")],
         cwd=ROOT,

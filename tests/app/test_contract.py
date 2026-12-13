@@ -333,6 +333,25 @@ def test_a_folder_without_its_own_template_is_not_a_layout(tmp_path: Path) -> No
     assert list(load_layouts(FileSystem(), tmp_path)) == ["note"]
 
 
+def test_a_layout_file_that_changes_is_read_again_in_the_same_process(
+    tmp_path: Path,
+) -> None:
+    """A layout is worked out once per text of its file (src/deck/layouts.py), never once per
+    name: a file that changed gives the changed layout."""
+    template = tmp_path / "note" / "note.html"
+    template.parent.mkdir()
+    contract = '<!-- contract\nfields:\n  - {name: %s, type: str, use: "the line"}\n-->\n<p></p>\n'
+    template.write_text(contract % "line", encoding="utf-8")
+    before = load_layouts(FileSystem(), tmp_path)["note"].model
+
+    template.write_text(contract % "remark", encoding="utf-8")
+    after = load_layouts(FileSystem(), tmp_path)["note"].model
+
+    assert "line" in before.model_fields
+    assert "remark" in after.model_fields
+    assert "line" not in after.model_fields
+
+
 # The contract's rules between fields (src/deck/rules.py): one vocabulary for every layout.
 
 PLACES = [

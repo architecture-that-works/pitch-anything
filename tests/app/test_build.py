@@ -266,6 +266,8 @@ def test_the_pitch_command_is_the_one_command_line() -> None:
 def test_the_first_build_command_builds_the_same_file_as_pitch_build(
     tmp_path: Path,
 ) -> None:
+    """Takes about two seconds: it starts ``python -m src.deck.build`` in a process of its own,
+    the only way to prove that the first command line still runs."""
     deck, first = tmp_path / "deck.yaml", tmp_path / "first.html"
     deck.write_text(TWO_COVERS, encoding="utf-8")
     assert main(["build", str(deck), "-o", str(tmp_path / "pitch.html")]) == 0
