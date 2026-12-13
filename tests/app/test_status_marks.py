@@ -40,19 +40,23 @@ def test_a_scorecard_measure_says_on_or_off_track_beside_its_coloured_arrow() ->
     assert "var(--danger)" in _rule(page, ".scorecard-delta.bad i")
 
 
-def test_a_brick_shows_its_ring_as_a_glyph_and_a_word_in_the_ring_s_colour() -> None:
+def test_a_brick_shows_its_ring_word_beside_a_status_border_of_its_own_style() -> None:
+    # adopt, trial, assess, hold: the prototype's mapping. Trial and assess are told apart by
+    # their colour, their glyph and their word, never by colour alone.
     rings = {
-        "adopt": ("✓", "--positive"),
-        "trial": ("◐", "--warning"),
-        "hold": ("⊘", "--danger"),
+        "adopt": ("✓", "Adopt", "solid", "--positive"),
+        "trial": ("◐", "Trial", "dashed", "--accent"),
+        "assess": ("?", "Assess", "dashed", "--warning"),
+        "hold": ("⊘", "Hold", "dotted", "--danger"),
     }
-    bricks = [{"name": ring.title(), "ring": ring} for ring in rings]
+    bricks = [{"name": f"Block {ring}", "ring": ring} for ring in rings]
     section, page = _page({"pattern": "bricks", "title": "T", "bricks": bricks})
 
-    for ring, (glyph, token) in rings.items():
-        assert f'<span aria-hidden="true">{glyph} </span>{ring}</i>' in section
+    for ring, (glyph, word, line, token) in rings.items():
+        assert f'<span aria-hidden="true">{glyph} </span>{word}</i>' in section
+        assert f"border-left: 4px {line} var({token})" in _rule(page, f".ring-{ring}")
         assert f"var({token})" in _rule(page, f".ring-{ring} .brick-ring span")
-    assert 'class="brick"' not in section  # every brick here carries its ring
+    assert 'class="brick"' not in section  # every brick carries its ring
 
 
 def test_an_option_mark_is_a_shape_and_a_word_in_its_status_colour() -> None:

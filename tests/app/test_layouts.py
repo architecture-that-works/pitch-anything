@@ -46,8 +46,9 @@ HIDDEN_KEYS = {"pattern", "notes"}
 # a link target, an index, a file.
 NOT_SHOWN = {
     "agenda": {"current"},
-    "bricks": {"link", "columns"},
-    "canvas": {"type", "box", "style", "align", "shape", "fill", "stroke", "role"},
+    # A brick's ring is shown as its word (Adopt), not as the raw value.
+    "bricks": {"ring"},
+    "canvas": {"kind", "x", "y", "w", "h", "shape", "fill", "stroke", "role"},
     "closing": {"url"},
     "demo": {"poster"},
     "execsummary": {"signal"},
@@ -67,7 +68,19 @@ BREAKS: dict[str, dict[str, tuple[str, Any, str]]] = {
         "negative decimals": ("decimals", -1, "'decimals' must be at least 0"),
     },
     "bricks": {
+        "missing title": ("title", None, "'title' is required"),
         "missing list": ("bricks", None, "'bricks' is required"),
+        "missing ring": ("bricks.0.ring", None, "'bricks[1].ring' is required"),
+        "a link": (
+            "bricks.0.link",
+            "https://example.org",
+            "unknown key 'link' in 'bricks[1]'",
+        ),
+        "over its budget": (
+            "bricks.0.use",
+            " ".join(["word"] * 100),
+            "168 words; the budget is 120",
+        ),
         "unknown ring": (
             "bricks.0.ring",
             "maybe",
@@ -75,16 +88,24 @@ BREAKS: dict[str, dict[str, tuple[str, Any, str]]] = {
         ),
     },
     "canvas": {
-        "missing title": ("title", None, "'title' is required"),
-        "three numbers in a box": (
-            "elements.0.box",
-            [1, 2, 3],
-            "'elements[1].box' must have 4 to 4 items",
+        "missing elements": ("elements", None, "'elements' is required"),
+        "a box past the slide": (
+            "elements.0.w",
+            101,
+            "'elements[1].w' must be at most 100",
         ),
         "a fill that is no token": (
-            "elements.2.fill",
+            "elements.1.fill",
             "red",
-            "'elements[3].fill' must be one of none, card, inset, accent",
+            (
+                "'elements[2].fill' must be one of bg, surface, card, inset, "
+                "kind-1-fill, kind-2-fill, kind-3-fill, kind-4-fill"
+            ),
+        ),
+        "a connector shape": (
+            "elements.1.shape",
+            "arrow",
+            "'elements[2].shape' must be one of rect, round, ellipse",
         ),
     },
     "checklist": {
@@ -192,12 +213,19 @@ BREAKS: dict[str, dict[str, tuple[str, Any, str]]] = {
         "missing panel line": ("action.head", "", "'action.head' is required"),
     },
     "terminal": {
-        "missing list": ("lines", None, "'lines' is required"),
+        "missing lines": ("lines", None, "'lines' is required"),
+        "missing title": ("title", None, "'title' is required"),
         "a line both command and output": (
             "lines.0.out",
             "built",
-            "'lines[1]' must hold exactly one of cmd, out, comment",
+            "'lines[1]' must hold exactly one of cmd, out",
         ),
+        "a comment line": (
+            "lines.0.comment",
+            "note",
+            "unknown key 'comment' in 'lines[1]'",
+        ),
+        "a window title": ("window", "build box", "unknown field 'window'"),
     },
     "trend": {
         "missing axis": ("x", None, "'x' is required"),
