@@ -38,6 +38,24 @@ def test_every_fill_and_stroke_a_shape_may_name_reads_the_token_of_that_name() -
             assert f"{prop}: var(--{value})" in rule[1], (key, value)
 
 
+def test_a_line_shape_draws_in_its_stroke_colour_not_the_transparent_border() -> None:
+    # The shape's own border is forced transparent; the line is its ::before, which must
+    # read the colour the stroke class sets, or a line shape shows nothing in any style.
+    rule = re.search(r"\.shape-line::before \{([^}]*)\}", TEMPLATE)
+    assert rule
+    assert "border-top: 2px solid currentColor" in rule[1]
+    assert "inherit" not in rule[1]
+    for value in _choices("stroke"):
+        if value == "none":
+            continue
+        stroke = re.search(rf"\.stroke-{value} \{{([^}}]*)\}}", TEMPLATE)
+        assert stroke and f"; color: var(--{value})" in stroke[1], value
+
+    section = _build({"type": "shape", "shape": "line", "stroke": "accent",
+                      "box": [10, 50, 30, 2]})  # fmt: skip
+    assert "shape-line" in section and "stroke-accent" in section
+
+
 def test_an_element_sits_at_its_percent_box_and_a_shape_carries_its_tokens() -> None:
     section = _build(
         {"type": "shape", "shape": "ellipse", "fill": "accent", "stroke": "danger",
