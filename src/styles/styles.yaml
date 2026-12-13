@@ -30,7 +30,9 @@ styles:
     --font-display: '"Space Grotesk", ui-sans-serif, system-ui, sans-serif'
     --font-body: "Inter, ui-sans-serif, system-ui, sans-serif"
     --font-mono: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
-    --positive: "#34D399" # status marks: 3:1 on the slide and the card (ADR-008)
+    # Status marks: 3:1 on the slide and the card (ADR-008). Provisional stand-ins until the
+    # Architecture that Works design system arrives (ADR-001).
+    --positive: "#34D399"
     --warning: "#FBBF24"
     --danger: "#F87171"
   atw-chartroom:
@@ -44,7 +46,7 @@ styles:
     --font-display: '"Space Grotesk", ui-sans-serif, system-ui, sans-serif'
     --font-body: "Inter, ui-sans-serif, system-ui, sans-serif"
     --font-mono: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
-    --positive: "#15803D"
+    --positive: "#15803D" # provisional until the design system arrives (ADR-001)
     --warning: "#B45309"
     --danger: "#B91C1C"
   neutral-dark:
@@ -59,7 +61,7 @@ styles:
     --font-body: "Inter, ui-sans-serif, system-ui, sans-serif"
     --font-mono: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
     --positive: "#4ADE80"
-    --warning: "#FACC15"
+    --warning: "#FBBF24"
     --danger: "#F87171"
   neutral-light:
     --bg: "#FFFFFF"
@@ -74,4 +76,4 @@ styles:
     --font-mono: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
     --positive: "#15803D"
     --warning: "#B45309"
-    --danger: "#DC2626"
+    --danger: "#B91C1C"

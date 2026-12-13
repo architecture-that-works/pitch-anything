@@ -185,7 +185,9 @@ A pack passes exactly the check a built-in family passes. That is the contrast p
 
 - Text must reach **4.5:1** on its surface. This includes `--accent-text` on `--bg`, on
   `--surface` and on the card.
-- Accent marks, rules and tracker states must reach **3:1** (ADR-008).
+- Accent marks, rules and tracker states must reach **3:1** (ADR-008). So must the status
+  colours `--positive`, `--warning` and `--danger`, on the background and on the card. A style
+  or pack that leaves them out gets computed defaults that pass.
 
 Brand colours often fail as text. A mid-blue accent can reach 3:1 as a rule and still fall
 short of 4.5:1 as a small kicker. In that case, set a darker `--accent-text` and keep the
