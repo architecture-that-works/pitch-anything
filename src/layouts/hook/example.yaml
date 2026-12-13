@@ -4,6 +4,7 @@ meta:
   title: The hook layout
 slides:
   - pattern: hook
+    variant: split
     kicker: Why this matters now
     headline: Every proposal we lose, we lose on the first slide
     sub: A board decides in one minute whether the next nine deserve its attention.

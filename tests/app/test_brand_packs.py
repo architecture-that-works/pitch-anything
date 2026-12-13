@@ -23,6 +23,19 @@ slides:
   - pattern: cover
     title: Our look
 """
+# The openers whose visual area is the pack's primary mark, and nothing without one.
+OPENERS = """\
+meta:
+  title: Pack openers
+slides:
+  - pattern: hook
+    variant: full-bleed
+    headline: One line
+  - pattern: profile
+    name: Alex Doe
+    role: Engineer
+"""
+MARK = '<span class="mark mark-primary" aria-hidden="true"></span>'
 
 
 # An invented brand pack, written at test time into a folder outside the source tree (ADR-009: nothing of a real organisation is stored here).
@@ -104,11 +117,14 @@ class RecordingFiles(FileSystem):
 
 
 def build(
-    tmp_path: Path, *options: str, config: Settings | None = None
+    tmp_path: Path,
+    *options: str,
+    config: Settings | None = None,
+    deck_text: str = COVER,
 ) -> tuple[int, RecordingFiles, Path]:
     deck = tmp_path / "talk" / "deck.yaml"
     deck.parent.mkdir(exist_ok=True)
-    deck.write_text(COVER, encoding="utf-8")
+    deck.write_text(deck_text, encoding="utf-8")
     out = tmp_path / "out.html"
     files = RecordingFiles()
     code = main(
@@ -186,6 +202,34 @@ def test_without_a_pack_the_built_in_styles_show_no_mark(tmp_path: Path) -> None
     page = out.read_text(encoding="utf-8")
     assert "fernhollow" not in page and "atw-night" in page
     assert '<span class="mark' not in page and "--mark-primary:" not in page
+
+
+def opener_sections(page: str) -> list[str]:
+    return [s.split("</section>")[0] for s in page.split('<section class="slide"')[1:]]
+
+
+def test_the_full_bleed_hook_and_the_profile_show_the_packs_primary_mark(
+    tmp_path: Path,
+) -> None:
+    pack = write_pack(tmp_path / "packs")
+
+    code, _, out = build(tmp_path, "--brand-pack", str(pack), deck_text=OPENERS)
+
+    assert code == 0
+    hook, profile = opener_sections(out.read_text(encoding="utf-8"))
+    assert hook.count(MARK) == 1 and profile.count(MARK) == 1
+    assert 'class="profile profile-marked"' in profile
+
+
+def test_without_a_pack_the_openers_draw_nothing_in_place_of_the_mark(
+    tmp_path: Path,
+) -> None:
+    code, _, out = build(tmp_path, deck_text=OPENERS)
+
+    assert code == 0
+    hook, profile = opener_sections(out.read_text(encoding="utf-8"))
+    assert '<span class="mark' not in hook + profile
+    assert 'class="profile"' in profile and "One line" in hook
 
 
 def _failure(

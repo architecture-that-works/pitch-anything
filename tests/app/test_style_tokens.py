@@ -92,6 +92,9 @@ def test_every_default_is_computed_from_the_required_tokens(
 
     assert list(resolved) == [*TOKENS, *OPTIONAL_TOKENS]
     assert {k: resolved[k] for k in TOKENS} == dict(t)
+    # The status tokens are contract tokens (layouts may read them); the shipped styles set
+    # their own, so their computed defaults are tested on a style that leaves them out.
+    assert set(STATUS_HUES) <= set(OPTIONAL_TOKENS)
     computed = [k for k in OPTIONAL_TOKENS if k not in STATUS_HUES]
     assert {k: resolved[k] for k in computed if not k.startswith("--kind")} == {
         "--bg-gradient": Gradient((t["--bg"], t["--bg"]), 180.0),
@@ -142,6 +145,38 @@ def test_a_status_token_left_out_is_its_hue_made_to_read_on_slide_and_card() -> 
     for token, hue in STATUS_HUES.items():
         assert resolved.colour(token) == kind_edge(hue, t["--text"], (*stops, *cards))
     assert [f for f in check_contrast(style) if f.fg in STATUS_HUES] == []
+
+
+@pytest.mark.parametrize("name", [name for name, _ in SHIPPED])
+def test_a_shipped_style_without_status_tokens_gets_defaults_that_read(
+    name: str,
+) -> None:
+    shipped = load_styles(FileSystem()).get(name)
+    kept = {k: v for k, v in shipped.optional.items() if k not in STATUS_HUES}
+    style = Style(name, shipped.tokens, kept)
+    resolved = resolve_tokens(style)
+    stops = resolved.gradient("--bg-gradient").stops
+    card, alpha = resolved.colour("--card"), resolved.opacity("--card-opacity")
+    backgrounds = (*stops, *(over(card, alpha, stop) for stop in stops))
+
+    defaults = [resolved.colour(token) for token in STATUS_HUES]
+    assert defaults == [
+        kind_edge(hue, shipped.tokens["--text"], backgrounds)
+        for hue in STATUS_HUES.values()
+    ]
+    assert len(set(defaults)) == len(STATUS_HUES)
+    assert check_contrast(style) == []
+
+
+def test_a_set_status_token_wins_and_is_checked() -> None:
+    style = load_styles(FileSystem()).get("neutral-light")
+    pale = Style(style.name, style.tokens, {"--danger": "#E0E0E0"})
+
+    assert resolve_tokens(pale).colour("--danger") == "#E0E0E0"
+    assert [str(f) for f in check_contrast(pale)] == [
+        "--danger on --bg is 1.32:1, needs 3:1",
+        "--danger on --card is 1.20:1, needs 3:1",
+    ]
 
 
 # Kind tokens (the layers layout): one edge and one tint per kind, from the Okabe-Ito hues.
@@ -298,6 +333,7 @@ BAD = [
     (_set("--card-alpha", 0.5), "token --card-alpha is not in the contract"),
     (_set("--card", "#FFFFFF80"), "token --card must be a #rrggbb colour"),
     (_set("--scrim", 12), "token --scrim must be a #rrggbb colour"),
+    (_set("--positive", "#0f0"), "token --positive must be a #rrggbb colour"),
     (_set("--card-opacity", 1.5), "token --card-opacity must be a number from 0 to 1"),
     (_set("--inset-opacity", -0.1), "--inset-opacity must be a number from 0 to 1"),
     (_set("--card-opacity", True), "token --card-opacity must be a number from 0 to 1"),

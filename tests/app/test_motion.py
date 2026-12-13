@@ -108,6 +108,50 @@ def test_the_count_up_gate_follows_the_slide_profile_then_the_deck_profile(
     assert 'data-count="40"' in pages[1] and "data-profile" not in pages[1]
 
 
+OPENERS = """\
+meta:
+  title: Opening numbers
+slides:
+  - pattern: bignum
+    profile: stage-keynote
+    value: 3
+    decimals: 1
+    prefix: "~"
+    suffix: x
+    label: faster to the first user
+  - pattern: bignum
+    value: 2.5
+    label: weeks to ship
+  - pattern: profile
+    profile: stage-keynote
+    name: Alex Doe
+    role: Engineer
+    proof:
+      - {value: 120, suffix: "+", label: services moved}
+"""
+
+
+def test_the_opener_numbers_count_up_like_the_stats_and_show_their_final_value(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "deck.yaml"
+    source.write_text(OPENERS, encoding="utf-8")
+    out = tmp_path / "openers.html"
+    assert main(["build", str(source), "-o", str(out)]) == 0
+    page = out.read_text(encoding="utf-8")
+    shaped, plain, profile = (section(page, n) for n in (1, 2, 3))
+
+    assert (
+        '<p class="bignum-num" data-count="3.0" data-prefix="~" data-suffix="x">'
+        "~3.0x</p>"
+    ) in shaped
+    assert 'data-profile="stage-keynote"' in shaped
+    assert '<p class="bignum-num" data-count="2.5">2.5</p>' in plain
+    assert "data-profile" not in plain
+    assert '<b data-count="120" data-suffix="+">120+</b>' in profile
+    assert 'data-profile="stage-keynote"' in profile
+
+
 def test_the_timeline_events_are_three_build_steps_in_the_deck_order(
     tmp_path: Path,
 ) -> None:
