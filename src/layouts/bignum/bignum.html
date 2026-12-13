@@ -4,10 +4,11 @@ fields:
   - {name: value, type: number, required: true, use: "the one number; real and sourced (the slide's source field)"}
   - {name: prefix, type: str, use: "before the number, such as a currency sign"}
   - {name: suffix, type: str, use: "after the number, such as % or a unit"}
+  - {name: decimals, type: int, min: 0, use: "the decimal places the number is shown with; left out, it is shown as written"}
   - {name: label, type: str, required: true, use: "what the number means, in a few words"}
   - {name: context, type: str, use: "one or two lines on why it matters"}
 -->
-{% set value = "%.15g"|format(s.value) %}<div class="bignum">
+{% set value = "%.*f"|format(s.decimals, s.value) if s.decimals is not none else "%.15g"|format(s.value) %}{% set profile = s.profile or deck.meta.profile %}<div class="bignum"{% if profile %} data-profile="{{ profile }}"{% endif %}>
   <p class="bignum-num" data-count="{{ value }}"{% if s.prefix %} data-prefix="{{ s.prefix }}"{% endif %}{% if s.suffix %} data-suffix="{{ s.suffix }}"{% endif %}>{{ s.prefix or "" }}{{ value }}{{ s.suffix or "" }}</p>
   <div class="bignum-text">
 {% if s.kicker %}    <p class="kicker">{{ s.kicker }}</p>
