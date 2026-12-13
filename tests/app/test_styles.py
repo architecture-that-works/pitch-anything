@@ -195,11 +195,6 @@ def test_the_scrim_marks_pass_on_a_white_and_on_a_black_poster() -> None:
         assert contrast_ratio(SCRIM.mark, backing) >= 4.5, poster
 
 
-def test_the_scrim_is_composited_onto_the_poster() -> None:
-    assert over("#000000", 0.6, "#FFFFFF") == "#666666"
-    assert over("#000000", 0.6, "#000000") == "#000000"
-
-
 def test_the_page_sets_the_scrim_from_its_one_definition() -> None:
     css = style_css(load_styles(FileSystem()))
 

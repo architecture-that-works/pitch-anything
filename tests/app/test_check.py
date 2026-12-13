@@ -102,6 +102,16 @@ def test_a_value_outside_the_allowed_list_names_the_allowed_values() -> None:
             "pattern",
         ),
     ],
+    ids=[
+        "the deck is a list",
+        "no slides",
+        "an unknown top-level key",
+        "an empty slide list",
+        "slides is text",
+        "meta is text",
+        "a slide is text",
+        "a slide names no layout",
+    ],
 )
 def test_a_malformed_deck_is_a_finding_not_a_crash(
     deck: Any, code: str, field: str
@@ -119,6 +129,7 @@ def test_a_malformed_deck_is_a_finding_not_a_crash(
         (True, "bad-type"),
         ([1], "bad-type"),
     ],
+    ids=["absent", "empty", "a boolean", "a list"],
 )
 def test_a_required_text_field_rejects_empty_and_non_text_values(
     title: Any, code: str

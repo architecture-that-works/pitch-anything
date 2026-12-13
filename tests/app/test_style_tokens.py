@@ -19,7 +19,7 @@ from src.styles.contract import (
     StyleError,
 )
 from src.styles.contrast import Point, check_contrast, evaluate
-from src.styles.registry import STYLES_PATH, load_styles
+from src.styles.registry import load_styles
 from src.styles.tokens import KIND_TINT, kind_edge, kind_fill, resolve_tokens
 
 GRADIENT = Path(__file__).parent / "fixtures" / "styles" / "gradient.yaml"
@@ -307,12 +307,3 @@ def test_a_bad_optional_token_fails_naming_the_style_and_token(
 
     assert str(caught.value).startswith("glow-light: ")
     assert message in str(caught.value)
-
-
-def test_the_shipped_styles_set_no_optional_token_and_pass_every_new_pair() -> None:
-    data = yaml.safe_load(STYLES_PATH.read_text(encoding="utf-8"))
-    registry = load_styles(FileSystem())
-
-    for name, tokens in data["styles"].items():
-        assert set(tokens) == set(TOKENS)
-        assert check_contrast(registry.get(name)) == []

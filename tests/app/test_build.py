@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 import yaml
-from fake_files import FakeFiles
+from building import DECK, OUT, FakeFiles, build_text
 
 from src.cli import main
 from src.deck import build as first_build
@@ -26,8 +26,6 @@ ROOT = Path(__file__).parents[2]
 LAYOUT_NAMES = ", ".join(sorted(load_layouts(FileSystem())))
 STYLES = load_styles(FileSystem())
 STYLE_NAMES = ", ".join(sorted(STYLES.styles))
-DECK = Path("/decks/deck.yaml")
-OUT = Path("/decks/build/deck.html")
 
 TWO_COVERS = """\
 meta:
@@ -43,15 +41,10 @@ slides:
 """
 
 
-def build(deck_text: str) -> tuple[int, FakeFiles]:
-    files = FakeFiles({DECK: deck_text})
-    return main(["build", str(DECK)], files), files
-
-
 def test_a_two_slide_deck_builds_into_one_offline_html_file(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    code, files = build(TWO_COVERS)
+    code, files = build_text(TWO_COVERS)
 
     assert code == 0
     assert list(files.writes) == [OUT]
@@ -67,7 +60,7 @@ def test_a_two_slide_deck_builds_into_one_offline_html_file(
 
 
 def test_the_page_script_navigates_from_the_keyboard_and_shows_progress() -> None:
-    _, files = build(TWO_COVERS)
+    _, files = build_text(TWO_COVERS)
     page = files.writes[OUT]
 
     keys = ("ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp", "PageUp", "PageDown")
@@ -80,7 +73,7 @@ def test_the_page_script_navigates_from_the_keyboard_and_shows_progress() -> Non
 
 
 def test_each_slide_is_a_section_with_its_number_and_title() -> None:
-    _, files = build(TWO_COVERS)
+    _, files = build_text(TWO_COVERS)
     page = files.writes[OUT]
 
     assert '<main id="deck">' in page
@@ -93,7 +86,7 @@ def test_each_slide_is_a_section_with_its_number_and_title() -> None:
 
 
 def test_optional_cover_fields_render_only_when_present() -> None:
-    _, files = build(TWO_COVERS)
+    _, files = build_text(TWO_COVERS)
     first, second = files.writes[OUT].split('id="slide-2"')
 
     assert '<p class="kicker">Q3</p>' in first
@@ -105,7 +98,7 @@ def test_optional_cover_fields_render_only_when_present() -> None:
 
 def test_slide_text_is_html_escaped() -> None:
     deck = TWO_COVERS.replace("Opening act", "<b>Bold & co</b>")
-    _, files = build(deck)
+    _, files = build_text(deck)
     page = files.writes[OUT]
 
     assert "<b>Bold" not in page
@@ -115,7 +108,7 @@ def test_slide_text_is_html_escaped() -> None:
 def test_a_deck_without_meta_title_fails_and_writes_nothing(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    code, files = build("meta: {}\nslides:\n  - pattern: cover\n    title: A\n")
+    code, files = build_text("meta: {}\nslides:\n  - pattern: cover\n    title: A\n")
 
     assert code != 0
     assert files.writes == {}
@@ -205,7 +198,7 @@ SLIDE = "  - pattern: cover\n    title: A\n"
 def test_an_invalid_deck_fails_naming_the_field_and_writes_nothing(
     deck_text: str, message: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    code, files = build(deck_text)
+    code, files = build_text(deck_text)
 
     assert code == 1
     assert files.writes == {}
@@ -301,7 +294,7 @@ slides:
 
 
 def styled(style: str) -> str:
-    code, files = build(COVER.format(style=style))
+    code, files = build_text(COVER.format(style=style))
     assert code == 0
     return files.writes[OUT]
 
@@ -359,7 +352,7 @@ def test_slide_markup_is_identical_whichever_style_the_deck_starts_in() -> None:
     assert "One look, four styles" in slides(pages[0])
     assert (
         styled("atw-night")
-        == build(COVER.replace("  style: {style}\n", ""))[1].writes[OUT]
+        == build_text(COVER.replace("  style: {style}\n", ""))[1].writes[OUT]
     )
 
 

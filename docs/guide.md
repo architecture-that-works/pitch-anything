@@ -83,7 +83,7 @@ organisation is ever written into this repository (ADR-009). That covers its col
 and its name, in tests, fixtures and documents alike.
 
 The example below is an invented brand, *Fernhollow Studio*. The tests write the same pack
-into a temporary folder at run time (`tests/app/brand_pack.py`).
+into a temporary folder at run time (`write_pack` in `tests/app/test_brand_packs.py`).
 
 ### The folder
 
@@ -212,15 +212,13 @@ one of the pack's styles. With no pack named, the build carries the built-in fam
 
 ## Add a layout
 
-A layout is one folder in `src/layouts/`. The build and the tests find it there; no other file
-lists the layouts, so adding one changes no shared file.
+A layout is one folder in `src/layouts/`. The build and the tests find it there; no file lists
+the layouts.
 
 ```text
 src/layouts/<name>/
-├── <name>.html       # the contract header, the markup and the layout's own CSS (required)
-├── example.yaml      # a deck of one slide that shows the layout (required)
-├── tests.yaml        # what the layout tests check on the example (optional)
-└── test_<name>.py    # only when the layout has behaviour of its own (optional)
+├── <name>.html       # the contract header, the markup and the layout's own CSS
+└── example.yaml      # a deck of one slide that shows the layout
 ```
 
 Copy a small one to start from, such as `src/layouts/statement/`.
@@ -249,20 +247,22 @@ poster, sits beside it in the folder. Build it to look at the layout:
 uv run pitch build src/layouts/<name>/example.yaml -o build/<name>.html
 ```
 
-**`tests.yaml`** holds what the layout tests check on the example besides building it:
+**The tests** live in `tests/app/`, never in the folder. `tests/app/test_layouts.py` builds
+every example and looks for its text on the page without naming the layout. It has two tables
+for what only your layout needs:
 
-- `breaks`: rows that each change the example slide (`set`, a path such as `cards.1.tag` with
-  its new value, positions counted from 0; or `without`, fields to leave out) and name in
-  `fails` the one line the build must then print.
-- `not_shown`: fields that steer the layout or name a file or a link target, so their value is
-  not text on the slide.
+- `BREAKS`: a change to the example slide that must fail the build. A row is the path changed
+  (such as `cards.1.tag`, positions counted from 0), the value put there (`None` leaves the
+  field out) and the one line the build must then print.
+- `NOT_SHOWN`: a field that steers the layout or names a file or a link target, so its value
+  is not text on the slide.
 
-**`test_<name>.py`** is for behaviour only this layout has. Its name must not be the name of a
-test file in `tests/app/`: pytest imports test files by name. Code that a template calls, such
-as a geometry helper, is a function of the renderer in `src/html/`, not a file in the folder.
+Behaviour only this layout has gets a test file of its own, `tests/app/test_<name>.py`. Code
+that a template calls, such as a geometry helper, is a function of the renderer in
+`src/html/`, not a file in the folder.
 
 Then run the layout tests. They build the example, look for its text on the page, run each
-`breaks` row and check that the CSS reads tokens only:
+`BREAKS` row and check that the CSS reads tokens only:
 
 ```bash
 uv run pytest tests/app/test_layouts.py tests/app/test_repo_shape.py

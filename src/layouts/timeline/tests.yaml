@@ -1,7 +1,0 @@
-# What the layout tests (tests/app/test_layouts.py) check on the timeline example besides
-# building it and finding its text in the page.
-# Each row changes the example slide and names the one line the build then fails with.
-breaks:
-  - case: missing record key
-    set: {events.0.title: ""}
-    fails: "'events[1].title' is required"

@@ -2,13 +2,12 @@
 ``journey`` overview and its mirrored close, and the tracker the page draws on every slide
 with a ``station``. All checked on the built HTML text (ADR-012)."""
 
-import copy
 import re
 from pathlib import Path
 from typing import Any
 
 import pytest
-import yaml
+from building import build_deck, changed, sections
 from jsonschema import Draft202012Validator
 
 from src.cli import main
@@ -30,18 +29,6 @@ def four_stations() -> dict[str, Any]:
     return read_deck(FileSystem(), FIXTURES / "four_stations.yaml")
 
 
-def build(tmp_path: Path, deck: dict[str, Any]) -> tuple[int, str]:
-    source = tmp_path / "deck.yaml"
-    source.write_text(yaml.safe_dump(deck, sort_keys=False), encoding="utf-8")
-    out = tmp_path / "deck.html"
-    code = main(["build", str(source), "-o", str(out)])
-    return code, out.read_text(encoding="utf-8") if out.exists() else ""
-
-
-def sections(page: str) -> list[str]:
-    return [s.split("</section>")[0] for s in page.split('<section class="slide"')[1:]]
-
-
 def tracker(section: str) -> list[tuple[str, str]]:
     """Each tracker element of a slide: its station and its state, read from the markup."""
     found = TRACKER.findall(section)
@@ -52,7 +39,7 @@ def tracker(section: str) -> list[tuple[str, str]]:
 def test_four_stations_build_into_an_overview_a_tracker_per_station_and_a_mirrored_close(
     tmp_path: Path,
 ) -> None:
-    code, page = build(tmp_path, four_stations())
+    code, page = build_deck(tmp_path, four_stations())
 
     assert code == 0
     overview, *_, close = sections(page)
@@ -75,7 +62,7 @@ def test_four_stations_build_into_an_overview_a_tracker_per_station_and_a_mirror
 def test_each_station_slide_lights_its_own_station_with_earlier_passed_and_later_upcoming(
     tmp_path: Path,
 ) -> None:
-    _, page = build(tmp_path, four_stations())
+    _, page = build_deck(tmp_path, four_stations())
     with_station = [s for s in sections(page) if 'data-tracker="journey"' in s]
 
     assert len(with_station) == 4
@@ -87,7 +74,7 @@ def test_each_station_slide_lights_its_own_station_with_earlier_passed_and_later
 
 
 def test_a_slide_without_a_station_carries_no_tracker(tmp_path: Path) -> None:
-    _, page = build(tmp_path, four_stations())
+    _, page = build_deck(tmp_path, four_stations())
     side_note = sections(page)[3]
 
     assert "A side note" in side_note
@@ -105,7 +92,7 @@ def _rule(css: str, selector: str) -> dict[str, str]:
 def test_the_three_tracker_states_differ_by_fill_and_by_outline_not_colour_alone(
     tmp_path: Path,
 ) -> None:
-    _, page = build(tmp_path, four_stations())
+    _, page = build_deck(tmp_path, four_stations())
     rules = {
         state: _rule(page, f".tracker__station--{state}")
         for state in ("passed", "current", "upcoming")
@@ -161,34 +148,18 @@ def test_a_deck_with_an_unknown_station_builds_nothing(
 ) -> None:
     deck = read_deck(FileSystem(), FIXTURES / "unknown_station.yaml")
 
-    assert build(tmp_path, deck) == (1, "")
+    assert build_deck(tmp_path, deck) == (1, "")
     assert "unknown station 'nowhere'" in capsys.readouterr().err
 
 
-def _broken(path: str, value: Any) -> dict[str, Any]:
-    """The four-station deck with ``value`` set at ``path`` (``slides.6.lessons.Team``);
-    ``None`` removes the key."""
-    deck = copy.deepcopy(four_stations())
-    *parents, last = path.split(".")
-    target: Any = deck
-    for part in parents:
-        target = target[int(part) if part.isdigit() else part]
-    key: Any = int(last) if last.isdigit() else last
-    if value is None:
-        del target[key]
-    else:
-        target[key] = value
-    return deck
-
-
 def _no_journey() -> dict[str, Any]:
-    deck = _broken("meta.journey", None)
+    deck = changed(four_stations(), "meta.journey", None)
     deck["slides"] = deck["slides"][1:2]
     return deck
 
 
 def _journey_without_meta() -> dict[str, Any]:
-    deck = _broken("meta.journey", None)
+    deck = changed(four_stations(), "meta.journey", None)
     deck["slides"] = deck["slides"][:1]
     return deck
 
@@ -208,46 +179,52 @@ STATION = {"name": "Extra"}
             "slide 1 (journey): the 'journey' layout needs 'journey' in meta",
         ),
         (
-            _broken("slides.6.lessons.Team", None),
+            changed(four_stations(), "slides.6.lessons.Team", None),
             "slide 7 (journey): 'lessons' needs a lesson for station 'Team'",
         ),
         (
-            _broken("slides.6.lessons.Moon", "Too far"),
+            changed(four_stations(), "slides.6.lessons.Moon", "Too far"),
             (
                 "slide 7 (journey): unknown station 'Moon' in 'lessons'; "
                 "known stations: Market, Sector, Team, Listener"
             ),
         ),
         (
-            _broken("slides.6.lessons.Team", ["a", "b"]),
+            changed(four_stations(), "slides.6.lessons.Team", ["a", "b"]),
             "slide 7 (journey): 'lessons.Team' must be string",
         ),
         (
-            _broken("meta.journey.stations", [{"name": "A"}, {"name": "B"}]),
+            changed(
+                four_stations(), "meta.journey.stations", [{"name": "A"}, {"name": "B"}]
+            ),
             "meta: 'journey.stations' must have 3 to 6 items",
         ),
         (
-            _broken("meta.journey.stations", [{"name": str(n)} for n in range(7)]),
+            changed(
+                four_stations(),
+                "meta.journey.stations",
+                [{"name": str(n)} for n in range(7)],
+            ),
             "meta: 'journey.stations' must have 3 to 6 items",
         ),
         (
-            _broken("meta.journey.stations.3.name", "Team"),
+            changed(four_stations(), "meta.journey.stations.3.name", "Team"),
             "meta: 'journey.stations' must be unique by name",
         ),
         (
-            _broken("meta.journey.stations.3.name", ""),
+            changed(four_stations(), "meta.journey.stations.3.name", ""),
             "meta: 'journey.stations[4].name' is required",
         ),
         (
-            _broken("meta.journey.picture", "spiral"),
+            changed(four_stations(), "meta.journey.picture", "spiral"),
             "meta: 'journey.picture' must be one of nested, line",
         ),
         (
-            _broken("meta.journey.colour", "red"),
+            changed(four_stations(), "meta.journey.colour", "red"),
             "meta: unknown key 'colour' in 'journey'",
         ),
         (
-            _broken("meta.journey.stations.0.icon", "globe"),
+            changed(four_stations(), "meta.journey.stations.0.icon", "globe"),
             "meta: unknown key 'icon' in 'journey.stations[1]'",
         ),
     ],
@@ -272,17 +249,17 @@ def test_a_broken_journey_fails_the_build_naming_it(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    assert build(tmp_path, deck) == (1, "")
+    assert build_deck(tmp_path, deck) == (1, "")
     err = capsys.readouterr().err
     assert err.count("\n") == 1
     assert err == f"deck.yaml: {message}\n"
 
 
 def test_an_overview_needs_no_lessons(tmp_path: Path) -> None:
-    deck = _broken("slides.6.mirror", False)
+    deck = changed(four_stations(), "slides.6.mirror", False)
     deck["slides"][6]["lessons"] = {"Team": "Only one"}
 
-    code, page = build(tmp_path, deck)
+    code, page = build_deck(tmp_path, deck)
 
     assert code == 0
     assert '<p class="journey-lesson"' not in page
@@ -290,14 +267,14 @@ def test_an_overview_needs_no_lessons(tmp_path: Path) -> None:
 
 
 def test_station_names_and_lessons_are_html_escaped(tmp_path: Path) -> None:
-    deck = _broken("meta.journey.stations.2.name", '<b>"Team"</b>')
+    deck = changed(four_stations(), "meta.journey.stations.2.name", '<b>"Team"</b>')
     deck["slides"][4]["station"] = '<b>"Team"</b>'
     deck["slides"][6]["lessons"] = {
         **{k: v for k, v in deck["slides"][6]["lessons"].items() if k != "Team"},
         '<b>"Team"</b>': "<i>small</i> & quick",
     }
 
-    code, page = build(tmp_path, deck)
+    code, page = build_deck(tmp_path, deck)
 
     assert code == 0
     assert "<b>" not in page and "<i>small" not in page
@@ -322,7 +299,7 @@ def test_a_line_journey_draws_one_row_with_the_middle_station_lit(
         ],
     }
 
-    code, page = build(tmp_path, deck)
+    code, page = build_deck(tmp_path, deck)
 
     assert code == 0
     first, second = sections(page)
@@ -355,7 +332,7 @@ def test_a_timeline_of_years_gets_its_lessons_in_reverse(
         ],
     }
 
-    code, page = build(tmp_path, deck)
+    code, page = build_deck(tmp_path, deck)
 
     assert code == 0
     now, close = sections(page)

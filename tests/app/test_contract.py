@@ -71,6 +71,7 @@ def test_a_contract_may_declare_its_own_word_budget_beside_its_fields() -> None:
         ("map", [{"a": 1}], ["a", 1, [1]]),
         ("str|map", ["a", {"a": 1}], [True, [1]]),
     ],
+    ids=["str", "int", "number", "bool", "list", "map", "str or map"],
 )
 def test_every_type_name_maps_to_a_checked_type(
     type_name: str, valid: list[Any], invalid: list[Any]
@@ -106,122 +107,126 @@ def test_values_and_keys_become_checked_choices_and_map_keys() -> None:
     assert codes == ["bad-value", "unknown-key"]
 
 
+BROKEN_CONTRACTS = [
+    ("<p>no header</p>", "no contract header"),
+    ("<!-- contract\nfields: [unclosed\n-->\n", "not valid YAML"),
+    ("<!-- contract\nname: x\n-->\n", "must hold 'fields'"),
+    ("<!-- contract\nfields: []\nname: x\n-->\n", "only 'fields', 'budget'"),
+    ("<!-- contract\nfields: []\nbudget: 0\n-->\n", "'budget' must be a word"),
+    ("<!-- contract\nfields: []\nbudget: lots\n-->\n", "'budget' must be a"),
+    ("<!-- contract\nfields: x\n-->\n", "list of mappings"),
+    (contract("{name: x, type: text, use: u}"), "unknown type 'text'"),
+    (
+        contract("{name: x, type: str, size: 3, use: u}"),
+        "unknown contract key 'size'",
+    ),
+    (
+        contract("{name: status, type: str, use: u}"),
+        "'status' is a common slide field",
+    ),
+    (contract("{name: x, type: str}"), "needs a 'use' text"),
+    (contract("{type: str, use: u}"), "needs a name"),
+    (contract("{name: x, use: u}"), "needs a type"),
+    (
+        contract("{name: x, type: str, required: yes please, use: u}"),
+        "true or false",
+    ),
+    (contract("{name: x, type: str, values: [], use: u}"), "non-empty list"),
+    (contract("{name: x, type: str, keys: [a], use: u}"), "not a map"),
+    (contract("{name: x, type: map, keys: a, use: u}"), "list of names"),
+    (contract("{name: x, type: str, items: str, use: u}"), "has items but is not"),
+    (contract("{name: x, type: str, max: 2, use: u}"), "has max but is not a list"),
+    (contract("{name: x, type: int, items: str, use: u}"), "has items but is not"),
+    (contract("{name: x, type: int, min: 3, max: 1, use: u}"), "min is above max"),
+    (contract("{name: x, type: str, in: y, use: u}"), "in must name a list field"),
+    (
+        contract(
+            "{name: k, type: list, use: u}", "{name: x, type: int, in: k, use: u}"
+        ),
+        "'x' has in but is not a str",
+    ),
+    (
+        contract("{name: x, type: int, within: title, use: u}"),
+        "within must name a list field of the layout, not 'title'",
+    ),
+    (
+        contract(
+            "{name: k, type: list, use: u}",
+            "{name: x, type: str, within: k, use: u}",
+        ),
+        "has within but is not an int",
+    ),
+    (
+        contract(
+            "{name: k, type: list, use: u}",
+            "{name: x, type: list, within: k, use: u}",
+        ),
+        "has within but is not an int or a list of two ints",
+    ),
+    (
+        contract(
+            "{name: k, type: list, use: u}",
+            "{name: x, type: list, items: str, within: k, use: u}",
+        ),
+        "has within but is not an int or a list of two ints",
+    ),
+    (
+        contract("{name: x, type: str, unique: true, use: u}"),
+        "unique must be true, on a list",
+    ),
+    (contract("{name: x, type: list, unique: 1, use: u}"), "unique must be true"),
+    (
+        contract("{name: x, type: int, span: true, use: u}"),
+        "span must be true, on an int key of a grid",
+    ),
+    (
+        contract(
+            "{name: x, type: list, grid: {rows: a}, items: {t: {type: str}}, use: u}"
+        ),
+        "grid must be a mapping of exactly rows and columns",
+    ),
+    (
+        contract(
+            "{name: r, type: list, use: u}",
+            "{name: x, type: list, grid: {rows: r, columns: r}, use: u}",
+        ),
+        "has grid but is not a list with a key table",
+    ),
+    (
+        contract(
+            "{name: x, type: list, grid: {rows: a, columns: b}, items: {t: {type: str}}, use: u}"
+        ),
+        "grid must name a list field of the layout, not 'a'",
+    ),
+    (
+        contract("{name: x, type: list, items: str, one_of: [a, b], use: u}"),
+        "one_of must list two",
+    ),
+    (
+        contract(
+            "{name: x, type: list, items: {a: {type: str}}, one_of: [a, b], use: u}"
+        ),
+        "one_of names a key its records do not have",
+    ),
+    (contract("{name: x, type: list, items: bool, use: u}"), "int or a key table"),
+    (contract("{name: x, type: list, min: -1, use: u}"), "must be counts"),
+    (contract("{name: x, type: list, max: true, use: u}"), "must be counts"),
+    (contract("{name: x, type: list, min: 3, max: 2, use: u}"), "min is above max"),
+    (
+        contract("{name: x, type: list, items: {a: {type: str, size: 1}}, use: u}"),
+        "unknown contract key 'size' in 'x.a'",
+    ),
+    (
+        contract("{name: x, type: map, keys: {a: {required: true}}, use: u}"),
+        "'x.a' needs a type",
+    ),
+]
+
+
 @pytest.mark.parametrize(
     ("text", "error"),
-    [
-        ("<p>no header</p>", "no contract header"),
-        ("<!-- contract\nfields: [unclosed\n-->\n", "not valid YAML"),
-        ("<!-- contract\nname: x\n-->\n", "must hold 'fields'"),
-        ("<!-- contract\nfields: []\nname: x\n-->\n", "only 'fields', 'budget'"),
-        ("<!-- contract\nfields: []\nbudget: 0\n-->\n", "'budget' must be a word"),
-        ("<!-- contract\nfields: []\nbudget: lots\n-->\n", "'budget' must be a"),
-        ("<!-- contract\nfields: x\n-->\n", "list of mappings"),
-        (contract("{name: x, type: text, use: u}"), "unknown type 'text'"),
-        (
-            contract("{name: x, type: str, size: 3, use: u}"),
-            "unknown contract key 'size'",
-        ),
-        (
-            contract("{name: status, type: str, use: u}"),
-            "'status' is a common slide field",
-        ),
-        (contract("{name: x, type: str}"), "needs a 'use' text"),
-        (contract("{type: str, use: u}"), "needs a name"),
-        (contract("{name: x, use: u}"), "needs a type"),
-        (
-            contract("{name: x, type: str, required: yes please, use: u}"),
-            "true or false",
-        ),
-        (contract("{name: x, type: str, values: [], use: u}"), "non-empty list"),
-        (contract("{name: x, type: str, keys: [a], use: u}"), "not a map"),
-        (contract("{name: x, type: map, keys: a, use: u}"), "list of names"),
-        (contract("{name: x, type: str, items: str, use: u}"), "has items but is not"),
-        (contract("{name: x, type: str, max: 2, use: u}"), "has max but is not a list"),
-        (contract("{name: x, type: int, items: str, use: u}"), "has items but is not"),
-        (contract("{name: x, type: int, min: 3, max: 1, use: u}"), "min is above max"),
-        (contract("{name: x, type: str, in: y, use: u}"), "in must name a list field"),
-        (
-            contract(
-                "{name: k, type: list, use: u}", "{name: x, type: int, in: k, use: u}"
-            ),
-            "'x' has in but is not a str",
-        ),
-        (
-            contract("{name: x, type: int, within: title, use: u}"),
-            "within must name a list field of the layout, not 'title'",
-        ),
-        (
-            contract(
-                "{name: k, type: list, use: u}",
-                "{name: x, type: str, within: k, use: u}",
-            ),
-            "has within but is not an int",
-        ),
-        (
-            contract(
-                "{name: k, type: list, use: u}",
-                "{name: x, type: list, within: k, use: u}",
-            ),
-            "has within but is not an int or a list of two ints",
-        ),
-        (
-            contract(
-                "{name: k, type: list, use: u}",
-                "{name: x, type: list, items: str, within: k, use: u}",
-            ),
-            "has within but is not an int or a list of two ints",
-        ),
-        (
-            contract("{name: x, type: str, unique: true, use: u}"),
-            "unique must be true, on a list",
-        ),
-        (contract("{name: x, type: list, unique: 1, use: u}"), "unique must be true"),
-        (
-            contract("{name: x, type: int, span: true, use: u}"),
-            "span must be true, on an int key of a grid",
-        ),
-        (
-            contract(
-                "{name: x, type: list, grid: {rows: a}, items: {t: {type: str}}, use: u}"
-            ),
-            "grid must be a mapping of exactly rows and columns",
-        ),
-        (
-            contract(
-                "{name: r, type: list, use: u}",
-                "{name: x, type: list, grid: {rows: r, columns: r}, use: u}",
-            ),
-            "has grid but is not a list with a key table",
-        ),
-        (
-            contract(
-                "{name: x, type: list, grid: {rows: a, columns: b}, items: {t: {type: str}}, use: u}"
-            ),
-            "grid must name a list field of the layout, not 'a'",
-        ),
-        (
-            contract("{name: x, type: list, items: str, one_of: [a, b], use: u}"),
-            "one_of must list two",
-        ),
-        (
-            contract(
-                "{name: x, type: list, items: {a: {type: str}}, one_of: [a, b], use: u}"
-            ),
-            "one_of names a key its records do not have",
-        ),
-        (contract("{name: x, type: list, items: bool, use: u}"), "int or a key table"),
-        (contract("{name: x, type: list, min: -1, use: u}"), "must be counts"),
-        (contract("{name: x, type: list, max: true, use: u}"), "must be counts"),
-        (contract("{name: x, type: list, min: 3, max: 2, use: u}"), "min is above max"),
-        (
-            contract("{name: x, type: list, items: {a: {type: str, size: 1}}, use: u}"),
-            "unknown contract key 'size' in 'x.a'",
-        ),
-        (
-            contract("{name: x, type: map, keys: {a: {required: true}}, use: u}"),
-            "'x.a' needs a type",
-        ),
-    ],
+    BROKEN_CONTRACTS,
+    ids=[error for _, error in BROKEN_CONTRACTS],
 )
 def test_a_broken_contract_is_a_definition_error(text: str, error: str) -> None:
     with pytest.raises(DefinitionError, match=error):
@@ -242,7 +247,7 @@ def test_two_unknown_keys_in_a_layout_map_are_unknown_keys() -> None:
     assert "'rel', 'x'" in finding.message
 
 
-@pytest.mark.parametrize("value", [None, []])
+@pytest.mark.parametrize("value", [None, []], ids=["absent", "empty"])
 def test_a_required_list_field_counts_an_empty_list_as_missing(value: Any) -> None:
     model = layout_model(
         "demo", [{"name": "x", "type": "list", "required": True, "use": "u"}]

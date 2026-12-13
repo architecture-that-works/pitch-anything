@@ -101,7 +101,7 @@ def _parse(reader: PackReader, folder: Path, data: dict[Any, Any]) -> StyleRegis
     marks = load_marks(reader, folder, data.get("marks"))
     template = data.get("pptx_template")
     if template is not None:
-        # Only checked to exist; the PowerPoint export that builds on it is a later issue.
+        # Only checked to exist: nothing reads the template yet.
         if not isinstance(template, str) or not template:
             raise StyleError("pptx_template: must name a file in the pack")
         if not reader.exists(in_pack(folder, template, "pptx_template")):

@@ -1,7 +1,0 @@
-# What the layout tests (tests/app/test_layouts.py) check on the stats example besides
-# building it and finding its text in the page.
-# Each row changes the example slide and names the one line the build then fails with.
-breaks:
-  - case: wrong kind in a record
-    set: {stats.0.value: true}
-    fails: "'stats[1].value' must be number"
