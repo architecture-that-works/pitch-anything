@@ -24,7 +24,9 @@ def test_everything_directly_under_src_has_a_module_map_row() -> None:
     assert [path for path in paths if path not in module_map] == []
 
 
-def test_every_layout_folder_holds_its_template_and_example_and_nothing_else() -> None:
+def test_every_layout_folder_holds_its_template_example_and_recorded_slide_only() -> (
+    None
+):
     for folder in (p for p in LAYOUTS_DIR.iterdir() if p.name != CACHE):
         if folder.is_file():
             # A file beside the layout folders is a partial that layouts include.
@@ -32,7 +34,7 @@ def test_every_layout_folder_holds_its_template_and_example_and_nothing_else() -
             continue
         name = folder.name
         held = {p.name for p in folder.iterdir()} - {CACHE}
-        needed = {f"{name}.html", "example.yaml"}
+        needed = {f"{name}.html", "example.yaml", "expected.html"}
         own = needed | {"tests.yaml", f"test_{name}.py"}
         # Besides its own files a folder holds only what its example names: a poster, a clip.
         (slide,) = read_deck(FileSystem(), folder / "example.yaml")["slides"]

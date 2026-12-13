@@ -5,7 +5,7 @@ in a style. Checked on the built HTML, CSS and script text (ADR-012)."""
 import re
 from pathlib import Path
 
-from test_layouts import FIRST_LAYOUTS
+from test_layouts import FIRST_LAYOUTS, LAYOUT_FILES
 
 from src.cli import main
 from src.deck.layouts import LAYOUTS_DIR
@@ -14,7 +14,6 @@ from src.styles.contract import OPTIONAL_TOKENS, TOKENS
 from src.styles.registry import load_styles
 
 PAGE_CSS = LAYOUTS_DIR.parent / "html" / "deck.css"
-LAYOUT_FILES = sorted(LAYOUTS_DIR.glob("**/*.html"), key=lambda p: p.name)
 # The layouts the first talks were written with: which of them move is pinned below. A later
 # layout declares its own motion in its own folder.
 FIRST_FILES = [p for p in LAYOUT_FILES if p.stem in FIRST_LAYOUTS]

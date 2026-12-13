@@ -1,10 +1,13 @@
 """Every layout of a talk (src/layouts/, ADR-002, ADR-005), checked from its own folder: its
 ``example.yaml``, a deck of one slide, builds into a page that shows the slide's text, each
 ``breaks`` row of its ``tests.yaml`` fails the build naming the slide, and layouts read colour
-and type from the style contract tokens only. A new layout is tested by adding its folder;
-nothing here names it. All checked on the built HTML text (ADR-012)."""
+and type from the style contract tokens only. The slide the example builds is recorded beside
+it as ``expected.html``: the one place that decides a layout's markup. A new layout is tested
+by adding its folder; nothing here names it. All checked on the built HTML text (ADR-012)."""
 
 import copy
+import difflib
+import os
 import re
 import shutil
 from pathlib import Path
@@ -22,7 +25,14 @@ from src.files import FileSystem
 from src.styles.contract import MARK_SLOTS, OPTIONAL_TOKENS, SCRIM_TOKENS, TOKENS
 
 PAGE_CSS = LAYOUTS_DIR.parent / "html" / "deck.css"
-LAYOUT_FILES = sorted(LAYOUTS_DIR.glob("**/*.html"), key=lambda p: p.name)
+# The slide a layout's example builds, recorded in the layout's folder. Set RECORD_PAGES=1 to
+# record anew what the examples build now (docs/guide.md § Add a layout).
+RECORDED = "expected.html"
+RECORDING = os.environ.get("RECORD_PAGES") == "1"
+LAYOUT_FILES = sorted(
+    (p for p in LAYOUTS_DIR.glob("**/*.html") if p.name != RECORDED),
+    key=lambda p: p.name,
+)
 KNOWN = sorted(load_layouts(FileSystem()))
 # The layouts the first talks were written with: the floor a later change may not sink below.
 FIRST_LAYOUTS = {
@@ -128,6 +138,34 @@ def test_the_example_of_a_layout_builds_as_it_is_written(
     assert main(["build", str(source), "-o", str(out)]) == 0
     assert capsys.readouterr().out == f"wrote {out} (1 slides)\n"
     assert f'data-pattern="{name}"' in out.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("name", KNOWN)
+def test_the_example_of_a_layout_builds_the_slide_recorded_beside_it(
+    name: str, tmp_path: Path
+) -> None:
+    recorded = LAYOUTS_DIR / name / RECORDED
+    code, page = build(tmp_path, single(name))
+    (section,) = sections(page)
+    slide = '<section class="slide"' + section.split("</section>")[0] + "</section>\n"
+    if RECORDING:
+        recorded.write_text(slide, encoding="utf-8", newline="\n")
+    was = recorded.read_text(encoding="utf-8") if recorded.exists() else ""
+    change = "".join(
+        difflib.unified_diff(
+            was.splitlines(keepends=True),
+            slide.splitlines(keepends=True),
+            f"{name}/{RECORDED}",
+            "built now",
+        )
+    )
+
+    assert code == 0
+    assert not change, (
+        f"the {name} example no longer builds the slide recorded beside it.\n{change}\n"
+        "If the change is meant, record the slide anew: run this test once with "
+        "RECORD_PAGES=1 set, and review the difference in the pull request."
+    )
 
 
 def test_the_catalog_builds_one_page_in_which_each_slide_shows_its_text(
