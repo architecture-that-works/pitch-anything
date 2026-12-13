@@ -8,9 +8,8 @@ import re
 from pathlib import Path
 from typing import Any
 
-import yaml
+from building import build_deck
 
-from src.cli import main
 from src.deck.check import visible_words
 from src.deck.contract import split_contract
 from src.deck.layouts import LAYOUTS_DIR, load_layouts, models
@@ -36,12 +35,7 @@ TRACER: dict[str, Any] = {
 
 
 def build(tmp_path: Path, *slides: dict[str, Any]) -> tuple[int, str]:
-    source = tmp_path / "deck.yaml"
-    deck = {"meta": {"title": "T"}, "slides": list(slides)}
-    source.write_text(yaml.safe_dump(deck, sort_keys=False), encoding="utf-8")
-    out = tmp_path / "deck.html"
-    code = main(["build", str(source), "-o", str(out)])
-    return code, out.read_text(encoding="utf-8") if out.exists() else ""
+    return build_deck(tmp_path, {"meta": {"title": "T"}, "slides": list(slides)})
 
 
 def part(page: str, name: str) -> str:

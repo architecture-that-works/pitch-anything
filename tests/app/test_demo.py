@@ -9,54 +9,13 @@ from typing import Any
 
 import pytest
 import yaml
+from building import DECK, OUT, FakeFiles
 
 from src.cli import main
-from src.files import FileSystem
 from src.html.media import EMBED_LIMIT
 
-DECK = Path("/decks/deck.yaml")
-OUT = Path("/decks/build/deck.html")
 POSTER = b"<svg xmlns='http://www.w3.org/2000/svg'/>"
 POINTS = [{"label": f"Point {i}", "line": f"Watch step {i}."} for i in range(1, 5)]
-
-
-class FakeFiles:
-    """The deck and its media in memory, with sizes; the page's own files come from disk.
-    A read of a file not held raises as the filesystem does."""
-
-    def __init__(self, files: dict[Path, str | bytes]) -> None:
-        self.files = files
-        self.sizes: dict[Path, int] = {}
-        self.read: list[Path] = []
-        self.writes: dict[Path, str] = {}
-
-    def read_text(self, path: Path) -> str:
-        value = self.files.get(path)
-        return value if isinstance(value, str) else FileSystem().read_text(path)
-
-    def read_bytes(self, path: Path) -> bytes:
-        self.read.append(path)
-        value = self.files.get(path)
-        if not isinstance(value, bytes):
-            raise FileNotFoundError(2, "No such file or directory")
-        return value
-
-    def exists(self, path: Path) -> bool:
-        return path in self.files or FileSystem().exists(path)
-
-    def size(self, path: Path) -> int:
-        if path in self.sizes:
-            return self.sizes[path]
-        return len(self.read_bytes(path))
-
-    def list_names(self, folder: Path, suffix: str) -> list[str]:
-        return FileSystem().list_names(folder, suffix)
-
-    def list_folders(self, folder: Path) -> list[str]:
-        return FileSystem().list_folders(folder)
-
-    def write_text(self, path: Path, text: str) -> None:
-        self.writes[path] = text
 
 
 def demo(**fields: Any) -> dict[str, Any]:

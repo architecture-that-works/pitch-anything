@@ -6,13 +6,11 @@ HTML text, the exit codes and the printed lines (ADR-012)."""
 from pathlib import Path
 
 import pytest
-from fake_files import FakeFiles
+from building import DECK, OUT, FakeFiles, build_text, sections
 
 from src.cli import main
 
 TEAM = Path(__file__).parent / "fixtures" / "open_slides" / "team.yaml"
-DECK = Path("/decks/team.yaml")
-OUT = Path("/decks/build/deck.html")
 
 ALL_FINAL = """\
 meta:
@@ -31,22 +29,13 @@ def team() -> str:
     return TEAM.read_text(encoding="utf-8")
 
 
-def build(deck_text: str, *flags: str) -> tuple[int, FakeFiles]:
-    files = FakeFiles({DECK: deck_text})
-    return main(["build", str(DECK), *flags], files), files
-
-
 def owners(deck_text: str) -> tuple[int, FakeFiles]:
     files = FakeFiles({DECK: deck_text})
     return main(["owners", str(DECK)], files), files
 
 
-def sections(page: str) -> list[str]:
-    return page.split('<section class="slide"')[1:]
-
-
 def test_a_draft_build_marks_the_open_slides_and_leaves_the_final_one_clean() -> None:
-    code, files = build(team())
+    code, files = build_text(team())
 
     assert code == 0
     final, draft, brief = sections(files.writes[OUT])
@@ -61,20 +50,20 @@ def test_a_draft_build_marks_the_open_slides_and_leaves_the_final_one_clean() ->
 
 
 def test_a_review_slide_shows_a_review_chip() -> None:
-    code, files = build(team().replace("status: draft", "status: review"))
+    code, files = build_text(team().replace("status: draft", "status: review"))
 
     assert code == 0
     assert 'data-mark="owner-chip">review · Ana</span>' in files.writes[OUT]
 
 
 def test_a_chip_without_an_owner_shows_the_status_alone() -> None:
-    _, files = build(team().replace("    owner: Ana\n", ""))
+    _, files = build_text(team().replace("    owner: Ana\n", ""))
 
     assert 'data-mark="owner-chip">draft</span>' in files.writes[OUT]
 
 
 def test_one_open_slide_reads_in_the_singular() -> None:
-    _, files = build(ALL_FINAL.replace("status: final", "status: review"))
+    _, files = build_text(ALL_FINAL.replace("status: final", "status: review"))
 
     assert "Working draft — 1 open slide</p>" in files.writes[OUT]
 
@@ -82,13 +71,13 @@ def test_one_open_slide_reads_in_the_singular() -> None:
 def test_a_final_build_refuses_open_slides_naming_each_and_writes_nothing(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    code, files = build(team(), "--final")
+    code, files = build_text(team(), "--final")
 
     assert code == 1
     assert files.writes == {}
     assert capsys.readouterr().err.splitlines() == [
-        "team.yaml: slide 2 (cover): draft",
-        "team.yaml: slide 3 (brief): brief",
+        "deck.yaml: slide 2 (cover): draft",
+        "deck.yaml: slide 3 (brief): brief",
     ]
 
 
@@ -101,14 +90,14 @@ def test_a_brief_fails_a_final_build_even_when_marked_final(
         .replace("  - pattern: brief\n", "  - pattern: brief\n    status: final\n")
     )
 
-    code, files = build(deck, "--final")
+    code, files = build_text(deck, "--final")
 
     assert (code, files.writes) == (1, {})
-    assert capsys.readouterr().err.splitlines() == ["team.yaml: slide 3 (brief): brief"]
+    assert capsys.readouterr().err.splitlines() == ["deck.yaml: slide 3 (brief): brief"]
 
 
 def test_a_final_build_of_a_finished_deck_carries_no_working_mark() -> None:
-    code, files = build(ALL_FINAL, "--final")
+    code, files = build_text(ALL_FINAL, "--final")
 
     assert code == 0
     page = files.writes[OUT]
@@ -118,7 +107,7 @@ def test_a_final_build_of_a_finished_deck_carries_no_working_mark() -> None:
 
 
 def test_a_finished_deck_built_without_final_carries_no_mark_either() -> None:
-    _, files = build(ALL_FINAL)
+    _, files = build_text(ALL_FINAL)
 
     assert 'data-mark="' not in files.writes[OUT]
 

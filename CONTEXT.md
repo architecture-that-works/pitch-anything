@@ -83,7 +83,7 @@ For each kind of work, read these files before opening anything else. If an unex
 | new style family | `docs/guide.md` § Add a style, `src/styles/styles.yaml`, `src/styles/contract.py`, `tests/app/test_styles.py` |
 | brand pack | `src/styles/packs.py`, `docs/guide.md` § Load a brand pack, `tests/app/test_brand_packs.py` |
 | default-slide library (#35) | `src/library/deck.yaml`, `src/deck/layouts.py` (a loader that finds folders, to copy), `src/deck/loader.py`, `src/deck/structure.py`, `src/deck/findings.py`, `src/cli.py`, `tests/app/test_library.py` |
-| build or CLI change | `src/cli.py`, `src/html/render.py`, `tests/app/test_build.py`, `tests/app/fake_files.py` (the in-memory files its tests build from), `pyproject.toml` (`[project.scripts]`) |
+| build or CLI change | `src/cli.py`, `src/html/render.py`, `tests/app/test_build.py`, `tests/app/building.py` (the in-memory files its tests build from), `pyproject.toml` (`[project.scripts]`) |
 | strict check or a new finding | `src/deck/check.py`, `src/deck/findings.py`, `src/deck/structure.py`, `tests/app/test_check.py` |
 | the page: keys, style switch, motion, tracker | `src/html/deck.js`, `src/html/deck.css`, `src/html/shell.html`, `tests/app/test_motion.py` |
 | posters and clips | `src/html/media.py`, `src/layouts/demo/demo.html`, `src/layouts/demo/test_demo.py` |

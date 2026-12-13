@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-import yaml
+from building import build_deck, sections
 from markupsafe import escape
 
 from src.cli import main
@@ -71,19 +71,11 @@ def single(name: str, slide: dict[str, Any] | None = None) -> dict[str, Any]:
 
 
 def build(tmp_path: Path, deck: dict[str, Any]) -> tuple[int, str]:
-    source = tmp_path / "deck.yaml"
-    source.write_text(yaml.safe_dump(deck, sort_keys=False), encoding="utf-8")
     # The files the examples name (a poster) sit beside the deck, as in the layout's folder.
     for file in LAYOUTS_DIR.glob("*/*"):
         if file.is_file() and file.suffix not in TEXT_SUFFIXES:
             shutil.copy(file, tmp_path / file.name)
-    out = tmp_path / "deck.html"
-    code = main(["build", str(source), "-o", str(out)])
-    return code, out.read_text(encoding="utf-8") if out.exists() else ""
-
-
-def sections(page: str) -> list[str]:
-    return page.split('<section class="slide"')[1:]
+    return build_deck(tmp_path, deck)
 
 
 def shown(value: Any, hidden: set[str], key: str = "") -> list[str]:
