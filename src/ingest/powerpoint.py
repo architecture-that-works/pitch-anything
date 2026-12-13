@@ -31,6 +31,8 @@ _SMARTART = "http://schemas.openxmlformats.org/drawingml/2006/diagram"
 
 Kind = Literal["chart", "table", "group", "SmartArt", "media", "other"]
 Role = Literal["title", "subtitle", "body", "unplaced"]
+# What python-pptx and its XML parser raise on a malformed file or part.
+_UNREADABLE = (PythonPptxError, KeyError, ValueError, SyntaxError)
 _TITLES = {PP_PLACEHOLDER.TITLE, PP_PLACEHOLDER.CENTER_TITLE}
 # Placeholders every slide of a master may carry; their text is reported, never placed.
 _FURNITURE = {PP_PLACEHOLDER.DATE, PP_PLACEHOLDER.FOOTER, PP_PLACEHOLDER.SLIDE_NUMBER}
@@ -102,15 +104,19 @@ def read_pptx(data: bytes) -> SourceDeck:
     _guard(data)
     try:
         prs = Presentation(io.BytesIO(data))
-    except (PythonPptxError, KeyError, ValueError, SyntaxError) as err:
+    except _UNREADABLE as err:
         raise IngestError("not a PowerPoint file") from err
-    return SourceDeck(
-        title=prs.core_properties.title or "",
-        slides=tuple(_slide(s) for s in prs.slides),
-        theme=_theme(prs.slide_masters[0].part.part_related_by(RT.THEME).blob)
-        if len(prs.slide_masters)
-        else Theme(),
-    )
+    try:
+        return SourceDeck(
+            title=prs.core_properties.title or "",
+            slides=tuple(_slide(s) for s in prs.slides),
+            theme=_theme(prs.slide_masters[0].part.part_related_by(RT.THEME).blob)
+            if len(prs.slide_masters)
+            else Theme(),
+        )
+    except _UNREADABLE as err:
+        reason = next(iter(str(err).splitlines()), type(err).__name__)
+        raise IngestError(f"has a part that cannot be read ({reason})") from err
 
 
 def _guard(data: bytes) -> None:
@@ -157,7 +163,10 @@ def _slide(slide: Slide) -> SourceSlide:
     unplaced: list[Unplaced] = []
     for shape in sorted(slide.shapes, key=_order):
         if isinstance(shape, Picture):
-            pictures.append((shape.name, _image(shape)))
+            if (image := _image(shape)) is None:
+                unplaced.append(Unplaced(shape.name, "other"))
+            else:
+                pictures.append((shape.name, image))
         elif (kind := _kind(shape)) is not None:
             item = Unplaced(shape.name, kind, _carried(shape), tuple(_nested(shape)))
             unplaced.append(item)
@@ -229,16 +238,20 @@ def _nested(shape: BaseShape) -> Iterator[Image]:
     """The pictures inside a group, in reading order."""
     if isinstance(shape, GroupShape):
         for inner in sorted(shape.shapes, key=_order):
-            if isinstance(inner, Picture):
-                yield _image(inner)
+            if isinstance(inner, Picture) and (image := _image(inner)) is not None:
+                yield image
             yield from _nested(inner)
 
 
-def _image(shape: Picture) -> Image:
-    ext = shape.image.ext.lower()
-    return Image(
-        shape.image.blob, ext if re.fullmatch(r"[a-z0-9]{1,5}", ext) else "bin"
-    )
+def _image(shape: Picture) -> Image | None:
+    """The picture's bytes and the extension of the part that holds them, as stored (never
+    re-identified, so any format is kept); None for a picture linked to a file outside."""
+    rid = shape._element.blip_rId
+    if rid is None:
+        return None
+    part = shape.part.related_part(rid)
+    ext = part.partname.ext.lower()
+    return Image(part.blob, ext if re.fullmatch(r"[a-z0-9]{1,5}", ext) else "bin")
 
 
 def _theme(blob: bytes) -> Theme:

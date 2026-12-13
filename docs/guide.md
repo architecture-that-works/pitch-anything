@@ -128,7 +128,9 @@ Text longer than a layout holds (five bullets, four rows) carries on over more s
 same title and layout. A slide holding a shape a deck cannot show (a chart, table, SmartArt,
 group, video or audio) takes the fallback when that shape carries text, and that text is added
 to its bullets. Every such shape and every picture not shown is named in the report. The
-pictures inside it are still written as files.
+pictures inside it are still written as files. A picture is written in the format it was
+stored in, WebP included. A picture linked to a file outside the .pptx ("Link to File") has
+no bytes to write, so it is reported as not placed (kind `other`).
 
 The report has one line per slide: its number, title, layout, whether it took the fallback,
 and the slides it carried over to. Under that line come the shapes not placed. The report
@@ -137,7 +139,8 @@ a style of your own (see [Switch styles](#switch-styles)).
 
 The command refuses, writing nothing, when the target already holds a `deck.yaml`, or when
 the file is not a PowerPoint file. It also refuses a file over its caps (`MAX_PARTS` parts or
-`MAX_UNCOMPRESSED` bytes unpacked) and a file whose XML declares a DTD or entity. The written
+`MAX_UNCOMPRESSED` bytes unpacked), a file whose XML declares a DTD or entity, and a file
+with a part it cannot parse. A target folder that cannot be written is named on one line. The written
 deck passes `pitch check`. `pitch build` inlines its pictures, so the page stays one offline
 file.
 

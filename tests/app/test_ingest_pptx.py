@@ -14,6 +14,8 @@ from pptx_factory import (
     MAJOR_FONT,
     MINOR_FONT,
     PICTURE,
+    as_linked,
+    as_webp,
     bullets,
     chart,
     crowded,
@@ -22,6 +24,7 @@ from pptx_factory import (
     replaced,
     title_slide,
     two_columns,
+    webp,
     zipped,
 )
 
@@ -205,6 +208,45 @@ def test_tables_groups_and_extra_pictures_are_reported_and_every_picture_written
     assert all(text in page for text in ("Old lamp", "New lamp", "Since 1920"))
 
 
+def test_a_webp_picture_is_kept_as_written_and_embedded(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    image = webp()
+    data = as_webp(deck(picture("The north pier", "The pier at low tide")), image)
+
+    code, target, _, err = run(tmp_path, data, capsys)
+
+    assert (code, err) == (0, "")
+    assert written(target)["slides"][0]["visual"] == {
+        "kind": "image",
+        "src": "slide01-1.webp",
+        "caption": "The pier at low tide",
+    }
+    assert (target / "slide01-1.webp").read_bytes() == image
+    assert 'src="data:image/webp;base64,' in built(target, capsys)
+
+
+def test_a_linked_picture_is_reported_and_its_slide_still_imported(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    pier = picture("The north pier", "The pier at low tide")
+    data = as_linked(deck(pier, bullets("Next stop", "The ferry")))
+
+    code, target, out, err = run(tmp_path, data, capsys)
+
+    assert (code, err) == (0, "")
+    assert written(target)["slides"][:1] == [
+        {
+            "pattern": "split",
+            "title": "The north pier",
+            "bullets": ["The pier at low tide"],
+        }
+    ]
+    assert "(other)" in out and "not placed:" in out
+    assert sorted(p.name for p in target.iterdir()) == ["deck.yaml"]
+    assert "The pier at low tide" in built(target, capsys)
+
+
 def test_text_longer_than_a_layout_holds_continues_on_the_next_slide(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -249,6 +291,11 @@ def test_meta_title_is_the_core_title_when_the_file_has_one(
             ),
             "declares a DTD or entity",
         ),
+        (
+            "a malformed theme",
+            replaced(deck(bullets("A", "b")), "ppt/theme/theme1.xml", b"<a:theme"),
+            "has a part that cannot be read",
+        ),
     ],
 )
 def test_an_unreadable_file_fails_on_one_line_and_writes_nothing(
@@ -289,6 +336,18 @@ def test_a_missing_file_fails_on_one_line(
     err = capsys.readouterr().err
     assert code == 1
     assert err.count("\n") == 1 and err.startswith("gone.pptx: cannot be read")
+
+
+def test_a_target_that_cannot_be_written_is_named_on_one_line(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (tmp_path / "out").write_text("not a folder", encoding="utf-8")
+
+    code, target, out, err = run(tmp_path, deck(*FIVE), capsys)
+
+    assert (code, out) == (1, "")
+    assert err.count("\n") == 1 and err.startswith(f"{target}: cannot be written")
+    assert "draft.pptx" not in err
 
 
 def test_an_existing_deck_is_never_overwritten(

@@ -10,6 +10,7 @@ import zlib
 from collections.abc import Callable, Sequence
 from typing import Any
 
+from PIL import Image as PILImage
 from pptx import Presentation
 from pptx.chart.data import CategoryChartData
 from pptx.enum.chart import XL_CHART_TYPE
@@ -237,3 +238,49 @@ def crowded(title: str, cells: Sequence[str], label: str) -> SlideMaker:
         return slide
 
     return make
+
+
+def webp(width: int = 2, height: int = 1) -> bytes:
+    """A tiny valid WebP picture, made in code."""
+    out = io.BytesIO()
+    PILImage.new("RGB", (width, height), (16, 128, 192)).save(out, "WEBP")
+    return out.getvalue()
+
+
+def _parts(data: bytes) -> dict[str, bytes]:
+    with zipfile.ZipFile(io.BytesIO(data)) as source:
+        return {info.filename: source.read(info) for info in source.infolist()}
+
+
+def as_webp(data: bytes, image: bytes) -> bytes:
+    """The .pptx ``data`` with its PNG pictures stored as the WebP ``image``, as PowerPoint 365
+    keeps an inserted WebP photo (python-pptx itself cannot insert one)."""
+    parts: dict[str, bytes] = {}
+    for name, part in _parts(data).items():
+        if name.startswith("ppt/media/") and name.endswith(".png"):
+            parts[name.removesuffix(".png") + ".webp"] = image
+        elif name.endswith(".rels"):
+            parts[name] = re.sub(rb"(media/image\d+)\.png", rb"\1.webp", part)
+        elif name == "[Content_Types].xml":
+            webp_type = b'<Default Extension="webp" ContentType="image/webp"/>'
+            parts[name] = part.replace(b"<Default ", webp_type + b"<Default ", 1)
+        else:
+            parts[name] = part
+    return zipped(parts)
+
+
+def as_linked(data: bytes) -> bytes:
+    """The .pptx ``data`` with its pictures linked to a file outside it ("Link to File")
+    instead of embedded."""
+    parts: dict[str, bytes] = {}
+    for name, part in _parts(data).items():
+        if name.startswith("ppt/slides/slide"):
+            part = part.replace(b"r:embed=", b"r:link=")
+        elif name.startswith("ppt/slides/_rels/"):
+            part = re.sub(
+                rb'Target="\.\./media/image\d+\.png"',
+                b'Target="file:///pictures/pier.png" TargetMode="External"',
+                part,
+            )
+        parts[name] = part
+    return zipped(parts)

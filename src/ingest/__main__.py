@@ -2,14 +2,14 @@
 (src/ingest/importer.py). It writes ``deck.yaml`` and the slides' pictures into the target
 folder, prints the import report and exits 0. A file that cannot be read or imported, or a
 target folder that already holds a deck.yaml, prints one line to stderr, writes nothing and
-exits 1."""
+exits 1; a target folder that cannot be written prints one line naming it and exits 1."""
 
 import argparse
 import sys
 from pathlib import Path
 
 from src.files import Files, FileSystem
-from src.ingest.importer import DECK_FILE, import_pptx
+from src.ingest.importer import DECK_FILE, WriteError, import_pptx
 from src.ingest.powerpoint import IngestError
 
 
@@ -28,6 +28,9 @@ def main(argv: list[str] | None = None, files: Files | None = None) -> int:
         return 1
     try:
         report = import_pptx(files, args.source, files, args.target)
+    except WriteError as err:
+        print(err, file=sys.stderr)
+        return 1
     except OSError as err:
         print(f"{args.source.name}: cannot be read ({err.strerror})", file=sys.stderr)
         return 1

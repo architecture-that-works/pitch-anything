@@ -17,11 +17,16 @@ from src.ingest.report import ImportReport, NotPlaced, SlideReport
 DECK_FILE = "deck.yaml"
 
 
+class WriteError(Exception):
+    """The target folder could not be written; the message names it and says why."""
+
+
 def import_pptx(
     source: Reader, path: Path, files: Writer, target: Path
 ) -> ImportReport:
     """Import the .pptx at ``path`` into ``target``. OSError when it cannot be read,
-    IngestError when it cannot be imported; either way nothing is written."""
+    IngestError when it cannot be imported (nothing is written), WriteError when the target
+    cannot be written."""
     deck = read_pptx(source.read_bytes(path))
     pictures: dict[str, bytes] = {}
     slides: list[dict[str, object]] = []
@@ -54,11 +59,15 @@ def import_pptx(
     findings = check_deck(data, models(load_layouts(source)))
     if findings:
         raise IngestError(f"cannot be placed: {findings[0].message}")
-    for name, blob in pictures.items():
-        files.write_bytes(target / name, blob)
-    files.write_text(
-        target / DECK_FILE, yaml.safe_dump(data, sort_keys=False, allow_unicode=True)
-    )
+    try:
+        for name, blob in pictures.items():
+            files.write_bytes(target / name, blob)
+        files.write_text(
+            target / DECK_FILE,
+            yaml.safe_dump(data, sort_keys=False, allow_unicode=True),
+        )
+    except OSError as err:
+        raise WriteError(f"{target}: cannot be written ({err.strerror})") from err
     return ImportReport(tuple(reports), deck.theme)
 
 
