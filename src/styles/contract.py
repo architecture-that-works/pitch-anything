@@ -102,7 +102,7 @@ class Scrim:
 
 
 # The page's one scrim (ADR-008): marks on a picture lie on it, so they read on a
-# light and on a dark poster. Not a style token yet; a later styles issue may make it one.
+# light and on a dark poster.
 SCRIM = Scrim(backing="#000000", alpha=0.6, mark="#FFFFFF")
 # The page's custom properties a layout may read besides TOKENS, set from SCRIM.
 SCRIM_TOKENS = ("--scrim", "--scrim-mark")
