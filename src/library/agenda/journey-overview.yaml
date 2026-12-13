@@ -1,0 +1,6 @@
+title: The stations of the talk, drawn once
+when: Early in a talk whose deck names its stations in meta.journey; the layout draws them.
+slide:
+  pattern: journey
+  title: Where this talk goes
+  notes: Walk the stations from the widest to the closest. The tracker follows on each slide.

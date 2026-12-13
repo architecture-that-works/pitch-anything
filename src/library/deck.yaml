@@ -1,43 +1,33 @@
-# The starter deck: build it as it is, or copy it beside your talk and change it.
-#   uv run pitch build src/library/deck.yaml -o build/starter.html
-# Invented content only (ADR-009). This folder is the library: the default slides a deck will
-# use by name (issue #35) are added here, beside this deck.
+# The pitch-anything default deck: every default slide of this library once, and so every layout
+# at least once. Build it as it is, or start a talk from the slides it names:
+#   uv run pitch build src/library/deck.yaml -o build/default.html
+#   uv run pitch library            # every default slide: kind, variant, layout and title
+# It sets no meta.style, so it starts in the registry's default (Architecture that Works dark);
+# M switches to light, as does ?style=atw&mode=light. Invented content only (ADR-009).
 meta:
-  title: A talk in one file
+  title: The pitch-anything default deck
   lang: en
   author: The deck team
+  journey:
+    picture: nested
+    stations:
+      - {name: The field, line: Where every talk starts}
+      - {name: The team, line: Who builds it}
+      - {name: You, line: What you take home}
 slides:
-  - pattern: cover
-    kicker: Starter deck
-    title: A talk in one file
-    subtitle: Write the outline as text, build one page, present from any browser
-    byline: The deck team
-  - pattern: agenda
-    kicker: Today
-    title: Three steps to a talk
-    points: [Write the outline, Build the page, Present it]
-  - pattern: split
-    kicker: Step one
-    title: A slide is a layout and its fields
-    body: Each slide names one layout and fills in what that layout asks for.
-    bullets: [Pick a layout, Fill in its fields, Keep one message per slide]
-    visual:
-      kind: code
-      code: "- pattern: statement\n  text: One message per slide."
-      caption: deck.yaml
-  - pattern: cards
-    kicker: Step two
-    title: The build checks before it writes
-    cards:
-      - {tag: Fields, title: Nothing unknown, body: A field the layout does not know stops the build and names the slide.}
-      - {tag: Styles, title: Readable in every style, body: A style loads only when its colours pass the contrast check.}
-      - {tag: Output, title: One page, body: Every style and every picture sits inside the one HTML file.}
-  - pattern: statement
-    kicker: Step three
-    text: Open the page and present.
-    sub: Press M for light or dark, and S for the next style family.
-  - pattern: closing
-    kicker: Your turn
-    title: What will your first slide say?
-    sub: Copy this deck and change one slide at a time.
-    byline: The deck team
+  - use: hook/cover-with-mark
+  - use: hook/two-line-statement
+  - use: agenda/journey-overview
+  - use: agenda/road-ahead
+  - use: quote/peer-words
+  - use: chapter/chapter
+  - use: team/six-cards
+  - use: team/layer-ownership
+  - use: demo/code-beside-claim
+  - use: demo/live-clip
+  - use: metrics/three-numbers
+  - use: compare/claim-and-pushback
+  - use: roadmap/timeline
+  - use: hook/open-brief
+  - use: close/line-to-remember
+  - use: close/closing-question

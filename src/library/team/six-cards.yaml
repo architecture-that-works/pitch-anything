@@ -1,0 +1,14 @@
+title: Building blocks as cards
+when: Options, principles or building blocks of equal weight, two to six of them.
+slide:
+  pattern: cards
+  kicker: The package
+  title: Six parts, one owner each
+  cards:
+    - {tag: Intake, title: Requests, body: Every change starts as one written request.}
+    - {tag: Layouts, title: Templates, body: Each layout declares its fields at the top.}
+    - {tag: Styles, title: Tokens, body: Colours and fonts only; swap one file to rebrand.}
+    - {tag: Build, title: One page, body: Text goes in and one checked HTML file comes out.}
+    - {tag: Checks, title: Strict, body: A field nobody declared stops the build.}
+    - {tag: Review, title: Fresh eyes, body: A second reader for every round.}
+  notes: One card per part; say who owns it, not how it works.

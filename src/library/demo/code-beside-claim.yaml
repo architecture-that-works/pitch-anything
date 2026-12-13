@@ -1,0 +1,13 @@
+title: A claim with the code that proves it
+when: To explain one concept with a short code block or one number beside it.
+slide:
+  pattern: split
+  kicker: How it works
+  title: A slide is a layout and its fields
+  body: Each slide names one layout and fills in what it asks for.
+  bullets: [Pick a layout, Fill in its fields, Keep one message per slide]
+  visual:
+    kind: code
+    code: "- use: hook/two-line-statement\n  text: Our own line."
+    caption: deck.yaml
+  notes: Read the code aloud once. The bullets are the steps, not the explanation.

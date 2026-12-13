@@ -1,8 +1,11 @@
 """Every layout of a talk (src/layouts/, ADR-002, ADR-005), checked from its own folder: its
 ``example.yaml``, a deck of one slide, builds into a page that shows the slide's text, each
 change in ``BREAKS`` fails the build naming the slide, and layouts read colour and type from
-the style contract tokens only. A new layout is tested by adding its folder; only a field
-it does not show as text and a change that must fail are written here. All checked on the built HTML text (ADR-012)."""
+the style contract tokens only. Every layout together is the default deck of the library
+(src/library/deck.yaml): it builds into one page in which each slide shows its text. A new
+layout is tested by adding its folder and its default slide; only a field it does not show as
+text and a change that must fail are written here. All checked on the built HTML text
+(ADR-012)."""
 
 import re
 import shutil
@@ -16,7 +19,9 @@ from markupsafe import escape
 from src.cli import main
 from src.deck.check import visible_words
 from src.deck.layouts import LAYOUTS_DIR, load_layouts, models
+from src.deck.library import DEFAULT_DECK, LIBRARY_DIR, load_library
 from src.deck.loader import read_deck, to_deck
+from src.deck.uses import resolve_uses
 from src.files import FileSystem
 from src.styles.contract import MARK_SLOTS, OPTIONAL_TOKENS, SCRIM_TOKENS, TOKENS
 
@@ -28,7 +33,7 @@ FIRST_LAYOUTS = {
     "agenda", "brief", "cards", "chapter", "closing", "compare", "cover", "demo",
     "journey", "layers", "quote", "split", "statement", "stats", "timeline",
 }  # fmt: skip
-# A layout's own text files; anything else in its folder is a file its example names.
+# A layout's or entry's own text files; anything else beside them is a file a slide names.
 TEXT_SUFFIXES = {".html", ".yaml", ".py"}
 # A raw colour: a hex colour or a colour function (ADR-005); layouts use tokens instead.
 RAW_COLOUR = re.compile(
@@ -203,14 +208,12 @@ def example(name: str) -> dict[str, Any]:
     return read_deck(FileSystem(), LAYOUTS_DIR / name / "example.yaml")
 
 
-def catalog() -> dict[str, Any]:
-    """One deck holding every layout's example slide and the deck meta those slides need."""
-    examples = [example(name) for name in KNOWN]
-    meta: dict[str, Any] = {}
-    for held in examples:
-        meta.update(held["meta"])
-    meta.update(title="The layout catalog", purpose="reference")
-    return {"meta": meta, "slides": [held["slides"][0] for held in examples]}
+def default_deck() -> dict[str, Any]:
+    """The default deck with its ``use`` slides resolved: every layout at least once."""
+    files = FileSystem()
+    deck, findings = resolve_uses(read_deck(files, DEFAULT_DECK), load_library(files))
+    assert findings == []
+    return deck
 
 
 def single(name: str, slide: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -220,10 +223,15 @@ def single(name: str, slide: dict[str, Any] | None = None) -> dict[str, Any]:
 
 
 def build(tmp_path: Path, deck: dict[str, Any]) -> tuple[int, str]:
-    # The files the examples name (a poster) sit beside the deck, as in the layout's folder.
+    # The files the examples name (a poster) sit beside the deck, as in the layout's folder,
+    # and the files the library's entries name, as beside the default deck.
     for file in LAYOUTS_DIR.glob("*/*"):
         if file.is_file() and file.suffix not in TEXT_SUFFIXES:
             shutil.copy(file, tmp_path / file.name)
+    for file in LIBRARY_DIR.glob("*/*"):
+        if file.is_file() and file.suffix not in TEXT_SUFFIXES:
+            (tmp_path / file.parent.name).mkdir(exist_ok=True)
+            shutil.copy(file, tmp_path / file.parent.name / file.name)
     return build_deck(tmp_path, deck)
 
 
@@ -270,35 +278,37 @@ def test_the_example_of_a_layout_builds_as_it_is_written(
     assert f'data-pattern="{name}"' in out.read_text(encoding="utf-8")
 
 
-def test_the_catalog_builds_one_page_in_which_each_slide_shows_its_text(
+def test_the_default_deck_builds_one_page_in_which_each_slide_shows_its_text(
     tmp_path: Path,
 ) -> None:
-    deck = catalog()
+    deck = default_deck()
 
     code, page = build(tmp_path, deck)
 
     assert code == 0
     assert list(tmp_path.glob("*.html")) == [tmp_path / "deck.html"]
     for slide, section in zip(deck["slides"], sections(page), strict=True):
-        assert f'data-pattern="{slide["pattern"]}"' in section
-        for text in shown_by(slide["pattern"]):
-            assert str(escape(text)) in section, (slide["pattern"], text)
+        pattern = slide["pattern"]
+        assert f'data-pattern="{pattern}"' in section
+        for text in shown(slide, HIDDEN_KEYS | NOT_SHOWN.get(pattern, set())):
+            assert str(escape(text)) in section, (pattern, text)
     for resource in ("<link", "@import", "url("):
         assert resource not in page
     assert page.count(" src=") == page.count(' src="data:')
 
 
 def test_a_slide_without_a_title_has_no_title_attribute(tmp_path: Path) -> None:
-    _, page = build(tmp_path, catalog())
+    _, page = build(tmp_path, default_deck())
     by_layout = {s.split('data-pattern="')[1].split('"')[0]: s for s in sections(page)}
 
     for layout in ("quote", "statement"):
         assert "data-title" not in by_layout[layout].split(">")[0]
-    assert 'data-title="Three ways forward"' in by_layout["cards"]
+    cards = next(s for s in default_deck()["slides"] if s["pattern"] == "cards")
+    assert f'data-title="{cards["title"]}"' in by_layout["cards"]
 
 
 def test_layout_text_in_records_is_html_escaped(tmp_path: Path) -> None:
-    deck = catalog()
+    deck = default_deck()
     slides = {s["pattern"]: s for s in deck["slides"]}
     slides["cards"]["cards"][0]["title"] = "<b>Bold & co</b>"
     slides["closing"]["links"][0]["url"] = 'https://example.org/?a=1&b="2"'

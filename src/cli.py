@@ -16,10 +16,17 @@ Either way it writes nothing and exits 1. While a deck is in the making, each op
 a deck with any open slide, printing one line per open slide to stderr, writing nothing and
 exiting 1; otherwise it writes no working mark.
 
+A slide may name a default slide of the library (src/library/) with ``use: <kind>/<variant>``
+and set only the fields it changes; every command resolves those slides before the strict check
+(src/deck/uses.py), and an unknown ``use`` is a finding. A library entry that cannot load prints
+one line naming it and exits 1, whatever the command.
+
 ``pitch check <deck.yaml>`` prints one line per finding and exits 1 if there is any, 0
 otherwise. ``pitch owners <deck.yaml>`` checks the deck the same way, then prints one line per
 owner with their open slides, or ``no open slides``, and exits 0. ``pitch schema [-o FILE]``
 writes the deck's JSON Schema, built from the same definition, to FILE or to stdout.
+``pitch library`` prints one line per library entry, sorted: kind, variant, layout and title,
+separated by tabs, and exits 0.
 """
 
 import argparse
@@ -30,11 +37,14 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from src.deck.check import check_deck
+from src.deck.findings import Finding
 from src.deck.layouts import load_layouts, models
+from src.deck.library import Library, load_library
 from src.deck.loader import read_deck, start_style, to_deck
 from src.deck.open_slides import open_slides, owner_lines
 from src.deck.schema import build_deck_schema
-from src.deck.structure import Deck, DeckError, SlideBase
+from src.deck.structure import Deck, DeckError, DefinitionError, SlideBase
+from src.deck.uses import resolve_uses
 from src.files import Files, FileSystem
 from src.html.media import resolve_media
 from src.html.render import load_assets, render
@@ -55,24 +65,31 @@ def main(
 ) -> int:
     args = _parser().parse_args(argv)
     files = files or FileSystem()
+    try:
+        library = load_library(files)
+    except DefinitionError as err:
+        print(err, file=sys.stderr)
+        return 1
     if args.command == "build":
         # Only a build reads the settings (.env): the other verbs run without them.
         from src.config import settings
 
-        return _build(args, files, config or settings)
+        return _build(args, files, config or settings, library)
+    if args.command == "library":
+        return _library(library)
     layouts = models(load_layouts(files))
     if args.command == "check":
-        return 0 if _checked(files, args.deck, layouts) is not None else 1
+        return 0 if _checked(files, args.deck, layouts, library) is not None else 1
     if args.command == "owners":
-        return _owners(files, args.deck, layouts)
-    return _schema(files, args.out, layouts)
+        return _owners(files, args.deck, layouts, library)
+    return _schema(files, args.out, layouts, library)
 
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="pitch",
         description="Build a deck.yaml into one HTML file, check it, list its open "
-        "slides, or write the deck JSON Schema.",
+        "slides, list the slide library, or write the deck JSON Schema.",
     )
     sub = parser.add_subparsers(dest="command", required=True)
     build = sub.add_parser(
@@ -106,10 +123,15 @@ def _parser() -> argparse.ArgumentParser:
     owners.add_argument("deck", type=Path, help="the deck's YAML file")
     schema = sub.add_parser("schema", help="write the JSON Schema for decks")
     schema.add_argument("-o", "--out", type=Path, help="output file (default: stdout)")
+    sub.add_parser(
+        "library", help="list the default slides a deck can name with use: kind/variant"
+    )
     return parser
 
 
-def _build(args: argparse.Namespace, files: Files, config: Settings) -> int:
+def _build(
+    args: argparse.Namespace, files: Files, config: Settings, library: Library
+) -> int:
     out: Path = args.out or args.deck.parent / "build" / "deck.html"
     packs = [Path.cwd() / p for p in args.brand_packs or config.brand_packs]
     try:
@@ -119,7 +141,7 @@ def _build(args: argparse.Namespace, files: Files, config: Settings) -> int:
         print(err, file=sys.stderr)
         return 1
     layouts = load_layouts(files)
-    findings = check_deck(data, models(layouts))
+    data, findings = _resolved(data, library, models(layouts))
     for finding in findings:
         print(f"{args.deck.name}: {finding.message}", file=sys.stderr)
     if findings:
@@ -156,22 +178,33 @@ def _load_registry(files: Files, packs: list[Path]) -> StyleRegistry:
     return load_packs(files, packs, styles) if packs else styles
 
 
-def _checked(files: Files, deck: Path, layouts: Models) -> dict[str, Any] | None:
-    """The deck's data when it reads and passes the strict check; otherwise prints the error
-    or one line per finding and returns None."""
+def _resolved(
+    data: Any, library: Library, layouts: Models
+) -> tuple[Any, list[Finding]]:
+    """The deck with its ``use`` slides resolved, and its findings: those of resolving, or
+    else those of the strict check of the resolved deck."""
+    data, findings = resolve_uses(data, library)
+    return data, findings or check_deck(data, layouts)
+
+
+def _checked(
+    files: Files, deck: Path, layouts: Models, library: Library
+) -> dict[str, Any] | None:
+    """The deck's resolved data when it reads and passes the strict check; otherwise prints
+    the error or one line per finding and returns None."""
     try:
         data = read_deck(files, deck)
     except DeckError as err:
         print(err)
         return None
-    findings = check_deck(data, layouts)
+    data, findings = _resolved(data, library, layouts)
     for finding in findings:
         print(finding.message)
     return None if findings else data
 
 
-def _owners(files: Files, deck: Path, layouts: Models) -> int:
-    data = _checked(files, deck, layouts)
+def _owners(files: Files, deck: Path, layouts: Models, library: Library) -> int:
+    data = _checked(files, deck, layouts, library)
     if data is None:
         return 1
     for line in owner_lines(open_slides(to_deck(data, layouts))):
@@ -179,12 +212,19 @@ def _owners(files: Files, deck: Path, layouts: Models) -> int:
     return 0
 
 
-def _schema(files: Files, out: Path | None, layouts: Models) -> int:
-    text = json.dumps(build_deck_schema(layouts), indent=2) + "\n"
+def _schema(files: Files, out: Path | None, layouts: Models, library: Library) -> int:
+    text = json.dumps(build_deck_schema(layouts, library), indent=2) + "\n"
     if out is None:
         sys.stdout.write(text)
     else:
         files.write_text(out, text)
+    return 0
+
+
+def _library(library: Library) -> int:
+    for name, entry in sorted(library.items()):
+        kind, variant = name.split("/")
+        print(f"{kind}\t{variant}\t{entry.layout}\t{entry.title}")
     return 0
 
 
