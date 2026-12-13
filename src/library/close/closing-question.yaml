@@ -1,0 +1,11 @@
+title: Close on a question, with a byline
+when: The last slide; end on a question, not on thank you.
+slide:
+  pattern: closing
+  kicker: Your turn
+  title: When did you last read your own system with fresh eyes?
+  sub: Pick one part this week and explain it to a peer.
+  byline: The deck team
+  links:
+    - {label: example.org/talk, url: "https://example.org/talk"}
+  notes: Ask, then wait. Point to the link for the slides.

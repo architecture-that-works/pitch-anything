@@ -1,0 +1,9 @@
+title: Title slide with the presenter's line
+when: The first slide of any talk; the brand pack's mark shows in its corner.
+slide:
+  pattern: cover
+  kicker: A talk on small, checked steps
+  title: Ship the map before the city
+  subtitle: What a year of rebuilding one checkout taught a small team
+  byline: The deck team
+  notes: Short intro. Say who you are in one line and what the audience will take home.

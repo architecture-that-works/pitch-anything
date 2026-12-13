@@ -1,0 +1,4 @@
+meta:
+  title: A deck naming a default slide that does not exist
+slides:
+  - use: hook/nowhere

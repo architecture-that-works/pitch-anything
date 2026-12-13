@@ -6,11 +6,12 @@ Turn a YAML outline into a single-file HTML pitch deck: slide layouts, styles an
 
 ## Run it
 
-Install the dependencies and build the starter deck:
+Install the dependencies and build the default deck, which shows every default slide of the
+library once:
 
 ```bash
 uv sync
-uv run pitch build src/library/deck.yaml -o build/starter.html
+uv run pitch build src/library/deck.yaml -o build/default.html
 ```
 
 Open the file in a browser. The arrow keys move through the slides, `M` switches between
@@ -21,6 +22,7 @@ The other commands, each run as `uv run pitch <command>`:
 - `pitch check <deck.yaml>` checks a deck strictly without building it and prints one line per finding.
 - `pitch owners <deck.yaml>` lists the slides that are not final yet, per owner.
 - `pitch schema -o deck.schema.json` writes the JSON Schema of a deck, for an editor that checks YAML.
+- `pitch library` lists the default slides a deck can name with `use: <kind>/<variant>`: kind, variant, layout and title.
 
 To write your own deck, see a layout, or add a layout or a style, read
 [the guide](docs/guide.md).
@@ -51,7 +53,7 @@ is not edited here.
 | Brand packs: a client's look from a folder outside this repository | `src/styles/packs.py`; which packs a build loads is `--brand-pack` or `BRAND_PACKS` in `.env` |
 | The HTML page: its skeleton, stylesheet and script (keys, style switch, motion, tracker) | `src/html/shell.html`, `src/html/deck.css`, `src/html/deck.js` |
 | Turning a checked deck into that page; inlining posters and clips | `src/html/render.py`, `src/html/media.py` |
-| The starter deck, and later the default slides a deck can use by name | `src/library/` |
+| The default slides a deck uses by name (`<kind>/<variant>.yaml`) and the default deck that shows each once | `src/library/`; the code that loads and resolves them is `src/deck/library.py`, `src/deck/uses.py` |
 | Your own decks | anywhere, inside or outside the repository. A build writes `build/deck.html` beside the deck unless `-o` names a file; git ignores every `build/` folder |
 | Settings read from `.env` | `src/config.py` |
 | The tests, by what the application does, and the decks they use | `tests/app/`, `tests/app/fixtures/`; a layout's own test sits in its folder |

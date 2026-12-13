@@ -27,8 +27,8 @@ slides:
     text: One message per slide.
 ```
 
-Start from the starter deck, `src/library/deck.yaml`: build it as it is, or copy it beside
-your talk and change it.
+Start from the default deck, `src/library/deck.yaml`: it shows every default slide of the
+library once (see [Start from the library](#start-from-the-library)).
 
 ```bash
 uv run pitch build talk/deck.yaml            # writes talk/build/deck.html
@@ -59,6 +59,38 @@ While a deck is in the making, a slide with `status: draft` or `status: review`,
 
 A talk with stations names them once in `meta.journey`; a slide with `station:` then shows the
 tracker, and the `journey` layout draws the overview.
+
+### Start from the library
+
+The library, `src/library/`, holds the default slides: one file per slide at
+`<kind>/<variant>.yaml`, with a one-line `title`, a one-line `when` and the complete `slide`.
+A slide in your deck names one with `use:` and sets only the fields your talk changes:
+
+```yaml
+meta:
+  title: Our quarterly review
+slides:
+  - use: hook/cover-with-mark
+    title: Our quarterly review       # replaces the default slide's title
+  - use: agenda/road-ahead
+    points: [Where we stand, What we change, What we ask]   # replaces its list
+  - use: close/closing-question
+```
+
+Each field you set replaces the default slide's field of the same name whole: a list or a map
+is never merged item by item, so `points` above holds three items, not the default's plus
+three. Every other field, notes included, comes from the library. The slide that results is
+checked like any other, and a `use:` that names no default slide fails the check naming the
+slide and the known entries of its kind. A slide without `use:` works as before.
+
+```bash
+uv run pitch library          # kind, variant, layout and title of every default slide
+```
+
+The default deck `src/library/deck.yaml` uses every default slide once. It sets no
+`meta.style`, so it starts in Architecture that Works dark; `M` or `?style=atw&mode=light`
+opens it in light. A default slide that names a file, such as the poster of `demo/live-clip`,
+names it beside the default deck: set that field to your own file.
 
 ## Switch styles
 
@@ -257,6 +289,11 @@ for what only your layout needs:
 - `NOT_SHOWN`: a field that steers the layout or names a file or a link target, so its value
   is not text on the slide.
 
+**The default slide.** A new layout adds one default slide to the library in the same pull
+request, `src/library/<kind>/<variant>.yaml` with invented content (ADR-009), and the default
+deck `src/library/deck.yaml` uses it. `tests/app/test_library.py` fails, naming the layout,
+while no default slide shows it, and `test_layouts.py` looks for its text in the default deck.
+
 Behaviour only this layout has gets a test file of its own, `tests/app/test_<name>.py`. Code
 that a template calls, such as a geometry helper, is a function of the renderer in
 `src/html/`, not a file in the folder.
@@ -265,7 +302,7 @@ Then run the layout tests. They build the example, look for its text on the page
 `BREAKS` row and check that the CSS reads tokens only:
 
 ```bash
-uv run pytest tests/app/test_layouts.py tests/app/test_repo_shape.py
+uv run pytest tests/app/test_layouts.py tests/app/test_library.py tests/app/test_repo_shape.py
 ```
 
 ## Add a style

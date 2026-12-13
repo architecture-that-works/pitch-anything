@@ -1,0 +1,10 @@
+title: A placeholder that briefs its owner
+when: While a deck is in the making, for a slide someone still has to write; it is an open slide.
+slide:
+  pattern: brief
+  owner: The deck team
+  title: One number that proves the claim
+  asks: [The claim in one line, One sourced number, Where the number comes from]
+  due: Next review
+  note: Keep it to one visual.
+  notes: Replace this slide before the deck ships; a final build refuses it.

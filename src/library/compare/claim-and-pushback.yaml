@@ -1,0 +1,12 @@
+title: What I wanted against what changed my mind
+when: To show a plan meeting pushback, two to four points side by side.
+slide:
+  pattern: compare
+  kicker: Push back, don't nod along
+  title: Where the review pushed back
+  left_label: What I wanted
+  right_label: What the review said
+  rows:
+    - {left: One tool per step, right: Keep two extras that earn their place}
+    - {left: Delete the local scripts, right: They kept us going during an outage}
+  notes: Read the left side first. Pause before each answer on the right.

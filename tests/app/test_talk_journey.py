@@ -348,5 +348,5 @@ def test_the_journey_deck_passes_the_generated_schema() -> None:
     schema = build_deck_schema(models(load_layouts(FileSystem())))
 
     assert list(Draft202012Validator(schema).iter_errors(four_stations())) == []
-    first = schema["properties"]["slides"]["items"]["allOf"][0]["then"]
+    first = schema["properties"]["slides"]["items"]["oneOf"][0]["allOf"][0]["then"]
     assert first["properties"]["station"]["anyOf"][0]["type"] == ["string", "number"]

@@ -1,0 +1,28 @@
+title: Who owns which layer, on one map
+when: To show a system's layers against its lanes and which team owns each part.
+slide:
+  pattern: layers
+  kicker: Ownership
+  title: One map, one owner per block
+  rows:
+    - {label: Channels, line: Where people meet us}
+    - {label: Services}
+    - {label: Data, line: What we keep}
+  columns:
+    - {head: Shoppers}
+    - {head: Sellers}
+    - {head: Staff}
+  cells:
+    - - {text: Web shop, kind: Built here, step: 1}
+      - {text: Seller portal, kind: Built here}
+      - {text: Back office, kind: Bought in}
+    - - {chips: [Basket, Search, Payments], kind: Built here, step: 2}
+      - {text: Listings and stock, span: 2}
+      - null
+    - - {text: Order store, span: 3, kind: Bought in, step: 3}
+      - null
+      - null
+  bars:
+    - {name: Identity and access, line: One sign-in for every lane, after: 2}
+  kinds: [Built here, Bought in]
+  notes: Follow the numbered steps. Name the owner of each block as you pass it.
