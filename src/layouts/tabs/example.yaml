@@ -1,0 +1,11 @@
+# The example of the tabs layout: a deck of one slide, invented content only (ADR-009).
+# See it: uv run pitch build src/layouts/tabs/example.yaml -o build/tabs.html
+meta:
+  title: The tabs layout
+slides:
+  - pattern: tabs
+    kicker: The options
+    title: Two ways to ship the update
+    tabs:
+      - {label: In place, title: Update every server at once, body: "Fast, with one short pause for everyone."}
+      - {label: Side by side, title: Run old and new together, body: "Slower, with no pause at all."}

@@ -12,7 +12,7 @@ Accepted
 
 The same deck must show light or dark, and Architecture that Works or a neutral style, without rewriting slides.
 
-Recorded as D-5 in the prototype plan (`docs/prototype/docs/IMPLEMENTATION-PLAN.md`).
+Recorded as D-5 in the prototype plan.
 
 ## Considered Options
 

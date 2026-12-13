@@ -12,7 +12,7 @@ Accepted (owner, 11 December 2026)
 
 The research suggested one folder per layout with its own JSON Schema. The prototype keeps one HTML file per layout with a contract header and generates one JSON Schema for the whole deck.
 
-Recorded as D-2 in the prototype plan (`docs/prototype/docs/IMPLEMENTATION-PLAN.md`).
+Recorded as D-2 in the prototype plan.
 
 ## Considered Options
 

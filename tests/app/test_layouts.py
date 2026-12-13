@@ -24,6 +24,7 @@ from src.deck.loader import read_deck, to_deck
 from src.deck.uses import resolve_uses
 from src.files import FileSystem
 from src.styles.contract import MARK_SLOTS, OPTIONAL_TOKENS, SCRIM_TOKENS, TOKENS
+from src.styles.registry import load_styles
 
 PAGE_CSS = LAYOUTS_DIR.parent / "html" / "deck.css"
 LAYOUT_FILES = sorted(LAYOUTS_DIR.glob("**/*.html"), key=lambda p: p.name)
@@ -87,6 +88,11 @@ BREAKS: dict[str, dict[str, tuple[str, Any, str]]] = {
     },
     "compare": {
         "missing list": ("rows", None, "'rows' is required"),
+    },
+    "cycle": {
+        "missing title": ("title", None, "'title' is required"),
+        "missing list": ("nodes", None, "'nodes' is required"),
+        "missing node detail": ("nodes.0.detail", "", "'nodes[1].detail' is required"),
     },
     "layers": {
         "sixth row": (
@@ -197,10 +203,18 @@ BREAKS: dict[str, dict[str, tuple[str, Any, str]]] = {
             "'stats[1].value' must be number",
         ),
     },
+    "tabs": {
+        "missing title": ("title", None, "'title' is required"),
+        "missing list": ("tabs", None, "'tabs' is required"),
+        "missing tab label": ("tabs.0.label", "", "'tabs[1].label' is required"),
+    },
     "timeline": {
         "missing record key": ("events.0.title", "", "'events[1].title' is required"),
     },
 }
+# The layouts that switch without a script: one radio and label per item, the first checked
+# (#54), and the list that holds the items.
+SWITCHING = {"tabs": "tabs", "cycle": "nodes"}
 
 
 def example(name: str) -> dict[str, Any]:
@@ -339,6 +353,48 @@ def test_a_slide_that_breaks_its_layout_fails_the_build_naming_it(
     err = capsys.readouterr().err
     assert err.count("\n") == 1
     assert err.startswith(f"deck.yaml: slide 1 ({name}): {fails}")
+
+
+@pytest.mark.parametrize("name", sorted(SWITCHING))
+def test_a_switching_layout_holds_one_radio_per_item_named_by_the_slide_index(
+    name: str, tmp_path: Path
+) -> None:
+    deck = single(name)
+    items = deck["slides"][0][SWITCHING[name]]
+    # Second in the deck: the ids follow the slide's index, never its style or text.
+    deck = {**deck, "slides": [{"pattern": "statement", "text": "First"}, _slide(name)]}
+
+    code, page = build(tmp_path, deck)
+
+    assert code == 0
+    section = sections(page)[1]
+    radios = re.findall(r"<input type=\"radio\"[^>]*>", section)
+    assert len(radios) == len(items)
+    assert section.count("<label ") == len(items)
+    for i, radio in enumerate(radios, start=1):
+        assert 'name="slide-2-choice"' in radio
+        assert f'id="slide-2-choice-{i}"' in radio
+        assert f'for="slide-2-choice-{i}"' in section
+        assert radio.endswith(" checked>") == (i == 1)
+    assert re.search(rf"\.{name}-radio:nth-of-type\(1\):checked ~ ", page)
+    for text in shown_by(name):
+        assert str(escape(text)) in section, text
+
+
+@pytest.mark.parametrize("name", sorted(SWITCHING))
+def test_a_switching_layout_s_markup_is_identical_whichever_style_starts_it(
+    name: str, tmp_path: Path
+) -> None:
+    styles = list(load_styles(FileSystem()).styles)
+    markup = set()
+    for style in styles:
+        deck = single(name)
+        code, page = build(tmp_path, {**deck, "meta": {**deck["meta"], "style": style}})
+        assert code == 0
+        markup.add(page.split('<main id="deck">')[1].split("</main>")[0])
+
+    assert len(styles) >= 4
+    assert len(markup) == 1
 
 
 def test_a_slide_naming_no_known_layout_fails_the_build_listing_the_layouts(

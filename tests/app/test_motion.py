@@ -170,6 +170,29 @@ def test_home_end_and_the_slide_hash_show_their_slide_fully_built(
     assert "activate(Number(jump[1]) - 1, true)" in js
 
 
+def test_a_slide_radio_gives_the_arrow_keys_back_to_the_slides(tmp_path: Path) -> None:
+    js = script(build(tmp_path))
+    keydown = js.split("addEventListener('keydown'")[1]
+
+    # A tab or a cycle node is a radio inside a slide: a change blurs it.
+    assert "target.type === 'radio' && !!target.closest('.slide')" in js
+    assert "if (slideRadio(e.target)) e.target.blur();" in js
+    assert js.index("addEventListener('change'") < js.index(
+        "addEventListener('keydown'"
+    )
+    # The four arrows on it skip the typing guard and run the one moves table.
+    assert "slideRadio(e.target) && e.key.startsWith('Arrow') && e.key in moves" in js
+    guard = keydown.index("if (!slideArrow(e) && typing(e.target)) return;")
+    assert guard < keydown.index("const move = moves[e.key];")
+    assert keydown.index("e.preventDefault();\n    move();") > guard
+    arrows = re.findall(r"^\s+(\w+): (?:next|prev),$", js, re.MULTILINE)
+    assert sorted(k for k in arrows if k.startswith("Arrow")) == [
+        "ArrowDown", "ArrowLeft", "ArrowRight", "ArrowUp",
+    ]  # fmt: skip
+    # Every other input keeps the typing guard.
+    assert "['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)" in js
+
+
 def test_numbers_count_up_only_on_stage_slides_and_never_under_reduced_motion(
     tmp_path: Path,
 ) -> None:

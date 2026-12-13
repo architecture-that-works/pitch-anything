@@ -12,7 +12,7 @@ Accepted
 
 Decks are presented live from a laptop, sent as files and printed. A phone reader is wanted but not now.
 
-Recorded as D-3 in the prototype plan (`docs/prototype/docs/IMPLEMENTATION-PLAN.md`).
+Recorded as D-3 in the prototype plan.
 
 ## Considered Options
 
