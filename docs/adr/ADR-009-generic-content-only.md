@@ -12,7 +12,7 @@ Accepted (owner, 11 December 2026)
 
 This repository is public. Employer models, decks and figures must not end up here.
 
-Recorded as D-9 in the prototype plan (`docs/prototype/docs/IMPLEMENTATION-PLAN.md`).
+Recorded as D-9 in the prototype plan.
 
 ## Considered Options
 
