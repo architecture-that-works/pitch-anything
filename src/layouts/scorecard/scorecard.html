@@ -1,0 +1,57 @@
+<!-- contract
+fields:
+  - {name: kicker, type: str, use: "a short line above the title"}
+  - {name: title, type: str, required: true, use: "the state of things, as a finding"}
+  - name: metrics
+    type: list
+    required: true
+    min: 2
+    max: 4
+    use: "the measures, one card each"
+    items:
+      name: {type: str, required: true, use: "what is measured"}
+      value: {type: str, required: true, use: "where it stands, with its unit"}
+      delta: {type: str, use: "how it moved, such as +5 this quarter"}
+      direction: {type: str, values: [up, down, flat], use: "which way it moved; up when left out"}
+      good: {type: bool, use: "false marks the measure off track; on track when left out"}
+      target: {type: str, use: "the target, such as target 16"}
+      spark: {type: list, items: number, min: 2, max: 12, use: "the last few values, drawn as a small line"}
+  - name: focus
+    type: map
+    use: "the one measure that needs attention, and what is done about it"
+    keys:
+      metric: {type: str, use: "the measure it is about"}
+      text: {type: str, required: true, use: "what drives it and what is done"}
+      owner: {type: str, use: "who fixes it"}
+-->
+{% set ARROW = {"up": "▲", "down": "▼", "flat": "▶"} %}<div class="scorecard">
+{% include "_heading" %}  <ol class="scorecard-cards">
+{% for k in s.metrics %}{% set off = k.good is false %}    <li class="scorecard-card{% if off %} off{% endif %}" data-enter="{{ loop.index0 }}">
+      <p class="scorecard-name">{{ k.name }}</p>
+      <p class="scorecard-value">{{ k.value }}</p>
+      <p class="scorecard-delta {{ 'bad' if off else 'good' }}"><i aria-hidden="true">{{ ARROW[k.direction or "up"] }}</i> {% if k.delta %}{{ k.delta }} · {% endif %}<span>{{ "off track" if off else "on track" }}</span></p>
+{% if k.target %}      <p class="scorecard-target">{{ k.target }}</p>
+{% endif %}{% if k.spark %}{% set hi = k.spark|max %}{% set lo = k.spark|min %}{% set span = (hi - lo) or 1 %}{% set last = k.spark|length - 1 %}      <svg class="scorecard-spark" viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true"><polyline points="{% for v in k.spark %}{{ '%.1f'|format(loop.index0 * 100 / last) }},{{ '%.1f'|format(28 - (v - lo) / span * 26) }} {% endfor %}"></polyline></svg>
+{% endif %}    </li>
+{% endfor %}  </ol>
+{% if s.focus %}  <p class="scorecard-focus"><i><span aria-hidden="true">! </span>Off track{% if s.focus.metric %} · {{ s.focus.metric }}{% endif %}</i>{{ s.focus.text }}{% if s.focus.owner %}<span class="scorecard-owner">{{ s.focus.owner }}</span>{% endif %}</p>
+{% endif %}</div>
+<style>
+.scorecard-cards { list-style: none; padding: 0; margin: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 1.6vw; }
+.scorecard-card { display: flex; flex-direction: column; gap: 0.35em; padding: 1em 1.2em; border-radius: 6px; border: 1px solid var(--card-border); border-top: 3px solid var(--positive); background: var(--card); }
+.scorecard-card.off { border-top-color: var(--danger); }
+.scorecard-name { margin: 0; font: 500 clamp(0.75rem, 1.1vw, 0.95rem)/1.25 var(--font-mono); text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.scorecard-value { margin: 0; font: 700 clamp(1.8rem, 3.8vw, 3.2rem)/1 var(--font-display); color: var(--text); font-variant-numeric: tabular-nums; }
+.scorecard-delta { margin: 0; font-size: clamp(0.85rem, 1.3vw, 1.1rem); line-height: 1.3; color: var(--text); }
+.scorecard-delta.good i { color: var(--positive); }
+.scorecard-delta.bad i { color: var(--danger); }
+.scorecard-delta span { color: var(--muted); }
+.scorecard-target { margin: 0; font-size: clamp(0.8rem, 1.2vw, 1rem); color: var(--muted); }
+.scorecard-spark { width: 100%; height: 2.4em; margin-top: auto; }
+.scorecard-spark polyline { fill: none; stroke: var(--muted); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.scorecard-card.off .scorecard-spark polyline { stroke: var(--danger); }
+.scorecard-focus { display: flex; flex-direction: column; gap: 0.3em; margin: 1.2em 0 0; padding: 0.9em 1.2em; border-left: 3px solid var(--danger); font-size: clamp(0.95rem, 1.5vw, 1.25rem); line-height: 1.4; color: var(--text); }
+.scorecard-focus i { font: normal 500 clamp(0.75rem, 1.1vw, 0.95rem)/1.2 var(--font-mono); text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.scorecard-focus i span { color: var(--danger); }
+.scorecard-owner { font: 500 clamp(0.75rem, 1.1vw, 0.95rem)/1.2 var(--font-mono); color: var(--muted); }
+</style>

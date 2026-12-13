@@ -1,0 +1,11 @@
+# The example of the hook layout: a deck of one slide, invented content only (ADR-009).
+# See it: uv run pitch build src/layouts/hook/example.yaml -o build/hook.html
+meta:
+  title: The hook layout
+slides:
+  - pattern: hook
+    kicker: Why this matters now
+    headline: Every proposal we lose, we lose on the first slide
+    sub: A board decides in one minute whether the next nine deserve its attention.
+    metric: {value: 1 min, label: to earn the next nine, compare: most decks spend it on an agenda}
+    byline: The deck team

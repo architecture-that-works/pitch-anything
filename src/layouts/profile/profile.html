@@ -1,0 +1,39 @@
+<!-- contract
+fields:
+  - {name: kicker, type: str, use: "a short line above the name"}
+  - {name: name, type: str, required: true, use: "who is talking; its first letter fills the portrait"}
+  - {name: role, type: str, required: true, use: "the role and where"}
+  - {name: line, type: str, use: "one line on what you do: proof, not adjectives"}
+  - name: proof
+    type: list
+    max: 3
+    use: "up to three numbers that earn the credibility"
+    items:
+      value: {type: number, required: true, use: "the number"}
+      prefix: {type: str, use: "before the number"}
+      suffix: {type: str, use: "after the number, such as +"}
+      label: {type: str, required: true, use: "what the number counts"}
+-->
+<div class="profile">
+  <p class="profile-portrait" aria-hidden="true">{{ s.name[:1] }}</p>
+  <div class="profile-text">
+{% if s.kicker %}    <p class="kicker">{{ s.kicker }}</p>
+{% endif %}    <h2 class="profile-name">{{ s.name }}</h2>
+    <p class="profile-role">{{ s.role }}</p>
+{% if s.line %}    <p class="lead">{{ s.line }}</p>
+{% endif %}{% if s.proof %}    <ul class="profile-proof">
+{% for p in s.proof %}{% set value = "%.15g"|format(p.value) %}      <li data-enter="{{ loop.index0 }}"><b data-count="{{ value }}"{% if p.prefix %} data-prefix="{{ p.prefix }}"{% endif %}{% if p.suffix %} data-suffix="{{ p.suffix }}"{% endif %}>{{ p.prefix or "" }}{{ value }}{{ p.suffix or "" }}</b><span>{{ p.label }}</span></li>
+{% endfor %}    </ul>
+{% endif %}  </div>
+</div>
+<style>
+.profile { display: grid; grid-template-columns: minmax(0, 0.7fr) minmax(0, 1.7fr); align-items: center; gap: 6vw; }
+.profile-portrait { justify-self: center; display: grid; place-items: center; width: min(100%, 34vh); aspect-ratio: 1; margin: 0; border-radius: 50%; border: 2px solid var(--accent); background: var(--card); font: 700 clamp(4rem, 12vh, 9rem)/1 var(--font-display); color: var(--accent-text); }
+.profile-text { display: flex; flex-direction: column; gap: 0.5em; }
+.profile-name { font-size: clamp(2.4rem, 6vw, 5rem); line-height: 1; letter-spacing: -0.03em; margin: 0; }
+.profile-role { font: 500 clamp(1.1rem, 2vw, 1.6rem)/1.3 var(--font-display); color: var(--accent-text); margin: 0; }
+.profile-proof { list-style: none; padding: 0; margin: 1em 0 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2.4vw; }
+.profile-proof li { display: flex; flex-direction: column; gap: 0.3em; padding-top: 0.8em; border-top: 1px solid var(--card-border); }
+.profile-proof b { font: 700 clamp(1.8rem, 3.6vw, 3rem)/1 var(--font-display); color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.profile-proof span { font-size: clamp(0.85rem, 1.3vw, 1.1rem); line-height: 1.4; color: var(--muted); }
+</style>

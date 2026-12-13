@@ -1,0 +1,55 @@
+<!-- contract
+budget: 90
+fields:
+  - {name: kicker, type: str, use: "a short line above the title"}
+  - {name: title, type: str, required: true, use: "the recommendation and why, in one line"}
+  - name: options
+    type: list
+    required: true
+    min: 2
+    max: 4
+    use: "the options compared, one column each"
+    items:
+      name: {type: str, required: true, use: "the option"}
+      note: {type: str, use: "a few words under its name"}
+      recommended: {type: bool, use: "mark the option you recommend"}
+  - {name: criteria, type: list, items: str, required: true, min: 2, max: 6, use: "what the options are judged on, one row each"}
+  - name: cells
+    type: list
+    required: true
+    grid: {rows: criteria, columns: options}
+    use: "one entry per criterion, each one entry per option; null leaves a place empty"
+    items:
+      rating: {type: str, values: [good, fair, poor], required: true, use: "how the option does: good, fair or poor"}
+      text: {type: str, use: "a few words on why"}
+  - {name: trade_off, type: str, required: true, use: "what we give up with the recommended option"}
+  - {name: recommended_label, type: str, use: "the badge on the recommended option; Recommended when left out"}
+-->
+<div class="options">
+{% include "_heading" %}  <table class="options-grid">
+    <thead>
+      <tr><td></td>{% for o in s.options %}<th scope="col"{% if o.recommended %} class="options-rec"{% endif %}><b>{{ o.name }}</b>{% if o.note %}<small>{{ o.note }}</small>{% endif %}{% if o.recommended %}<em class="options-badge">{{ s.recommended_label or "Recommended" }}</em>{% endif %}</th>{% endfor %}</tr>
+    </thead>
+    <tbody>
+{% for c in s.criteria %}{% set row = s.cells[loop.index0] %}      <tr><th scope="row">{{ c }}</th>{% for cell in row %}{% set o = s.options[loop.index0] %}<td{% if o.recommended %} class="options-rec"{% endif %}>{% if cell %}<span class="options-mark options-{{ cell.rating }}" aria-hidden="true"></span><span class="options-rating">{{ cell.rating }}</span>{% if cell.text %} · {{ cell.text }}{% endif %}{% endif %}</td>{% endfor %}</tr>
+{% endfor %}    </tbody>
+  </table>
+  <p class="options-trade"><i>Trade-off we accept</i>{{ s.trade_off }}</p>
+</div>
+<style>
+.options-grid { width: 100%; border-collapse: collapse; font-size: clamp(0.85rem, 1.35vw, 1.1rem); line-height: 1.35; }
+.options-grid th, .options-grid td { padding: 0.55em 0.8em; text-align: left; vertical-align: top; border-bottom: 1px solid var(--track); color: var(--muted); }
+.options-grid thead th { vertical-align: bottom; color: var(--text); }
+.options-grid thead b { display: block; font: 600 clamp(0.95rem, 1.6vw, 1.3rem)/1.2 var(--font-display); color: var(--title); }
+.options-grid thead small { display: block; color: var(--muted); }
+.options-grid tbody th { font-weight: 500; color: var(--text); }
+.options-grid .options-rec { background: var(--card); border-left: 2px solid var(--accent); border-right: 2px solid var(--accent); }
+.options-badge { display: inline-block; margin-top: 0.4em; font: normal 500 0.75em/1 var(--font-mono); text-transform: uppercase; letter-spacing: 0.08em; color: var(--accent-text); }
+.options-mark { display: inline-block; width: 0.8em; height: 0.8em; margin-right: 0.4em; border-radius: 50%; border: 2px solid currentColor; vertical-align: -0.05em; }
+.options-good { color: var(--positive); background: var(--positive); }
+.options-fair { color: var(--warning); background: linear-gradient(90deg, var(--warning) 50%, transparent 50%); }
+.options-poor { color: var(--danger); }
+.options-rating { color: var(--text); }
+.options-trade { display: flex; flex-direction: column; gap: 0.25em; margin: 1em 0 0; font-size: clamp(0.95rem, 1.5vw, 1.25rem); line-height: 1.4; color: var(--text); }
+.options-trade i { font: normal 500 clamp(0.75rem, 1.1vw, 0.95rem)/1.2 var(--font-mono); text-transform: uppercase; letter-spacing: 0.08em; color: var(--accent-text); }
+</style>

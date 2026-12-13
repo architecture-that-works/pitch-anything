@@ -60,7 +60,8 @@ Goal: the prototype's layouts render again, grouped by family, one file per layo
 
 - ADRs: ADR-002.
 - Prototype folders: the remaining `patterns/`.
-- Issues: [#9](https://github.com/architecture-that-works/pitch-anything/issues/9).
+- Issues: [#9](https://github.com/architecture-that-works/pitch-anything/issues/9),
+  [#33](https://github.com/architecture-that-works/pitch-anything/issues/33).
 
 ### Wave 4 — Library: concepts, snippets, storylines
 

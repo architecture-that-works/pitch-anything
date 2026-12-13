@@ -1,0 +1,14 @@
+# The example of the scorecard layout: a deck of one slide, invented content only (ADR-009).
+# See it: uv run pitch build src/layouts/scorecard/example.yaml -o build/scorecard.html
+meta:
+  title: The scorecard layout
+slides:
+  - pattern: scorecard
+    kicker: Quarter health
+    title: Three of four platform measures are on target; response time needs one fix
+    metrics:
+      - {name: Teams on the platform, value: "18", delta: +5 this quarter, target: target 16, spark: [4, 6, 9, 13, 18]}
+      - {name: Requests with personal data removed, value: 99.6%, delta: +0.4 points, target: target 99.5%}
+      - {name: Cost per thousand requests, value: €0.42, delta: −12%, direction: down, target: target €0.45}
+      - {name: Slowest five percent, value: 2.8 s, delta: +0.6 s, good: false, target: target 2.0 s, spark: [2.1, 2.0, 2.2, 2.5, 2.8]}
+    focus: {metric: Slowest five percent, text: "Long requests from one team drive the rise; streamed answers ship next month.", owner: The platform team}

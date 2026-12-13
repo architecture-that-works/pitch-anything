@@ -1,0 +1,39 @@
+<!-- contract
+fields:
+  - {name: kicker, type: str, use: "a short line above the title"}
+  - {name: title, type: str, required: true, use: "what the list checks"}
+  - {name: body, type: str, use: "one line under the title"}
+  - name: checks
+    type: list
+    required: true
+    min: 2
+    max: 7
+    use: "the checks, each one done"
+    items:
+      text: {type: str, required: true, use: "what is checked"}
+      note: {type: str, use: "one line on how or why"}
+  - {name: meter_label, type: str, use: "the words before the count of checks; Checked when left out"}
+-->
+<div class="checklist">
+  <div class="checklist-side">
+{% include "_heading" %}    <div class="checklist-meter">
+      <p class="checklist-count"><span>{{ s.meter_label or "Checked" }}</span><span>{{ s.checks|length }} of {{ s.checks|length }}</span></p>
+      <span class="checklist-track" aria-hidden="true"><i></i></span>
+    </div>
+  </div>
+  <ul class="checklist-list">
+{% for c in s.checks %}    <li class="checklist-item" data-enter="{{ loop.index0 }}"><span class="checklist-tick" aria-hidden="true">✓</span><div><p class="checklist-text">{{ c.text }}</p>{% if c.note %}<p class="checklist-note">{{ c.note }}</p>{% endif %}</div></li>
+{% endfor %}  </ul>
+</div>
+<style>
+.checklist { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); align-items: center; gap: 5vw; }
+.checklist-meter { display: flex; flex-direction: column; gap: 0.5em; max-width: 24rem; }
+.checklist-count { display: flex; justify-content: space-between; margin: 0; font: 500 clamp(0.8rem, 1.2vw, 1rem)/1.2 var(--font-mono); text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.checklist-track { display: block; height: 6px; border-radius: 3px; background: var(--track); overflow: hidden; }
+.checklist-track i { display: block; height: 100%; width: 100%; background: var(--bar-gradient); }
+.checklist-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 0.9em; }
+.checklist-item { display: flex; align-items: flex-start; gap: 0.9em; }
+.checklist-tick { flex: none; display: grid; place-items: center; width: 1.6em; height: 1.6em; border-radius: 50%; border: 2px solid var(--positive); color: var(--positive); font: 700 clamp(0.8rem, 1.3vw, 1.05rem)/1 var(--font-body); }
+.checklist-text { margin: 0; font: 600 clamp(1rem, 1.7vw, 1.4rem)/1.3 var(--font-display); color: var(--text); }
+.checklist-note { margin: 0.2em 0 0; font-size: clamp(0.85rem, 1.3vw, 1.1rem); line-height: 1.4; color: var(--muted); }
+</style>
