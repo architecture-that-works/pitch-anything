@@ -50,6 +50,7 @@ NOT_SHOWN = {
     "canvas": {"type", "box", "style", "align", "shape", "fill", "stroke", "role"},
     "closing": {"url"},
     "demo": {"poster"},
+    "hook": {"variant"},
     "layers": {"kind"},
     "objections": {"link"},
     "scorecard": {"direction", "spark"},
@@ -60,8 +61,10 @@ NOT_SHOWN = {
 # and the one line the build then fails with.
 BREAKS: dict[str, dict[str, tuple[str, Any, str]]] = {
     "bignum": {
+        "missing value": ("value", None, "'value' is required"),
         "missing label": ("label", None, "'label' is required"),
         "value as text": ("value", "three", "'value' must be number"),
+        "negative decimals": ("decimals", -1, "'decimals' must be at least 0"),
     },
     "bricks": {
         "missing list": ("bricks", None, "'bricks' is required"),
@@ -105,6 +108,12 @@ BREAKS: dict[str, dict[str, tuple[str, Any, str]]] = {
     },
     "hook": {
         "missing headline": ("headline", None, "'headline' is required"),
+        "unknown variant": (
+            "variant",
+            "poster",
+            "'variant' must be one of full-bleed, split, artifact",
+        ),
+        "an image": ("image", "hero.png", "unknown field 'image'"),
         "a line both command and output": (
             "artifact",
             {"lines": [{"cmd": "make", "out": "done"}]},
@@ -149,6 +158,7 @@ BREAKS: dict[str, dict[str, tuple[str, Any, str]]] = {
         ),
     },
     "profile": {
+        "missing name": ("name", None, "'name' is required"),
         "missing role": ("role", None, "'role' is required"),
         "fourth proof": (
             "proof",

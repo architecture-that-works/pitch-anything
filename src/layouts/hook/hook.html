@@ -1,19 +1,19 @@
 <!-- contract
 fields:
+  - {name: variant, type: str, values: [full-bleed, split, artifact], use: "full-bleed: the thesis alone, large, over the brand mark; split (when left out): beside one tension number; artifact: above a short terminal session"}
   - {name: kicker, type: str, use: "a short line above the headline"}
   - {name: headline, type: str, required: true, use: "the thesis: the one line that earns the next ten minutes"}
   - {name: sub, type: str, use: "one line under the headline"}
-  - {name: byline, type: str, use: "who is talking, at the foot of the text"}
   - name: metric
     type: map
-    use: "one tension number beside the thesis (an executive opening)"
+    use: "one tension number beside the thesis; shown in the split variant only"
     keys:
-      value: {type: str, required: true, use: "the number, with its unit"}
+      value: {type: str, use: "the number, with its unit"}
       label: {type: str, use: "what the number counts"}
       compare: {type: str, use: "what it is set against"}
   - name: artifact
     type: map
-    use: "a terminal beside the thesis, so the room sees it run at once"
+    use: "a terminal under the thesis, so the room sees it run at once; shown in the artifact variant only"
     keys:
       window: {type: str, use: "the name in the window bar"}
       lines:
@@ -26,29 +26,36 @@ fields:
         items:
           cmd: {type: str, use: "a command, typed after the prompt"}
           out: {type: str, use: "what the command printed"}
+  - {name: byline, type: str, use: "who is talking, at the foot of the text"}
 -->
-<div class="hook{% if s.metric or s.artifact %} hook-side{% endif %}">
-  <div class="hook-text">
+{% set variant = s.variant or "split" %}{% set metric = s.metric if variant == "split" and s.metric and (s.metric.value or s.metric.label or s.metric.compare) else none %}{% set artifact = s.artifact if variant == "artifact" else none %}<div class="hook hook-{{ variant }}{% if metric %} hook-side{% endif %}">
+{% if variant == "full-bleed" and marks.primary %}  <span class="mark mark-primary" aria-hidden="true"></span>
+{% endif %}  <div class="hook-text">
 {% if s.kicker %}    <p class="kicker">{{ s.kicker }}</p>
 {% endif %}    <h1 class="hook-headline">{{ s.headline }}</h1>
 {% if s.sub %}    <p class="lead">{{ s.sub }}</p>
 {% endif %}{% if s.byline %}    <p class="byline">{{ s.byline }}</p>
 {% endif %}  </div>
-{% if s.metric or s.artifact %}  <div class="hook-aside">
-{% if s.metric %}    <div class="hook-metric" data-enter="1">
-      <p class="hook-value">{{ s.metric.value }}</p>
-{% if s.metric.label %}      <p class="hook-label">{{ s.metric.label }}</p>
-{% endif %}{% if s.metric.compare %}      <p class="hook-compare">{{ s.metric.compare }}</p>
-{% endif %}    </div>
-{% endif %}{% if s.artifact %}{% set term = s.artifact %}{% include "_terminal" %}
+{% if metric %}  <div class="hook-metric" data-enter="1">
+{% if metric.value %}    <p class="hook-value">{{ metric.value }}</p>
+{% endif %}{% if metric.label %}    <p class="hook-label">{{ metric.label }}</p>
+{% endif %}{% if metric.compare %}    <p class="hook-compare">{{ metric.compare }}</p>
 {% endif %}  </div>
+{% endif %}{% if artifact %}  <div class="hook-term" data-enter="1">
+{% set term = artifact %}{% include "_terminal" %}
+  </div>
 {% endif %}</div>
 <style>
-.hook { display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; gap: 5vw; }
+.hook { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; gap: 5vw; }
 .hook-side { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
-.hook-text { display: flex; flex-direction: column; gap: 0.6em; }
+.hook-artifact { gap: 3vh; }
+.hook-term { width: 100%; }
+.hook-text { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 0.6em; }
 .hook-headline { font-size: clamp(2.2rem, 5.6vw, 5rem); line-height: 1.02; letter-spacing: -0.03em; max-width: 18ch; margin: 0; }
-.hook-aside { display: flex; flex-direction: column; gap: 2em; }
+.hook-full-bleed .hook-text { max-width: min(62%, 60rem); }
+.hook-full-bleed .hook-headline { font-size: clamp(3rem, 8vw, 7.5rem); line-height: 0.98; letter-spacing: -0.04em; }
+.hook-full-bleed .mark { position: absolute; right: 0; top: 50%; width: min(40%, 60vh); aspect-ratio: 1; translate: 0 -50%; opacity: 0.2; }
+.hook-full-bleed .mark-primary { background: var(--mark-primary) no-repeat center / contain; }
 .hook-metric { display: flex; flex-direction: column; gap: 0.5em; padding-left: 1.6em; border-left: 3px solid var(--accent); }
 .hook-value { font: 700 clamp(3rem, 9vw, 7.5rem)/0.9 var(--font-display); letter-spacing: -0.04em; color: var(--accent-text); margin: 0; }
 .hook-label { font: 600 clamp(1.1rem, 2vw, 1.7rem)/1.25 var(--font-display); color: var(--text); margin: 0; }

@@ -3,7 +3,8 @@ when: When a single figure makes the point; for two to four use the three-number
 slide:
   pattern: bignum
   kicker: The one number
-  value: 14
-  suffix: " days"
+  value: 2.5
+  decimals: 1
+  suffix: " weeks"
   label: from idea to the first user, down from three months
   context: Measured over the last ten changes, from the first commit to the first real request.
