@@ -12,7 +12,7 @@ Accepted
 
 Adding a theme, style, layout or slide field must be easy and visible, and a change to the YAML structure must hold on every slide of every deck.
 
-Recorded as D-6 in the prototype plan (`docs/prototype/docs/IMPLEMENTATION-PLAN.md`).
+Recorded as D-6 in the prototype plan.
 
 ## Considered Options
 
@@ -25,6 +25,6 @@ Chosen option: central definitions with strict checks, because a renamed or remo
 
 ### Confirmation
 
-* The common slide fields (prototype: `docs/prototype/design/slide.yaml`) include purpose, takeaway, source, status, owner, updated, tags and notes
+* The common slide fields (`SlideBase` in `src/deck/structure.py`) include purpose, takeaway, source, status, owner, updated, tags and notes
 * Every deck in the tests passes the strict check
 * Extending is documented in one guide

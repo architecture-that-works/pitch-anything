@@ -12,7 +12,7 @@ Accepted
 
 A keynote needs few words; comparisons, analysis and project summaries justify more. One fixed word limit is wrong for both.
 
-Recorded as D-4 in the prototype plan (`docs/prototype/docs/IMPLEMENTATION-PLAN.md`).
+Recorded as D-4 in the prototype plan.
 
 ## Considered Options
 
@@ -25,5 +25,5 @@ Chosen option: purposes, because the check then fails a dense keynote and passes
 
 ### Confirmation
 
-* Purposes are defined once (prototype: `docs/prototype/design/purposes.yaml`)
+* Purposes are defined once (`Purpose` in `src/deck/structure.py`)
 * The check reports words over the budget of the slide's purpose

@@ -12,7 +12,7 @@ Accepted
 
 C4 is Simon Brown's model for software architecture diagrams. Architecture slides drift when drawn by hand.
 
-Recorded as D-7 in the prototype plan (`docs/prototype/docs/IMPLEMENTATION-PLAN.md`).
+Recorded as D-7 in the prototype plan.
 
 ## Considered Options
 

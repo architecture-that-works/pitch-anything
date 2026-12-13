@@ -12,7 +12,7 @@ Accepted (owner, 11 December 2026)
 
 The design system's teal-500 reaches 2.3:1 on paper, below the 3:1 the engine needs for rules and markers.
 
-Recorded as D-8 in the prototype plan (`docs/prototype/docs/IMPLEMENTATION-PLAN.md`).
+Recorded as D-8 in the prototype plan.
 
 ## Considered Options
 
