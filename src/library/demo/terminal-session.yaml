@@ -4,7 +4,6 @@ slide:
   pattern: terminal
   kicker: See it run
   title: One command moves a team
-  window: platform
   lines:
     - {cmd: platform move --team payments}
     - {out: moved 3 pipelines in 40 seconds}

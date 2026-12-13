@@ -1,9 +1,9 @@
-{# A terminal window: `term` holds its window name, its prompt and its lines, each a command,
-   an output or a comment. Set `term` before including this partial. #}<div class="term">
-  <div class="term-bar"><span class="term-dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="term-window">{{ term.window or "terminal" }}</span></div>
+{# A terminal window: `term` holds its lines, each a command after a fixed $ prompt or an
+   output, and may hold a window name. Set `term` before including this partial. Text is
+   escaped by autoescape; never mark it safe. #}<div class="term">
+  <div class="term-bar"><span class="term-dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="term-window">{{ (term.window if term.window is defined else none) or "terminal" }}</span></div>
   <div class="term-body">
-{% for ln in term.lines %}{% if ln.cmd %}    <p class="term-line term-cmd"><span class="term-prompt">{{ (term.prompt if term.prompt is defined else none) or "$" }}</span> {{ ln.cmd }}</p>
-{% elif ln.comment is defined and ln.comment %}    <p class="term-line term-comment"># {{ ln.comment }}</p>
+{% for ln in term.lines %}{% if ln.cmd %}    <p class="term-line term-cmd"><span class="term-prompt">$</span> {{ ln.cmd }}</p>
 {% else %}    <p class="term-line term-out">{{ ln.out }}</p>
 {% endif %}{% endfor %}  </div>
 </div>
@@ -16,6 +16,5 @@
 .term-body { padding: 1em 1.2em; display: flex; flex-direction: column; gap: 0.2em; }
 .term-line { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); }
 .term-prompt { color: var(--accent-text); }
-.term-out, .term-comment { color: var(--muted); }
-.term-comment { font-style: italic; }
+.term-out { color: var(--muted); }
 </style>

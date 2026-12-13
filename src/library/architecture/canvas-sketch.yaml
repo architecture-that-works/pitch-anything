@@ -2,10 +2,10 @@ title: A sketch placed by hand
 when: To draw a small architecture by hand until the model-driven view exists.
 slide:
   pattern: canvas
-  title: Where builds run after the move
   elements:
-    - {type: text, style: h2, text: Where builds run after the move, box: [7, 8, 70, 12]}
-    - {type: shape, shape: round, label: Team pipelines, box: [7, 40, 24, 20]}
-    - {type: shape, shape: arrow, box: [33, 47, 10, 6]}
-    - {type: shape, shape: rect, fill: inset, stroke: accent, label: Shared platform, box: [45, 36, 26, 28]}
-    - {type: text, style: body, text: One place to patch and to watch., box: [45, 68, 40, 8]}
+    - {kind: placeholder, role: subtitle, text: Where builds run after the move, x: 7, y: 8, w: 70, h: 12}
+    - {kind: shape, shape: round, fill: card, stroke: muted, x: 7, y: 38, w: 26, h: 22}
+    - {kind: text, text: Team pipelines, x: 10, y: 45, w: 20, h: 8}
+    - {kind: shape, shape: rect, fill: inset, stroke: accent, x: 45, y: 36, w: 28, h: 26}
+    - {kind: text, text: Shared platform, x: 48, y: 45, w: 22, h: 8}
+    - {kind: text, text: One place to patch and to watch., x: 45, y: 68, w: 40, h: 8}
