@@ -7,10 +7,10 @@ of work: their goals, requirements and acceptance criteria live in the issue, ne
 backlog row is one line. It keeps the ID it had in the prototype plan, so an issue opened for it
 can be traced back.
 
-The application under `src/` was rebuilt from the v0.9.1 prototype. The complete prototype, with
-its plan, Deck Studio, exports and LikeC4 bridge, is kept at commit `19eeed2` under
-`docs/prototype/`. A wave that rebuilds one of its capabilities reads the code, examples and
-tests there.
+The application under `src/` was rebuilt from the v0.9.1 prototype. The prototype is no longer
+in the tree. Its last complete copy, with its plan, Deck Studio, exports and LikeC4 bridge, is in
+history at commit `19eeed2` under `docs/prototype/`. A wave that rebuilds one of its capabilities
+reads the code, examples and tests there.
 
 Decisions behind the waves are the ADRs in [`docs/adr/`](adr/).
 
@@ -40,21 +40,18 @@ Decisions behind the waves are the ADRs in [`docs/adr/`](adr/).
 | 4, in part | Default slides picked by name (`use:`) from the library | [#35](https://github.com/architecture-that-works/pitch-anything/issues/35) |
 | 6, in part | A deck written as an editable PowerPoint file (PA-63) | [#17](https://github.com/architecture-that-works/pitch-anything/issues/17) |
 | 9, in part | The journey overview and the progress tracker (PA-08) | [#25](https://github.com/architecture-that-works/pitch-anything/issues/25) |
-| Not in the prototype | Working marks on draft slides and a final build without them | [#26](https://github.com/architecture-that-works/pitch-anything/issues/26) |
+| Not in the prototype | Working marks on draft slides and a final build without them; a draft `deck.yaml` from a PowerPoint file | [#26](https://github.com/architecture-that-works/pitch-anything/issues/26), [#11](https://github.com/architecture-that-works/pitch-anything/issues/11) |
 
 ## Next
 
 In the order it is taken.
 
-1. PowerPoint in: a draft `deck.yaml` from a PowerPoint file
-   ([#11](https://github.com/architecture-that-works/pitch-anything/issues/11)), then a check of a
-   PowerPoint file before it is sent
-   ([#27](https://github.com/architecture-that-works/pitch-anything/issues/27); it needs #11).
+1. PowerPoint in: a check of a PowerPoint file before it is sent
+   ([#27](https://github.com/architecture-that-works/pitch-anything/issues/27)).
 2. The look: the built-in styles draw a backdrop behind every slide, from style tokens.
 3. Presenting basics: speaker notes and the source line written into the page, a notes panel, an
    overview of all slides, fullscreen, and an address that follows the slide. Then tap and swipe,
    a small control bar, a rule for narrow screens, and one slide per printed page.
-4. The prototype folder leaves the tree.
 
 ## Rebuild waves still open
 
