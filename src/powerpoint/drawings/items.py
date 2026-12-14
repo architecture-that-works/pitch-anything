@@ -3,6 +3,7 @@ panel shown, as a file has no clicks), compare, timeline and stats."""
 
 from typing import Any
 
+from src.deck.numbers import shown_number
 from src.powerpoint.canvas import Box
 from src.powerpoint.drawings.frame import (
     GAP,
@@ -101,8 +102,9 @@ def timeline(slide: Any, p: Painter) -> None:
 
 def stat_value(stat: Any) -> str:
     """The number as the page shows it: prefix, up to 15 significant digits, suffix."""
-    number = f"{value(stat, 'value'):.15g}"
-    return f"{value(stat, 'prefix') or ''}{number}{value(stat, 'suffix') or ''}"
+    return shown_number(
+        value(stat, "value"), None, value(stat, "prefix"), value(stat, "suffix")
+    )
 
 
 def stats(slide: Any, p: Painter) -> None:

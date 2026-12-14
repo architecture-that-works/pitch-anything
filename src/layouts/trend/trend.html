@@ -40,14 +40,14 @@ fields:
 {% endif %}{% if c.event_x %}        <line class="trend-event" x1="{{ c.event_x }}" x2="{{ c.event_x }}" y1="0" y2="{{ c.baseline }}"></line>
 {% endif %}{% for se in s.series %}        <path class="trend-line{% if se.focal or s.series|length == 1 %} focal{% endif %}" d="{{ c.paths[loop.index0] }}"></path>
 {% endfor %}      </svg>
-{% if s.target %}      <span class="trend-note trend-target-label" style="bottom: {{ '%.1f'|format((400 - c.target_y|float) / 4) }}%">{% if s.target.label %}{{ s.target.label }} · {% endif %}{{ s.prefix or "" }}{{ s.target.value|number(s.decimals) }}{{ s.suffix or "" }}</span>
+{% if s.target %}      <span class="trend-note trend-target-label" style="bottom: {{ '%.1f'|format((400 - c.target_y|float) / 4) }}%">{% if s.target.label %}{{ s.target.label }} · {% endif %}{{ s.target.value|shown(s.decimals, s.prefix, s.suffix) }}</span>
 {% endif %}{% if s.event and s.event.label %}      <span class="trend-note trend-event-label" style="left: {{ '%.1f'|format(c.event_x|float / 10) }}%">{{ s.event.label }}</span>
 {% endif %}    </div>
     <p class="trend-x">{% for label in s.x %}<span>{{ label }}</span>{% endfor %}</p>
     <table class="trend-table">
       <caption>{{ s.title }}</caption>
       <tr><th scope="col"></th>{% for se in s.series %}<th scope="col">{{ se.name }}</th>{% endfor %}</tr>
-{% for label in s.x %}{% set i = loop.index0 %}      <tr><th scope="row">{{ label }}</th>{% for se in s.series %}<td>{{ s.prefix or "" }}{{ se.values[i]|number(s.decimals) }}{{ s.suffix or "" }}</td>{% endfor %}</tr>
+{% for label in s.x %}{% set i = loop.index0 %}      <tr><th scope="row">{{ label }}</th>{% for se in s.series %}<td>{{ se.values[i]|shown(s.decimals, s.prefix, s.suffix) }}</td>{% endfor %}</tr>
 {% endfor %}    </table>
   </figure>
 </div>

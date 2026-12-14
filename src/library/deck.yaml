@@ -1,9 +1,13 @@
-# The pitch-anything default deck: every default slide of this library once, and so every layout
-# at least once. Build it as it is, or start a talk from the slides it names:
+# The pitch-anything default deck: every default slide of this library that is not an open slide
+# once, and so every layout at least once except `brief`. Build it as it is, or start a talk from
+# the slides it names:
 #   uv run pitch build src/library/deck.yaml -o build/default.html
 #   uv run pitch library            # every default slide: kind, variant, layout and title
 # It sets no meta.style, so it starts in the registry's default (Architecture that Works dark);
 # M switches to light, as does ?style=atw&mode=light. Invented content only (ADR-009).
+# The open brief (hook/open-brief) is left out: a `brief` slide is always open, and one open slide
+# puts a draft note on every slide. To see it, write `- use: hook/open-brief` in your own deck,
+# or build the brief layout's example: uv run pitch build src/layouts/brief/example.yaml
 meta:
   title: The pitch-anything default deck
   lang: en
@@ -49,6 +53,5 @@ slides:
   - use: roadmap/feedback-loop
   - use: findings/ready-to-move
   - use: decide/the-ask
-  - use: hook/open-brief
   - use: close/line-to-remember
   - use: close/closing-question

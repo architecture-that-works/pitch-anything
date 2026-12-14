@@ -60,6 +60,19 @@ def test_a_contract_may_declare_its_own_word_budget_beside_its_fields() -> None:
     assert check_deck(deck, {"demo": model}) == []
 
 
+def test_a_contract_may_declare_how_many_characters_a_number_shows() -> None:
+    text = contract("{name: n, type: number, use: u}").replace(
+        "<!-- contract\n", "<!-- contract\nfit: {n: 4}\n"
+    )
+
+    declared, _ = split_contract("demo", text)
+    model = layout_model("demo", declared.fields, declared.budget, declared.fit)
+
+    assert (declared.fit, declared.budget) == ({"n": 4}, None)
+    assert model.number_fit == {"n": 4}
+    assert layout_model("demo", declared.fields).number_fit == {}
+
+
 @pytest.mark.parametrize(
     ("type_name", "valid", "invalid"),
     [
@@ -111,7 +124,21 @@ BROKEN_CONTRACTS = [
     ("<p>no header</p>", "no contract header"),
     ("<!-- contract\nfields: [unclosed\n-->\n", "not valid YAML"),
     ("<!-- contract\nname: x\n-->\n", "must hold 'fields'"),
-    ("<!-- contract\nfields: []\nname: x\n-->\n", "only 'fields', 'budget'"),
+    ("<!-- contract\nfields: []\nname: x\n-->\n", "only 'fields', 'budget', 'fit'"),
+    ("<!-- contract\nfields: []\nfit: [n]\n-->\n", "'fit' must map number fields"),
+    ("<!-- contract\nfields: []\nfit: {n: 4}\n-->\n", "names 'n', which is not"),
+    (
+        "<!-- contract\nfields: [{name: n, type: str, use: u}]\nfit: {n: 4}\n-->\n",
+        "names 'n', which is not a number",
+    ),
+    (
+        "<!-- contract\nfields: [{name: n, type: number, use: u}]\nfit: {n: 0}\n-->\n",
+        "'fit' of 'n' must be a character count",
+    ),
+    (
+        "<!-- contract\nfields: [{name: n, type: number, use: u}]\nfit: {n: x}\n-->\n",
+        "'fit' of 'n' must be a",
+    ),
     ("<!-- contract\nfields: []\nbudget: 0\n-->\n", "'budget' must be a word"),
     ("<!-- contract\nfields: []\nbudget: lots\n-->\n", "'budget' must be a"),
     ("<!-- contract\nfields: x\n-->\n", "list of mappings"),
@@ -242,7 +269,7 @@ BROKEN_CONTRACTS = [
 def test_a_broken_contract_is_a_definition_error(text: str, error: str) -> None:
     with pytest.raises(DefinitionError, match=error):
         declared, _ = split_contract("demo", text)
-        layout_model("demo", declared.fields, declared.budget)
+        layout_model("demo", declared.fields, declared.budget, declared.fit)
 
 
 def test_two_unknown_keys_in_a_layout_map_are_unknown_keys() -> None:

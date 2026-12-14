@@ -22,7 +22,7 @@ fields:
     <p class="profile-role">{{ s.role }}</p>
 {% if s.line %}    <p class="lead">{{ s.line }}</p>
 {% endif %}{% if s.proof %}    <ul class="profile-proof">
-{% for p in s.proof %}{% set value = "%.15g"|format(p.value) %}      <li data-enter="{{ loop.index0 }}"><b data-count="{{ value }}"{% if p.prefix %} data-prefix="{{ p.prefix }}"{% endif %}{% if p.suffix %} data-suffix="{{ p.suffix }}"{% endif %}>{{ p.prefix or "" }}{{ value }}{{ p.suffix or "" }}</b><span>{{ p.label }}</span></li>
+{% for p in s.proof %}{% set value = p.value|number %}      <li data-enter="{{ loop.index0 }}"><b data-count="{{ value }}"{% if p.prefix %} data-prefix="{{ p.prefix }}"{% endif %}{% if p.suffix %} data-suffix="{{ p.suffix }}"{% endif %}>{{ p.value|shown(none, p.prefix, p.suffix) }}</b><span>{{ p.label }}</span></li>
 {% endfor %}    </ul>
 {% endif %}  </div>
 </div>

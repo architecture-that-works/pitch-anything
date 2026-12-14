@@ -1,8 +1,8 @@
 """An editable PowerPoint file drawn from a deck (``pitch pptx``, src/powerpoint/, ADR-003): the
-catalog (the library's default deck, every layout at least once, each with its drawing) exports
-in every built-in style, and reading the file back finds every title in its title placeholder,
-every text, every note, native shapes with the same names in every style, and colours and fonts
-only from the style's tokens. Text that does not fit, an existing file, an unknown style and a
+catalog (the library's default deck and its open brief, every layout at least once, each with
+its drawing) exports in every built-in style, and reading the file back finds every title in its
+title placeholder, every text, every note, native shapes with the same names in every style, and
+colours and fonts only from the style's tokens. Text that does not fit, an existing file, an unknown style and a
 layout without a drawing each write nothing and exit 1. No browser and no PowerPoint: the file
 is read back with python-pptx (ADR-012)."""
 
@@ -60,8 +60,11 @@ ARIAL = FONT_METRICS["Arial"]
 
 
 def catalog() -> dict[str, Any]:
-    """The library's default deck, every layout at least once: each needs its drawing."""
-    data, findings = resolve_uses(read_deck(FILES, DEFAULT_DECK), load_library(FILES))
+    """The library's default deck and the open brief it leaves out, so every layout at least
+    once: each needs its drawing."""
+    data = read_deck(FILES, DEFAULT_DECK)
+    data["slides"].append({"use": "hook/open-brief"})
+    data, findings = resolve_uses(data, load_library(FILES))
     assert findings == []
     return data
 

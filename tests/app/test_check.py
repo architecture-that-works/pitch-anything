@@ -180,6 +180,48 @@ def test_check_exits_0_on_a_valid_deck(capsys: pytest.CaptureFixture[str]) -> No
     assert capsys.readouterr().out == ""
 
 
+# A number that cannot fit its layout (the contract's `fit`): a finding, never a broken slide.
+
+TOO_LONG = FIXTURES / "bignum_too_long.yaml"
+
+
+def test_a_bignum_value_too_long_to_fit_is_one_finding_naming_slide_and_field(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    limit = LAYOUTS["bignum"].number_fit["value"]
+
+    assert main(["check", str(TOO_LONG)]) == 1
+
+    assert capsys.readouterr().out == (
+        f"slide 1 (bignum): 'value' shows 20 characters; at most {limit}\n"
+    )
+    (finding,) = check_deck(fixture("bignum_too_long"), LAYOUTS)
+    assert (finding.slide, finding.field, finding.code) == (1, "value", "too-long")
+
+
+def test_a_bignum_value_too_long_to_fit_fails_the_build_writing_nothing(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    out = tmp_path / "deck.html"
+
+    assert main(["build", str(TOO_LONG), "-o", str(out)]) == 1
+
+    assert "slide 1 (bignum): 'value' shows 20" in capsys.readouterr().err
+    assert not out.exists()
+
+
+def test_the_bignum_example_and_default_slide_fit() -> None:
+    example = read_deck(
+        FileSystem(), ROOT / "src" / "layouts" / "bignum" / "example.yaml"
+    )
+    default = {"meta": {"title": "T"}, "slides": [{"use": "metrics/one-big-number"}]}
+    resolved, findings = resolve_uses(default, LIBRARY)
+
+    assert findings == []
+    assert check_deck(example, LAYOUTS) == []
+    assert check_deck(resolved, LAYOUTS) == []
+
+
 def test_check_reports_an_unreadable_deck(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

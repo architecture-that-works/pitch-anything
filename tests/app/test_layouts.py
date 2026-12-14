@@ -676,7 +676,10 @@ TRACKER_TOKENS = set(
 
 @pytest.mark.parametrize("path", [*LAYOUT_FILES, PAGE_CSS], ids=lambda p: p.name)
 def test_every_token_a_layout_reads_is_a_contract_or_tracker_token(path: Path) -> None:
-    used = set(re.findall(r"var\((--[\w-]+)", path.read_text(encoding="utf-8")))
+    text = path.read_text(encoding="utf-8")
+    used = set(re.findall(r"var\((--[\w-]+)", text))
+    # A property the layout's own markup sets from the slide, as the big number's length.
+    own = set(re.findall(r"(--[\w-]+): \{\{", text))
     # Besides the contract, the page's motion names: its :root timings and the entry index
     # the page script sets from data-enter.
     roots = re.findall(r":root \{([^}]*)\}", PAGE_CSS.read_text(encoding="utf-8"))
@@ -692,6 +695,7 @@ def test_every_token_a_layout_reads_is_a_contract_or_tracker_token(path: Path) -
         *TRACKER_TOKENS,
         *motion,
         *marks,
+        *own,
     }
     assert used <= allowed
 

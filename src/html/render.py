@@ -12,10 +12,11 @@ from jinja2 import DictLoader, Environment, StrictUndefined, meta
 from markupsafe import Markup
 
 from src.deck.layouts import Layout, Template, load_partials
+from src.deck.numbers import figure, shown_number
 from src.deck.open_slides import open_slides
 from src.deck.structure import Deck
 from src.files import Reader
-from src.html.charts import chart, number
+from src.html.charts import chart
 from src.html.media import SlideMedia
 from src.styles.colour import rgb_alpha
 from src.styles.contract import MARK_SLOTS, OPACITY_OF, SCRIM, Gradient, StyleRegistry
@@ -68,9 +69,11 @@ def render(
         undefined=StrictUndefined,
         keep_trailing_newline=True,
     )
-    # The functions a layout calls: chart geometry and numbers as text, pure (charts.py).
+    # The functions a layout calls, pure: chart geometry (charts.py) and a number as text,
+    # its figure alone or as shown with prefix and suffix (src/deck/numbers.py).
     env.globals["chart"] = chart
-    env.filters["number"] = number
+    env.filters["number"] = figure
+    env.filters["shown"] = shown_number
     used = list(dict.fromkeys(s.pattern for s in deck.slides))
     included = [
         name

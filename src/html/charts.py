@@ -1,5 +1,5 @@
 """Chart geometry a template calls: the lines of a trend and a sparkline as SVG path data in one
-fixed viewBox, and a number as text. Pure and deterministic: no I/O and no style token, so the
+fixed viewBox. Pure and deterministic: no I/O and no style token, so the
 same slide always builds the same markup whichever style the page starts in (ADR-005), and the
 chart is in the page text, not drawn by the page script (ADR-012)."""
 
@@ -64,10 +64,3 @@ def chart(
         target_y=None if target is None else y(target),
         event_x=None if event is None else _at(event * step),
     )
-
-
-def number(value: float, decimals: int | None = None) -> str:
-    """``value`` with ``decimals`` places, or as written when ``decimals`` is ``None``."""
-    if decimals is None:
-        return f"{value:.15g}"
-    return f"{value:.{decimals}f}"
