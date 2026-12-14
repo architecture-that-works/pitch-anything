@@ -6,10 +6,10 @@ slides:
   - pattern: terminal
     kicker: One command each
     title: Build it, check it, ship it
-    window: harbour-app
     lines:
       - {cmd: make build}
       - {out: built 14 pages in 2 seconds}
-      - {comment: the check runs on every change}
+      - {cmd: 'echo "a < b && c > d"'}
+      - {out: a < b && c > d}
       - {cmd: make check}
       - {out: 0 findings}

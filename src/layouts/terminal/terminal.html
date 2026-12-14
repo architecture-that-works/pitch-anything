@@ -2,20 +2,16 @@
 fields:
   - {name: kicker, type: str, use: "a short line above the title"}
   - {name: title, type: str, required: true, use: "what the commands show"}
-  - {name: body, type: str, use: "one line under the title"}
-  - {name: window, type: str, use: "the name in the window bar; terminal when left out"}
-  - {name: prompt, type: str, use: "the prompt before each command; $ when left out"}
   - name: lines
     type: list
     required: true
     min: 1
     max: 10
-    one_of: [cmd, out, comment]
-    use: "the session, in order: each line a command, an output or a comment"
+    one_of: [cmd, out]
+    use: "the session, in order: each line a command or an output"
     items:
-      cmd: {type: str, use: "a command, typed after the prompt"}
+      cmd: {type: str, use: "a command, typed after the $ prompt"}
       out: {type: str, use: "what the command printed"}
-      comment: {type: str, use: "a note in the session, shown after #"}
 -->
 <div class="terminal">
 {% include "_heading" %}{% set term = s %}{% include "_terminal" %}
