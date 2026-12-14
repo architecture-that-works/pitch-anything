@@ -14,6 +14,7 @@ from src.deck import rule_checks
 from src.deck.findings import At, Finding
 from src.deck.journey import check_journey
 from src.deck.structure import LINK, REF, DeckMeta, SlideBase, describe, unwrap
+from src.deck.titles import word_count
 
 _TOP = ("meta", "slides")
 _EMPTY: tuple[Any, ...] = (None, "", [])
@@ -197,7 +198,7 @@ def _words(value: Any, annotation: Any) -> int:
     if LINK in metadata or REF in metadata or get_origin(kind) is Literal:
         return 0
     if isinstance(value, str):
-        return len(value.split())
+        return word_count(value)
     if isinstance(value, BaseModel):
         record = type(value).model_fields
         return sum(

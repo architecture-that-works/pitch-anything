@@ -33,7 +33,8 @@ draws it as an editable 16:9 PowerPoint file in the named built-in style (src/po
 prints one line with the path, the slide count and the file size, and exits 0. An existing
 output file, an unknown style, a deck that cannot be read or has findings, a layout without a
 PowerPoint drawing or a text that does not fit its box prints one line each to stderr, writes
-nothing and exits 1.
+nothing and exits 1. ``pitch preflight <file.pptx>`` checks a PowerPoint file before it is sent
+and writes nothing (src/preflight/command.py).
 """
 
 import argparse
@@ -56,6 +57,7 @@ from src.files import Files, FileSystem
 from src.html.media import resolve_media
 from src.html.render import load_assets, render
 from src.powerpoint.export import export
+from src.preflight import command as preflight
 from src.styles.contract import StyleError, StyleRegistry
 from src.styles.packs import load_packs
 from src.styles.registry import load_styles
@@ -79,10 +81,12 @@ def main(
     except DefinitionError as err:
         print(err, file=sys.stderr)
         return 1
-    if args.command == "build":
-        # Only a build reads the settings (.env): the other verbs run without them.
+    if args.command in ("build", "preflight"):
+        # Only these verbs read the settings (.env): the other verbs run without them.
         from src.config import settings
 
+        if args.command == "preflight":
+            return preflight.run(files, args, config or settings)
         return _build(args, files, config or settings, library)
     if args.command == "library":
         return _library(library)
@@ -100,8 +104,8 @@ def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="pitch",
         description="Build a deck.yaml into one HTML file or an editable PowerPoint "
-        "file, check it, list its open slides, list the slide library, or write the deck "
-        "JSON Schema.",
+        "file, check it, list its open slides, list the slide library, write the deck "
+        "JSON Schema, or check a PowerPoint file before it is sent.",
     )
     sub = parser.add_subparsers(dest="command", required=True)
     build = sub.add_parser(
@@ -146,6 +150,7 @@ def _parser() -> argparse.ArgumentParser:
     pptx.add_argument(
         "-o", "--out", type=Path, required=True, help="the new .pptx; never overwritten"
     )
+    preflight.add_parser(sub)
     return parser
 
 

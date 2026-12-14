@@ -20,5 +20,9 @@ class Settings(BaseSettings):
     # e.g. BRAND_PACKS='["/path/to/pack"]'. The build's --brand-pack option replaces it.
     brand_packs: list[Path] = []
 
+    # The largest .pptx `pitch preflight` passes without a warning, in MB: one limit, set to
+    # the limit of the channel the file is sent through (mail, a share); no option overrides it.
+    pptx_size_limit_mb: float = 20
+
 
 settings = Settings()
