@@ -4,7 +4,7 @@ the only module that joins the deck (src/deck/), the styles (src/styles/) and th
 
 ``pitch build <deck.yaml> [-o <out.html>] [--final] [--brand-pack <folder>]...`` loads the style
 registry and the deck, checks the deck strictly against its structure definition, inlines its
-posters and clips, renders it and writes one self-contained HTML file carrying every style. With
+pictures and clips, renders it and writes one self-contained HTML file carrying every style. With
 brand packs named (``--brand-pack``, repeatable, or else the ``brand_packs`` setting) the file
 carries only the packs' families. A clip too large to inline or online is linked instead, and
 the build prints one line per linked clip naming the slide and what must be present when it is
