@@ -8,26 +8,27 @@ import io
 import re
 import zipfile
 import zlib
-from collections.abc import Iterable, Iterator
-from dataclasses import dataclass, field
+from collections.abc import Iterator
+from dataclasses import dataclass
 from typing import Any, Literal
 
 from pptx import Presentation
 from pptx.enum.shapes import PP_PLACEHOLDER
 from pptx.exc import PythonPptxError
 from pptx.opc.constants import RELATIONSHIP_TYPE as RT
-from pptx.oxml import parse_xml
+from pptx.presentation import Presentation as PresentationPart
 from pptx.shapes.base import BaseShape
 from pptx.shapes.graphfrm import GraphicFrame
 from pptx.shapes.group import GroupShape
 from pptx.shapes.picture import Movie, Picture
 from pptx.slide import Slide
 
+from src.ingest.theme import Theme, read_theme
+
 # Caps on what an untrusted file may unpack to.
 MAX_PARTS = 5_000
 MAX_UNCOMPRESSED = 512 * 1024 * 1024
 _DECLARATIONS = re.compile(rb"<!(?:DOCTYPE|ENTITY)")
-_A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
 _SMARTART = "http://schemas.openxmlformats.org/drawingml/2006/diagram"
 
 Kind = Literal["chart", "table", "group", "SmartArt", "media", "other"]
@@ -36,7 +37,7 @@ Role = Literal["title", "subtitle", "body", "unplaced"]
 # What reading a damaged zip member raises (bad CRC, corrupt or truncated stream, unknown
 # compression method).
 _DAMAGED = (zipfile.BadZipFile, zlib.error, EOFError, NotImplementedError)
-_UNREADABLE = (PythonPptxError, KeyError, ValueError, SyntaxError, *_DAMAGED)
+UNREADABLE = (PythonPptxError, KeyError, ValueError, SyntaxError, *_DAMAGED)
 _TITLES = {PP_PLACEHOLDER.TITLE, PP_PLACEHOLDER.CENTER_TITLE}
 # Placeholders every slide of a master may carry; their text is reported, never placed.
 _FURNITURE = {PP_PLACEHOLDER.DATE, PP_PLACEHOLDER.FOOTER, PP_PLACEHOLDER.SLIDE_NUMBER}
@@ -86,16 +87,6 @@ class SourceSlide:
 
 
 @dataclass(frozen=True)
-class Theme:
-    """The theme's colour scheme (slot name to hex value) and its major and minor Latin
-    fonts."""
-
-    colours: dict[str, str] = field(default_factory=dict)
-    major: str = ""
-    minor: str = ""
-
-
-@dataclass(frozen=True)
 class SourceDeck:
     title: str
     slides: tuple[SourceSlide, ...]
@@ -105,22 +96,37 @@ class SourceDeck:
 def read_pptx(data: bytes) -> SourceDeck:
     """The content of a .pptx; IngestError when it is not one, is over a cap or declares a
     DTD or entity."""
-    _guard(data)
-    try:
-        prs = Presentation(io.BytesIO(data))
-    except _UNREADABLE as err:
-        raise IngestError("not a PowerPoint file") from err
+    prs = open_pptx(data)
     try:
         return SourceDeck(
-            title=prs.core_properties.title or "",
-            slides=tuple(_slide(s) for s in prs.slides),
-            theme=_theme(prs.slide_masters[0].part.part_related_by(RT.THEME).blob)
-            if len(prs.slide_masters)
-            else Theme(),
+            prs.core_properties.title or "",
+            tuple(map(slide_content, prs.slides)),
+            theme_of(prs),
         )
-    except _UNREADABLE as err:
-        reason = next(iter(str(err).splitlines()), type(err).__name__)
-        raise IngestError(f"has a part that cannot be read ({reason})") from err
+    except UNREADABLE as err:
+        raise unreadable(err) from err
+
+
+def open_pptx(data: bytes) -> PresentationPart:
+    """The opened .pptx, once its caps and declarations are checked; IngestError otherwise."""
+    _guard(data)
+    try:
+        return Presentation(io.BytesIO(data))
+    except UNREADABLE as err:
+        raise IngestError("not a PowerPoint file") from err
+
+
+def unreadable(err: Exception) -> IngestError:
+    """The error for a part of an opened file that cannot be read."""
+    reason = next(iter(str(err).splitlines()), type(err).__name__)
+    return IngestError(f"has a part that cannot be read ({reason})")
+
+
+def theme_of(prs: PresentationPart) -> Theme:
+    """The theme of the first master; an empty Theme when there is no master."""
+    if not len(prs.slide_masters):
+        return Theme()
+    return read_theme(prs.slide_masters[0].part.part_related_by(RT.THEME).blob)
 
 
 def _guard(data: bytes) -> None:
@@ -165,7 +171,7 @@ def _order(shape: BaseShape) -> tuple[int, int, int, int]:
     return (1, shape.top or 0, shape.left or 0, 0)
 
 
-def _slide(slide: Slide) -> SourceSlide:
+def slide_content(slide: Slide) -> SourceSlide:
     blocks: list[Block] = []
     pictures: list[tuple[str, Image]] = []
     unplaced: list[Unplaced] = []
@@ -260,34 +266,3 @@ def _image(shape: Picture) -> Image | None:
     part = shape.part.related_part(rid)
     ext = part.partname.ext.lower()
     return Image(part.blob, ext if re.fullmatch(r"[a-z0-9]{1,5}", ext) else "bin")
-
-
-def _theme(blob: bytes) -> Theme:
-    """The colour scheme and the Latin major and minor fonts of a theme part."""
-    root = parse_xml(blob)
-    scheme = root.find(f"{_A}themeElements/{_A}clrScheme")
-    colours = {
-        slot.tag.removeprefix(_A): f"#{value}"
-        for slot in _children(scheme)
-        if (value := _colour(slot))
-    }
-    fonts = root.find(f"{_A}themeElements/{_A}fontScheme")
-    return Theme(colours, _font(fonts, "majorFont"), _font(fonts, "minorFont"))
-
-
-def _children(element: Any) -> Iterable[Any]:
-    return [] if element is None else list(element)
-
-
-def _colour(slot: Any) -> str:
-    for value in slot:
-        if value.tag == f"{_A}srgbClr":
-            return value.get("val", "")
-        if value.tag == f"{_A}sysClr":
-            return value.get("lastClr", "")
-    return ""
-
-
-def _font(scheme: Any, which: str) -> str:
-    latin = None if scheme is None else scheme.find(f"{_A}{which}/{_A}latin")
-    return "" if latin is None else latin.get("typeface", "")

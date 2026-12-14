@@ -83,6 +83,18 @@ Purpose = Literal[
     "project-summary",
     "reference",
 ]
+# Each purpose's word budget for one slide (ADR-004), from the prototype's purposes table.
+WORD_BUDGETS: dict[Purpose, int] = {
+    "hook": 12,
+    "keynote": 12,
+    "story": 35,
+    "briefing": 70,
+    "decision": 80,
+    "comparison": 130,
+    "analysis": 150,
+    "project-summary": 170,
+    "reference": 250,
+}
 Status = Literal["draft", "review", "final"]
 Profile = Literal["exec-brief", "stage-keynote"]
 

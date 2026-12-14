@@ -9,6 +9,7 @@ lives is in the README, under "Where things are".
 | write a talk | [Write a deck](#write-a-deck) |
 | start from a PowerPoint draft | [Start from a PowerPoint file](#start-from-a-powerpoint-file) |
 | change how it looks | [Switch styles](#switch-styles) |
+| check a PowerPoint file before you send it | [Check a PowerPoint file before it is sent](#check-a-powerpoint-file-before-it-is-sent) |
 | present in a client's look | [Load a brand pack](#load-a-brand-pack) |
 | add a kind of slide | [Add a layout](#add-a-layout) |
 | add a look of your own | [Add a style](#add-a-style) |
@@ -188,6 +189,48 @@ style is unknown, the deck has findings, a layout has no PowerPoint drawing, or 
 fit its box at its smallest size (`slide 3 (cards): field 'cards[2].body' does not fit its box
 at 11pt`). Shorten that text; it is never shrunk further or cut off. The sizes are set in
 `TEXT_ROLES` in `src/styles/contract.py`.
+
+## Check a PowerPoint file before it is sent
+
+```bash
+uv run pitch preflight talks/harbour.pptx --purpose briefing
+```
+
+A deck others edit in PowerPoint drifts from its `deck.yaml`, and the file you mail or present
+is the one that counts. This command reads the `.pptx` and reports; it changes nothing, writes
+nothing and needs no PowerPoint. It prints one line per finding, then four sections that are
+shown only and are never findings:
+
+```text
+slide 1: error title-too-long: the title has 17 words, more than 15: '…'
+slide 4: warning picture-no-alt: picture 'Picture 3' has no alt text
+media:
+  ppt/media/image1.png  70 bytes
+hidden: 5
+fonts: Courier New
+storyline:
+  Lakeview harbour doubled its visitors this spring
+    a subtitle, indented under its title
+```
+
+| Rule | What it finds |
+|---|---|
+| `file-too-large` | the file is larger than `PPTX_SIZE_LIMIT_MB` in `.env` (default 20); set it to the limit of the channel you send through |
+| `file-locked` | PowerPoint's lock file `~$<name>` is beside the file: it is open, and maybe not saved |
+| `title-missing` | the slide has no title |
+| `title-repeated` | a later slide repeats an earlier slide's title |
+| `title-too-long` | a title or subtitle has more words than the title rules allow (`src/deck/titles.py`) |
+| `title-colons` | a title or subtitle has more than one colon |
+| `words-over-budget` | a shown slide has more words than the budget of `--purpose` (`WORD_BUDGETS` in `src/deck/structure.py`; default `briefing`); a hidden slide is listed under `hidden` and not counted |
+| `master-label-differs` | the footer label of the slide's master differs from the label most slides carry |
+| `picture-no-alt` | a picture has no alternative text |
+
+Which rule is an error and which a warning is the one table `SEVERITY` in
+`src/preflight/rules.py`. The command exits 1 when a finding is an error or the file cannot be
+read, and 0 otherwise, warnings included. `fonts` lists every typeface named on a slide, layout
+or master that is not one of the theme's two fonts. `storyline` prints the titles alone, in
+order: read them to judge whether they tell the story, as no rule judges a title that names a
+topic and makes no point.
 
 ## Load a brand pack
 

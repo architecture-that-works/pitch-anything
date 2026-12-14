@@ -221,7 +221,7 @@ def replaced(data: bytes, name: str, part: bytes) -> bytes:
 def damaged(data: bytes, name: str) -> bytes:
     """The .pptx ``data`` with part ``name`` stored uncompressed and its first byte flipped
     afterwards, so the archive still opens but that part fails its CRC check."""
-    parts = _parts(data)
+    parts = parts_of(data)
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as target:
         for part_name, part in parts.items():
@@ -265,7 +265,7 @@ def webp(width: int = 2, height: int = 1) -> bytes:
     return out.getvalue()
 
 
-def _parts(data: bytes) -> dict[str, bytes]:
+def parts_of(data: bytes) -> dict[str, bytes]:
     with zipfile.ZipFile(io.BytesIO(data)) as source:
         return {info.filename: source.read(info) for info in source.infolist()}
 
@@ -274,7 +274,7 @@ def as_webp(data: bytes, image: bytes) -> bytes:
     """The .pptx ``data`` with its PNG pictures stored as the WebP ``image``, as PowerPoint 365
     keeps an inserted WebP photo (python-pptx itself cannot insert one)."""
     parts: dict[str, bytes] = {}
-    for name, part in _parts(data).items():
+    for name, part in parts_of(data).items():
         if name.startswith("ppt/media/") and name.endswith(".png"):
             parts[name.removesuffix(".png") + ".webp"] = image
         elif name.endswith(".rels"):
@@ -291,7 +291,7 @@ def as_linked(data: bytes) -> bytes:
     """The .pptx ``data`` with its pictures linked to a file outside it ("Link to File")
     instead of embedded."""
     parts: dict[str, bytes] = {}
-    for name, part in _parts(data).items():
+    for name, part in parts_of(data).items():
         if name.startswith("ppt/slides/slide"):
             part = part.replace(b"r:embed=", b"r:link=")
         elif name.startswith("ppt/slides/_rels/"):
