@@ -53,6 +53,15 @@ What you can write:
   `uv run pitch build src/layouts/cards/example.yaml -o build/cards.html`.
 - **A field that is not declared is an error**, as is a missing required one (ADR-006).
 
+Two YAML traps:
+
+- **A comma ends a value in a one-line map.** In
+  `{title: Requests, body: One request, then a check}` the words after the comma become a field
+  of their own, and the check stops the build with a finding on that item. Quote a value that
+  holds a comma: `{title: Requests, body: "One request, then a check"}`.
+- **A bare number or a bare yes is not text.** `title: 1.10` shows as 1.1 on the slide, with no
+  finding, and `body: Yes` fails the check. Quote such a value: `title: "1.10"`.
+
 While a deck is in the making, a slide with `status: draft` or `status: review`, and every
 `brief` slide, is an open slide: the page shows who owns it and a draft note.
 `uv run pitch owners talk/deck.yaml` lists the open slides per owner, and
