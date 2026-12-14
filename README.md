@@ -61,7 +61,6 @@ is not edited here.
 | What makes a slide and a story work, and how to review a deck | [`docs/design-principles.md`](docs/design-principles.md), [`docs/storytelling.md`](docs/storytelling.md), [`docs/review.md`](docs/review.md) |
 | Why it is built this way | the decision records in `docs/adr/`; this structure is [ADR-013](docs/adr/ADR-013-structure-grows-by-adding-folders.md) |
 | What is built next | [`docs/ROADMAP.md`](docs/ROADMAP.md) |
-| The v0.9.1 prototype, kept as reference and never imported | [`docs/prototype/`](docs/prototype/README.md) |
 
 Adding a layout adds one folder. Adding a style adds lines to one file. Neither changes a
 shared file.
@@ -84,6 +83,7 @@ How to set the orchestrator up, run it and take a newer template is in
 
 ## Status
 
-Rebuilding the v0.9.1 prototype capability by capability through issues. The prototype is kept as
-reference in [`docs/prototype/`](docs/prototype/README.md) until the last capability lands.
-The order of the rebuild waves and the remaining backlog is in [`docs/ROADMAP.md`](docs/ROADMAP.md).
+The application rebuilds the v0.9.1 prototype capability by capability through issues. What has
+shipped, what comes next and what is left for later is in [`docs/ROADMAP.md`](docs/ROADMAP.md).
+The prototype itself is no longer in the tree: its last complete copy is in this repository's
+history at commit `19eeed2`.

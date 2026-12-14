@@ -32,7 +32,7 @@ One name per concept; folder, file and identifier names follow it (ADR-013). A t
 | Journey | The stations of a talk, named in `meta.journey`; the tracker on a slide shows the current one | Not a test journey (`tests/journeys/`) |
 | Page | The one HTML file a build writes; its skeleton, stylesheet and script are in `src/html/` | Older records call the stylesheet and script "the engine" |
 | Slide library | What a talk starts from (`src/library/`): the starter deck today, the default slides a deck uses by name with #35 | Not test fixtures; not a library script of the workflow |
-| Prototype | `docs/prototype/README.md`: behaviour to rebuild in `src/`, never imported | Evidence, not spec |
+| Prototype | The v0.9.1 version this application rebuilds in `src/`; not in the tree, complete in history at commit `19eeed2` | Evidence, not spec |
 
 ## Bounded Contexts
 
