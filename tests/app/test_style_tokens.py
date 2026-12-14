@@ -111,6 +111,9 @@ def test_every_default_is_computed_from_the_required_tokens(
         "--scrim": darker,
         "--scrim-text": lighter,
         "--scrim-accent": t["--accent"],
+        "--font-display-fallback": "Arial",
+        "--font-body-fallback": "Arial",
+        "--font-mono-fallback": "Courier New",
     }
     for n, hue in enumerate(KIND_HUES, 1):
         assert resolved[f"--kind-{n}"] == kind_edge(hue, t["--text"], (t["--bg"],))

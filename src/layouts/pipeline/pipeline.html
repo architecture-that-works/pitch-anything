@@ -15,7 +15,7 @@ fields:
 -->
 <div class="pipeline">
 {% include "_heading" %}  <ol class="pipeline-stages">
-{% for st in s.stages %}    <li class="pipeline-stage" data-enter="{{ loop.index0 }}">
+{% for st in s.stages %}    <li class="pipeline-stage" data-step>
       <span class="pipeline-dot" aria-hidden="true">{{ loop.index }}</span>
       <p class="pipeline-name">{{ st.name }}</p>
       <p class="pipeline-detail">{{ st.detail }}</p>

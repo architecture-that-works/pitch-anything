@@ -208,6 +208,17 @@ BROKEN_CONTRACTS = [
         ),
         "one_of names a key its records do not have",
     ),
+    (
+        contract(
+            "{name: k, type: list, use: u}",
+            "{name: x, type: str, per: k, use: u}",
+        ),
+        "has per but is not a list",
+    ),
+    (
+        contract("{name: x, type: list, items: number, per: k, use: u}"),
+        "per must name a list field of the layout, not 'k'",
+    ),
     (contract("{name: x, type: list, items: bool, use: u}"), "number or a key table"),
     (contract("{name: x, type: list, min: -1, use: u}"), "must be counts"),
     (contract("{name: x, type: list, max: true, use: u}"), "must be counts"),
@@ -370,7 +381,8 @@ def test_a_layout_file_that_changes_is_read_again_in_the_same_process(
     assert "line" not in after.model_fields
 
 
-# The contract's rules between fields (src/deck/rules.py): one vocabulary for every layout.
+# The contract's rules between fields (src/deck/rules.py, checked by src/deck/rule_checks.py):
+# one vocabulary for every layout.
 
 PLACES = [
     {"name": "rows", "type": "list", "items": "str", "min": 1, "use": "u"},
@@ -402,6 +414,7 @@ PLACES = [
                 "max": 2,
                 "within": "cols",
             },
+            "points": {"type": "list", "items": "number", "per": "cols"},
         },
     },
     {
@@ -431,7 +444,7 @@ def _places(**change: Any) -> dict[str, Any]:
             [{"text": "x", "tag": "a", "wide": 2}, None, {"parts": ["p", "q"]}],
             [None, None, {"text": "y", "tag": "b"}],
         ],
-        "marks": [{"at": 2, "cover": [1, 3]}],
+        "marks": [{"at": 2, "cover": [1, 3], "points": [1, 2.5, 3]}],
         **change,
     }
     return {"meta": {"title": "T"}, "slides": [slide]}
@@ -522,6 +535,12 @@ def test_places_that_follow_their_rules_pass() -> None:
             "'marks[1].cover' must be a range [from, to] in 'cols', 1 to 3",
         ),
         (
+            {"marks": [{"at": 1}, {"points": [1, 2]}]},
+            "marks[2].points",
+            "out-of-range",
+            "'marks[2].points' must hold 3 entries, one per item of 'cols'",
+        ),
+        (
             {"labels": ["a", "b", "a"]},
             "labels",
             "out-of-range",
@@ -570,6 +589,7 @@ def test_places_that_follow_their_rules_pass() -> None:
         "position outside",
         "range backwards",
         "range from zero",
+        "one entry per item",
         "repeated item",
         "int under its minimum",
         "nested list too long",

@@ -16,8 +16,8 @@ OUT = Path("/decks/build/deck.html")
 
 
 class FakeFiles:
-    """The given files in memory, reads of media and writes recorded; every other file (the
-    page's own, the layouts, the styles) comes from disk."""
+    """The given files in memory, reads of media and writes (text and binary) recorded; every
+    other file (the page's own, the layouts, the styles) comes from disk."""
 
     def __init__(self, files: Mapping[Path, str | bytes]) -> None:
         self.files = files
@@ -51,6 +51,11 @@ class FakeFiles:
         self.writes[path] = text
 
     def write_bytes(self, path: Path, data: bytes) -> None:
+        self.binary[path] = data
+
+    def create_bytes(self, path: Path, data: bytes) -> None:
+        if self.exists(path) or path in self.binary:
+            raise FileExistsError(path)
         self.binary[path] = data
 
 

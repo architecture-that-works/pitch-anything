@@ -10,6 +10,9 @@ COLOR = "color"
 FONT = "fontFamily"
 GRADIENT = "gradient"  # {stops: two or more #rrggbb, angle: degrees 0-360}
 OPACITY = "opacity"  # a number from 0 to 1
+OFFICE_FONT = (
+    "officeFont"  # a font Office has on Windows and macOS: a key of FONT_METRICS
+)
 
 # Every token is required: the CSS custom property the page reads, and its type.
 TOKENS: dict[str, str] = {
@@ -52,6 +55,66 @@ OPTIONAL_TOKENS: dict[str, str] = {
     "--positive": COLOR,
     "--warning": COLOR,
     "--danger": COLOR,
+    # The font a PowerPoint file names for each font role (src/powerpoint/): one Office installs
+    # on Windows and macOS, used because the style's own font is never embedded.
+    "--font-display-fallback": OFFICE_FONT,
+    "--font-body-fallback": OFFICE_FONT,
+    "--font-mono-fallback": OFFICE_FONT,
+}
+# Each translucent surface and the opacity token it is painted at.
+OPACITY_OF: dict[str, str] = {"--card": "--card-opacity", "--inset": "--inset-opacity"}
+
+
+@dataclass(frozen=True)
+class FontMetrics:
+    """How much room a font's text takes, per em of its size, rounded up so a text measured
+    with it never takes more room in Office: the advance of a narrow character (lowercase,
+    digits, space, marks), of a wide one (capitals, ``m``, ``w``) and the line height."""
+
+    average: float
+    widest: float
+    line: float
+
+
+# The one definition of the Office fonts a style may name as its fallback, with their metrics
+# (bold included); and the fallback of each font role when a style names none.
+FONT_METRICS: dict[str, FontMetrics] = {
+    "Arial": FontMetrics(average=0.6, widest=0.95, line=1.2),
+    "Courier New": FontMetrics(average=0.61, widest=0.61, line=1.2),
+}
+OFFICE_FALLBACK: dict[str, str] = {
+    "--font-display-fallback": "Arial",
+    "--font-body-fallback": "Arial",
+    "--font-mono-fallback": "Courier New",
+}
+
+
+@dataclass(frozen=True)
+class TextRole:
+    """How a kind of text is set when drawn natively (the PowerPoint export): the font token of
+    its role, the size it is set at, the smallest size it may take to fit its box, in points,
+    and whether it is bold."""
+
+    font: str
+    size: float
+    min: float
+    bold: bool = False
+
+
+# The one type scale of a drawn slide, by the role a layout field plays. Text is set at the
+# largest size from ``size`` down to ``min`` that fits; below ``min`` it is a fit finding.
+TEXT_ROLES: dict[str, TextRole] = {
+    "display": TextRole("--font-display", 48, 28, bold=True),  # a statement, a quote
+    "title": TextRole("--font-display", 36, 24, bold=True),
+    "kicker": TextRole("--font-mono", 14, 11),
+    "lede": TextRole("--font-body", 20, 14),  # the line under a title
+    "heading": TextRole(
+        "--font-display", 18, 13, bold=True
+    ),  # a card's or column's name
+    "body": TextRole("--font-body", 15, 11),
+    "label": TextRole("--font-body", 11, 9),  # tags, captions, a grid's small text
+    "number": TextRole("--font-display", 54, 28, bold=True),
+    "code": TextRole("--font-mono", 14, 10),
 }
 
 # The one definition of the kind hues: the Okabe-Ito colour-blind-safe blue, orange, reddish

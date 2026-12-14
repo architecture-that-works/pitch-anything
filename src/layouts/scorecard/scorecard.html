@@ -12,8 +12,8 @@ fields:
       name: {type: str, required: true, use: "what is measured"}
       value: {type: str, required: true, use: "where it stands, with its unit"}
       delta: {type: str, use: "how it moved, such as +5 this quarter"}
-      direction: {type: str, values: [up, down, flat], use: "which way it moved; up when left out"}
-      good: {type: bool, use: "false marks the measure off track; on track when left out"}
+      direction: {type: str, values: [up, down], use: "which way it moved, shown as a triangle; up when left out"}
+      health: {type: str, values: [on-track, at-risk, off-track], use: "its state, shown as a word beside the triangle and a status colour; on-track when left out"}
       target: {type: str, use: "the target, such as target 16"}
       spark: {type: list, items: number, min: 2, max: 12, use: "the last few values, drawn as a small line"}
   - name: focus
@@ -24,34 +24,37 @@ fields:
       text: {type: str, required: true, use: "what drives it and what is done"}
       owner: {type: str, use: "who fixes it"}
 -->
-{% set ARROW = {"up": "▲", "down": "▼", "flat": "▶"} %}<div class="scorecard">
+{% set GLYPH = {"up": "▲", "down": "▼"} %}{% set WORD = {"on-track": "on track", "at-risk": "at risk", "off-track": "off track"} %}<div class="scorecard">
 {% include "_heading" %}  <ol class="scorecard-cards">
-{% for k in s.metrics %}{% set off = k.good is false %}    <li class="scorecard-card{% if off %} off{% endif %}" data-enter="{{ loop.index0 }}">
+{% for k in s.metrics %}{% set health = k.health or "on-track" %}    <li class="scorecard-card" data-health="{{ health }}" data-enter="{{ loop.index0 }}">
       <p class="scorecard-name">{{ k.name }}</p>
       <p class="scorecard-value">{{ k.value }}</p>
-      <p class="scorecard-delta {{ 'bad' if off else 'good' }}"><i aria-hidden="true">{{ ARROW[k.direction or "up"] }}</i> {% if k.delta %}{{ k.delta }} · {% endif %}<span>{{ "off track" if off else "on track" }}</span></p>
+      <p class="scorecard-delta"><i class="scorecard-glyph" aria-hidden="true">{{ GLYPH[k.direction or "up"] }}</i> {% if k.delta %}{{ k.delta }} · {% endif %}<span class="scorecard-health">{{ WORD[health] }}</span></p>
 {% if k.target %}      <p class="scorecard-target">{{ k.target }}</p>
-{% endif %}{% if k.spark %}{% set hi = k.spark|max %}{% set lo = k.spark|min %}{% set span = (hi - lo) or 1 %}{% set last = k.spark|length - 1 %}      <svg class="scorecard-spark" viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true"><polyline points="{% for v in k.spark %}{{ '%.1f'|format(loop.index0 * 100 / last) }},{{ '%.1f'|format(28 - (v - lo) / span * 26) }} {% endfor %}"></polyline></svg>
+{% endif %}{% if k.spark %}{% set c = chart([k.spark], k.spark|length) %}      <svg class="scorecard-spark" viewBox="{{ c.view }}" preserveAspectRatio="none" aria-hidden="true"><path d="{{ c.paths[0] }}"></path></svg>
 {% endif %}    </li>
 {% endfor %}  </ol>
-{% if s.focus %}  <p class="scorecard-focus"><i><span aria-hidden="true">! </span>Off track{% if s.focus.metric %} · {{ s.focus.metric }}{% endif %}</i>{{ s.focus.text }}{% if s.focus.owner %}<span class="scorecard-owner">{{ s.focus.owner }}</span>{% endif %}</p>
+{% if s.focus %}  <p class="scorecard-focus"><i>Focus{% if s.focus.metric %} · {{ s.focus.metric }}{% endif %}</i>{{ s.focus.text }}{% if s.focus.owner %}<span class="scorecard-owner">{{ s.focus.owner }}</span>{% endif %}</p>
 {% endif %}</div>
 <style>
 .scorecard-cards { list-style: none; padding: 0; margin: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 1.6vw; }
-.scorecard-card { display: flex; flex-direction: column; gap: 0.35em; padding: 1em 1.2em; border-radius: 6px; border: 1px solid var(--card-border); border-top: 3px solid var(--positive); background: var(--card); }
-.scorecard-card.off { border-top-color: var(--danger); }
+.scorecard-card { display: flex; flex-direction: column; gap: 0.35em; padding: 1em 1.2em; border-radius: 6px; border: 1px solid var(--card-border); border-top: 3px solid var(--track); background: var(--card); }
+/* Each health state is painted with one status token; its word and the triangle carry it without colour. */
+.scorecard-card[data-health="on-track"] { border-top-color: var(--positive); }
+.scorecard-card[data-health="on-track"] :is(.scorecard-glyph, .scorecard-spark) { color: var(--positive); }
+.scorecard-card[data-health="at-risk"] { border-top-color: var(--warning); }
+.scorecard-card[data-health="at-risk"] :is(.scorecard-glyph, .scorecard-spark) { color: var(--warning); }
+.scorecard-card[data-health="off-track"] { border-top-color: var(--danger); }
+.scorecard-card[data-health="off-track"] :is(.scorecard-glyph, .scorecard-spark) { color: var(--danger); }
 .scorecard-name { margin: 0; font: 500 clamp(0.75rem, 1.1vw, 0.95rem)/1.25 var(--font-mono); text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
 .scorecard-value { margin: 0; font: 700 clamp(1.8rem, 3.8vw, 3.2rem)/1 var(--font-display); color: var(--text); font-variant-numeric: tabular-nums; }
 .scorecard-delta { margin: 0; font-size: clamp(0.85rem, 1.3vw, 1.1rem); line-height: 1.3; color: var(--text); }
-.scorecard-delta.good i { color: var(--positive); }
-.scorecard-delta.bad i { color: var(--danger); }
-.scorecard-delta span { color: var(--muted); }
+.scorecard-glyph { font-style: normal; }
+.scorecard-health { font-weight: 600; }
 .scorecard-target { margin: 0; font-size: clamp(0.8rem, 1.2vw, 1rem); color: var(--muted); }
-.scorecard-spark { width: 100%; height: 2.4em; margin-top: auto; }
-.scorecard-spark polyline { fill: none; stroke: var(--muted); stroke-width: 2; vector-effect: non-scaling-stroke; }
-.scorecard-card.off .scorecard-spark polyline { stroke: var(--danger); }
-.scorecard-focus { display: flex; flex-direction: column; gap: 0.3em; margin: 1.2em 0 0; padding: 0.9em 1.2em; border-left: 3px solid var(--danger); font-size: clamp(0.95rem, 1.5vw, 1.25rem); line-height: 1.4; color: var(--text); }
+.scorecard-spark { width: 100%; height: 2.4em; margin-top: auto; overflow: visible; }
+.scorecard-spark path { fill: none; stroke: currentColor; stroke-width: 2; vector-effect: non-scaling-stroke; }
+.scorecard-focus { display: flex; flex-direction: column; gap: 0.3em; margin: 1.2em 0 0; padding: 0.9em 1.2em; border-left: 3px solid var(--accent); font-size: clamp(0.95rem, 1.5vw, 1.25rem); line-height: 1.4; color: var(--text); }
 .scorecard-focus i { font: normal 500 clamp(0.75rem, 1.1vw, 0.95rem)/1.2 var(--font-mono); text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
-.scorecard-focus i span { color: var(--danger); }
 .scorecard-owner { font: 500 clamp(0.75rem, 1.1vw, 0.95rem)/1.2 var(--font-mono); color: var(--muted); }
 </style>
