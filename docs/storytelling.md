@@ -88,6 +88,35 @@ Figures from a vendor, from a law or from your own organisation are always **Ver
 each number from its primary source, label a vendor's claim as a vendor's claim, and check an
 internal incident with the people involved.
 
+## Slide kinds
+
+A kind is a slide's job in the story. Each kind is a folder of default slides in
+`src/library/`; `uv run pitch library` lists them with a line on each. "Where" is the part
+of the story a kind serves: the opening, the proof, the landing, or any. "Support" is how
+strong the research behind the kind is (see [Evidence status](#evidence-status)).
+
+| Kind | Where | Its job | Support |
+|---|---|---|---|
+| `hook` | opening | Earn attention and plant the line the talk keeps coming back to | strong |
+| `agenda` | opening | The sequence of decisions and the time for each; never on a stage | strong |
+| `decide` | opening and landing | The whole argument on one page up front; at the end the exact decision, its owner and its date | strong |
+| `analysis` | opening and proof | Agree on the question before the answer is debated; then why the problem happens and the few levers that matter | strong |
+| `architecture` | proof | A shared map of boundaries, trust zones and ownership; the approved building blocks before the architecture | strong |
+| `options` | proof | Real alternatives against stated criteria, including a downside of the winner | strong |
+| `compare` | proof | Before against after, or a claim against the pushback, on matched scales | strong |
+| `metrics` | proof | The one number, the trend or the scorecard, always with a baseline and a source | strong |
+| `findings` | proof | What an audit found, ticked off with a running count | not rated |
+| `demo` | proof | The real thing, working, with a recorded fallback | not rated |
+| `roadmap` | proof and landing | A flow from end to end with its handoffs, or a loop where each step speeds up the next; then horizons of confidence and real dependencies, without false precision | strong |
+| `objections` | landing | The two hardest fair challenges, each answered with evidence and the trade-off chosen on purpose | moderate |
+| `team` | opening and landing | Why to trust the speaker on this problem; who builds, who runs and how teams work together | strong |
+| `quote` | any | A real voice; in a decision deck, paired with how common the view is | strong to moderate |
+| `chapter` | any | Reset attention and state the claim of the next part | strong |
+| `close` | landing | Lock in the takeaway and the next action; stays up during questions | moderate to strong |
+
+Kinds the library has no slide for yet are rows in the [roadmap](ROADMAP.md): the business
+case, a decision record with its consequences, risks, the appendix and strategy on a page.
+
 ## From brief to deck
 
 1. **Brief.** Pin down the audience, the one message, the length in minutes, the source
