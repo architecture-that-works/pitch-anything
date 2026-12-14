@@ -94,17 +94,18 @@ def preflight(
 
 
 def _titles(slide: SlideInfo, seen: dict[str, int]) -> list[PreflightFinding]:
-    """The title rules on the title, and the length and colon rules on the subtitle."""
+    """The title rules on the title, and the length and colon rules on the subtitle, which
+    also run when the slide has no title."""
     found: list[PreflightFinding] = []
     if slide.title is None:
-        return [
-            PreflightFinding(slide.number, "title-missing", "the slide has no title")
-        ]
-    key = same_title(slide.title)
-    if key in seen:
-        message = f"the title repeats slide {seen[key]}: {slide.title!r}"
-        found.append(PreflightFinding(slide.number, "title-repeated", message))
-    seen.setdefault(key, slide.number)
+        message = "the slide has no title"
+        found.append(PreflightFinding(slide.number, "title-missing", message))
+    else:
+        key = same_title(slide.title)
+        if key in seen:
+            message = f"the title repeats slide {seen[key]}: {slide.title!r}"
+            found.append(PreflightFinding(slide.number, "title-repeated", message))
+        seen.setdefault(key, slide.number)
     for which, text in (("title", slide.title), ("subtitle", slide.subtitle)):
         for problem in title_problems(text or ""):
             if problem == "too-long":

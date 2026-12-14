@@ -297,6 +297,16 @@ def test_a_subtitle_is_shown_under_its_title_and_held_to_the_title_rules(
     assert code == 1
 
 
+def test_a_subtitle_is_checked_when_its_slide_has_no_title(preflight: Any) -> None:
+    data = deck(slide(None, subtitle=LONG_TITLE), CLEAN[1])
+    code, lines = preflight(data)
+    assert findings(lines) == [
+        "slide 1: error title-missing: the slide has no title",
+        f"slide 1: error title-too-long: the subtitle has 17 words, more than 15: {LONG_TITLE!r}",
+    ]
+    assert code == 1
+
+
 def test_missing_repeated_and_colon_titles_are_found(preflight: Any) -> None:
     data = deck(
         slide(None, words(5)),
