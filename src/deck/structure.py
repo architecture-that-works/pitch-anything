@@ -185,8 +185,8 @@ class SlideBase(BaseModel):
     """The fields every slide shares; each layout adds its own fields to these."""
 
     model_config = _STRICT
-    # Set on each layout's model from its contract: its cross-field rules (src/deck/rules.py)
-    # and its own word budget, None when the layout declares none.
+    # Set on each layout's model from its contract: its cross-field rules (src/deck/rules.py,
+    # checked by src/deck/rule_checks.py) and its own word budget, None when it declares none.
     layout_rules: ClassVar[tuple[Any, ...]] = ()
     word_budget: ClassVar[int | None] = None
 

@@ -1,6 +1,6 @@
 """The trend layout (#33): lines over time drawn at build time as one SVG, a value per point of
-x, with an optional dashed target and a marked event; the values themselves are a table for a
-screen reader. Checked on the built HTML text (ADR-012)."""
+x (the ``per`` rule), every x label, a legend for several lines, an optional dashed target
+and a marked event; the values themselves are a table for a screen reader. Checked on the built HTML text (ADR-012)."""
 
 import re
 
@@ -24,8 +24,8 @@ def _build(**fields: object) -> str:
 
 
 def _points(section: str) -> list[list[tuple[float, float]]]:
-    lines = re.findall(r'<polyline class="[^"]*" points="([^"]*)"', section)
-    pairs = [[p.split(",") for p in line.split()] for line in lines]
+    lines = re.findall(r'<path class="trend-line[^"]*" d="([^"]*)"', section)
+    pairs = [re.findall(r"([\d.]+),([\d.]+)", line) for line in lines]
     return [[(float(x), float(y)) for x, y in line] for line in pairs]
 
 
@@ -48,7 +48,9 @@ def test_the_axis_starts_at_zero_unless_told_otherwise() -> None:
 
 def test_target_and_event_are_drawn_and_named_with_the_value() -> None:
     section = _build(
-        target=50, target_label="Goal", suffix="%", event="Feb", event_label="Launch"
+        target={"value": 50, "label": "Goal"},
+        suffix="%",
+        event={"at": "Feb", "label": "Launch"},
     )
 
     assert 'class="trend-target"' in section
@@ -67,3 +69,18 @@ def test_only_the_focal_line_is_drawn_in_the_accent_when_there_are_several() -> 
 
     assert section.count('class="trend-line focal"') == 1
     assert '<span class="trend-key focal">' in section
+
+
+def test_every_x_label_is_shown_and_a_single_line_needs_no_legend() -> None:
+    section = _build()
+
+    labels = "<span>Jan</span><span>Feb</span><span>Mar</span>"
+    assert f'<p class="trend-x">{labels}</p>' in section
+    assert "trend-legend" not in section
+
+
+def test_decimals_set_the_places_of_every_value_shown() -> None:
+    section = _build(decimals=1, prefix="€", target={"value": 45})
+
+    assert "<td>€40.0</td>" in section
+    assert ">€45.0</span>" in section

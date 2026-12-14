@@ -23,7 +23,13 @@ from src.powerpoint.paint import Field, Painter, Text, field_of
 _ARROW = 228_600  # a measure's direction arrow, 0.25 in
 _SPARK = 365_760  # a measure's small line, 0.4 in high
 _LABEL = 274_320  # a row of small text under or beside a chart, 0.3 in
-_DIRECTION: dict[str, Kind] = {"up": "up", "down": "down", "flat": "right"}
+_DIRECTION: dict[str, Kind] = {"up": "up", "down": "down"}
+# A measure's health: the one status token that paints it and the word that says it.
+_HEALTH = {
+    "on-track": ("--positive", "on track"),
+    "at-risk": ("--warning", "at risk"),
+    "off-track": ("--danger", "off track"),
+}
 
 
 def points(
@@ -52,12 +58,12 @@ def scorecard(slide: Any, p: Painter) -> None:
         return
     where = field_of("focus")
     box = Box(rest.x, rest.bottom - foot, rest.w, foot)
-    p.shape(where.name, box, "--inset", "--danger", "rounded")
+    p.shape(where.name, box, "--inset", "--accent", "rounded")
     about = value(focus, "metric")
-    said = "Off track" + (f" · {about}" if about else "")
+    said = "Focus" + (f" · {about}" if about else "")
     p.stack(
         [
-            Text(field_of("focus", sub="metric"), said, "label", "--danger"),
+            Text(field_of("focus", sub="metric"), said, "label", MUTED),
             text(field_of("focus", sub="text"), value(focus, "text"), "body", TEXT),
             text(field_of("focus", sub="owner"), value(focus, "owner"), "label", MUTED),
         ],
@@ -67,8 +73,7 @@ def scorecard(slide: Any, p: Painter) -> None:
 
 
 def _measure(p: Painter, n: int, metric: Any, box: Box) -> None:
-    off = value(metric, "good") is False
-    colour = "--danger" if off else "--positive"
+    colour, word = _HEALTH[value(metric, "health") or "on-track"]
     spark = value(metric, "spark")
     where = field_of("metrics", n)
     room = Box(box.x, box.y, box.w, box.h - (_SPARK + GAP if spark else 0))
@@ -92,7 +97,7 @@ def _measure(p: Painter, n: int, metric: Any, box: Box) -> None:
     p.stack(
         [
             text(field_of("metrics", n, "delta"),
-                 moved + ("off track" if off else "on track"), "label", colour),
+                 moved + word, "label", colour),
             text(field_of("metrics", n, "target"), value(metric, "target"),
                  "label", MUTED),
         ],
@@ -121,31 +126,31 @@ def trend(slide: Any, p: Painter) -> None:
                rest.h - 2 * _LABEL - 2 * GAP)  # fmt: skip
     target = value(slide, "target")
     every = [v for line in series for v in line.values]
-    every += [] if target is None else [target]
+    every += [] if target is None else [target.value]
     hi = max(every)
     lo = 0 if value(slide, "zero") is not False and min(every) >= 0 else min(every)
     xs = slide.x
     p.rule("Axis", Box(plot.x, plot.bottom, plot.w, 0), "--track")
     if target is not None:
-        _, y = points([target, target], lo, hi, plot)[0]
+        _, y = points([target.value, target.value], lo, hi, plot)[0]
         p.rule("Target", Box(plot.x, y, plot.w, 0), MUTED, dash=True)
-        said = _number(slide, target)
-        if value(slide, "target_label"):
-            said = f"{slide.target_label} · {said}"
-        p.stack([text(Field("Target label", "target_label"), said, "label", MUTED,
+        said = _number(slide, target.value)
+        if value(target, "label"):
+            said = f"{target.label} · {said}"
+        p.stack([text(Field("Target label", "target.label"), said, "label", MUTED,
                       "right")], Box(plot.x, y - _LABEL, plot.w, _LABEL), 0)  # fmt: skip
     event = value(slide, "event")
     if event is not None:
-        x, _ = points([0] * len(xs), 0, 1, plot)[xs.index(event)]
+        x, _ = points([0] * len(xs), 0, 1, plot)[xs.index(event.at)]
         p.rule("Event", Box(x, plot.y, 0, plot.h), "--track", dash=True)
-        what = value(slide, "event_label")
-        said = f"{event} · {what}" if what else event
+        what = value(event, "label")
+        said = f"{event.at} · {what}" if what else event.at
         room = plot.w // 4
         # The words sit right of the line, or left of it near the plot's right edge.
         left = (
             x + GAP // 2 if x + GAP // 2 + room <= plot.right else x - GAP // 2 - room
         )
-        p.stack([text(Field("Event label", "event_label"), said, "label", TEXT,
+        p.stack([text(Field("Event label", "event.label"), said, "label", TEXT,
                       "left" if left > x else "right")],
                 Box(left, plot.y, room, _LABEL), 0)  # fmt: skip
     for n, line in enumerate(series, 1):
@@ -171,4 +176,6 @@ def _colour(line: Any, count: int) -> str:
 
 
 def _number(slide: Any, number: float) -> str:
-    return f"{value(slide, 'prefix') or ''}{number:.15g}{value(slide, 'suffix') or ''}"
+    places = value(slide, "decimals")
+    said = f"{number:.15g}" if places is None else f"{number:.{places}f}"
+    return f"{value(slide, 'prefix') or ''}{said}{value(slide, 'suffix') or ''}"

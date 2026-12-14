@@ -1,5 +1,5 @@
-"""Status marks (#33, ADR-008): the scorecard, options, decision and bricks layouts show on
-track and off track, an option's mark and an adoption ring in the style's status tokens (--positive,
+"""Status marks (#33, ADR-008): the scorecard, options, decision and bricks layouts show a
+measure's health (on track, at risk, off track), an option's mark and an adoption ring in the style's status tokens (--positive,
 --warning, --danger), always with a glyph and a word beside the colour, so the meaning never
 rests on colour alone. Checked on the built HTML text (ADR-012)."""
 
@@ -26,18 +26,35 @@ def _rule(page: str, selector: str) -> str:
     return match[1]
 
 
-def test_a_scorecard_measure_says_on_or_off_track_beside_its_coloured_arrow() -> None:
+def test_a_scorecard_health_is_a_glyph_a_word_and_one_status_token() -> None:
+    health = {
+        "on-track": ("on track", "--positive"),
+        "at-risk": ("at risk", "--warning"),
+        "off-track": ("off track", "--danger"),
+    }
     metrics = [
-        {"name": "Up", "value": "1", "delta": "+1"},
-        {"name": "Down", "value": "2", "direction": "down", "good": False},
+        {"name": "Up", "value": "1", "delta": "+1", "health": "on-track"},
+        {"name": "Down", "value": "2", "direction": "down", "health": "at-risk"},
+        {"name": "Late", "value": "3", "health": "off-track"},
+        {"name": "Unsaid", "value": "4"},  # on track when left out
     ]
     section, page = _page({"pattern": "scorecard", "title": "T", "metrics": metrics})
 
-    on, off = section.split('<li class="scorecard-card')[1:]
-    assert "▲" in on and "on track" in on and "good" in on
-    assert "▼" in off and "off track" in off and "bad" in off
-    assert "var(--positive)" in _rule(page, ".scorecard-delta.good i")
-    assert "var(--danger)" in _rule(page, ".scorecard-delta.bad i")
+    cards = section.split('<li class="scorecard-card"')[1:]
+    glyph = '<i class="scorecard-glyph" aria-hidden="true">{}</i>'
+    for card, state, arrow in zip(cards, [*health, "on-track"], "▲▼▲▲", strict=True):
+        word, _ = health[state]
+        assert f'data-health="{state}"' in card
+        assert glyph.format(arrow) in card
+        assert f'<span class="scorecard-health">{word}</span>' in card
+    status = {"--positive", "--warning", "--danger"}
+    for state, (_, token) in health.items():
+        for selector in (
+            f'.scorecard-card[data-health="{state}"]',
+            f'.scorecard-card[data-health="{state}"] :is(',
+        ):
+            used = set(re.findall(r"var\((--[\w-]+)", _rule(page, selector)))
+            assert used & status == {token}, (state, used)
 
 
 def test_a_brick_shows_its_ring_word_beside_a_status_border_of_its_own_style() -> None:

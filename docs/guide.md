@@ -288,8 +288,12 @@ Copy a small one to start from, such as `src/layouts/statement/`.
    `type` and a `use` line, and optionally `budget`, the layout's own word budget. The type
    names are the keys of `TYPES` in `src/deck/structure.py`; what else a field may declare
    (`required`, `values`, `items`, `keys`, `min`, `max`) is read in `src/deck/contract.py`, and
-   the rules between fields (`in`, `within`, `grid`, `one_of`, `unique`, `span`) in
-   `src/deck/rules.py`. A malformed contract stops every build with an error naming the layout.
+   the rules between fields (`in`, `within`, `grid`, `one_of`, `unique`, `span`, `per`) in
+   `src/deck/rules.py`, checked in `src/deck/rule_checks.py`. A list holds text
+   (`items: str`), whole numbers (`items: int`), numbers (`items: number`) or records (`items`
+   a key table); `per: x` on a list asks for one item per item of the list field `x`, as a
+   trend's values follow its axis. A malformed contract stops every build with an error
+   naming the layout.
 2. The markup, a Jinja template. It reads the slide as `s`, the deck as `deck`, a demo slide's
    media as `m` and the brand mark slots as `marks`. `{% include "_heading" %}` draws the
    shared kicker and title (`src/layouts/_heading.html`; a file starting with `_` beside the
@@ -333,7 +337,10 @@ through the `Painter`, by text role and colour token, never a colour or a font o
 
 Behaviour only this layout has gets a test file of its own, `tests/app/test_<name>.py`. Code
 that a template calls, such as a geometry helper, is a function of the renderer in
-`src/html/`, not a file in the folder.
+`src/html/`, not a file in the folder. `src/html/charts.py` holds the ones there are:
+`chart(lines, count, zero, target, event)` turns the values of one or more lines into SVG path
+data in a fixed viewBox (the `trend` chart and the `scorecard` sparkline), and the `number`
+filter writes a number as written or with a set number of decimals.
 
 Then run the layout tests. They build the example, look for its text on the page, run each
 `BREAKS` row and check that the CSS reads tokens only:
