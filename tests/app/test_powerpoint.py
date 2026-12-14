@@ -361,6 +361,40 @@ def test_a_raster_poster_the_deck_supplies_is_the_one_picture() -> None:
     assert [p.name for p in pictures] == ["Poster"]
 
 
+SPLIT_IMAGE = """meta: {title: Pier}
+slides:
+  - pattern: split
+    title: The north pier
+    visual: {kind: image, src: pier.png, caption: The pier at low tide}
+"""
+
+
+def test_a_split_image_visual_exports_as_a_picture_with_its_caption() -> None:
+    png = io.BytesIO()
+    Image.new("RGB", (160, 90), "#336699").save(png, format="PNG")
+
+    code, files = run(SPLIT_IMAGE, **{"pier.png": png.getvalue()})
+
+    assert code == 0
+    (slide,) = Presentation(io.BytesIO(files.binary[OUT])).slides
+    pictures = [s for s in slide.shapes if s.shape_type == MSO_SHAPE_TYPE.PICTURE]
+    assert [p.name for p in pictures] == ["Visual src"]
+    assert "The pier at low tide" in texts(slide)
+
+
+def test_a_split_image_that_is_not_raster_is_a_frame_named_in_a_notice(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    code, files = run(SPLIT_IMAGE.replace("pier.png", "pier.webp"))
+
+    assert code == 0
+    (slide,) = Presentation(io.BytesIO(files.binary[OUT])).slides
+    assert not [s for s in slide.shapes if s.shape_type == MSO_SHAPE_TYPE.PICTURE]
+    assert "Visual src" in [s.name for s in slide.shapes]
+    assert "The pier at low tide" in texts(slide)
+    assert "'visual.src' pier.webp is not a raster picture" in capsys.readouterr().out
+
+
 def test_a_poster_that_is_not_a_picture_is_one_line_naming_it(
     capsys: pytest.CaptureFixture[str],
 ) -> None:

@@ -9,6 +9,8 @@ from typing import Any
 import pytest
 import yaml
 from building import sections
+from pptx import Presentation
+from pptx.enum.shapes import MSO_SHAPE_TYPE
 from pptx_factory import (
     COLOURS,
     MAJOR_FONT,
@@ -374,3 +376,36 @@ def test_an_existing_deck_is_never_overwritten(
     assert err.count("\n") == 1 and "already exists" in err
     assert existing.read_text(encoding="utf-8") == "meta: {title: Mine}\n"
     assert sorted(p.name for p in existing.parent.iterdir()) == ["deck.yaml"]
+
+
+def test_a_picture_never_replaces_a_file_already_in_the_target(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    mine = tmp_path / "out" / "slide03-1.png"
+    mine.parent.mkdir()
+    mine.write_bytes(b"my own picture")
+
+    code, _, out, err = run(tmp_path, deck(*FIVE), capsys)
+
+    assert (code, out) == (1, "")
+    assert err == f"{mine}: already exists; nothing written\n"
+    assert mine.read_bytes() == b"my own picture"
+    assert sorted(p.name for p in mine.parent.iterdir()) == ["slide03-1.png"]
+
+
+def test_the_imported_deck_exports_back_with_its_picture_and_caption(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _, target, _, _ = run(tmp_path, deck(*FIVE), capsys)
+    out = target / "deck.pptx"
+
+    args = ["pptx", str(target / "deck.yaml"), "--style", "neutral-light"]
+    assert cli.main([*args, "-o", str(out)]) == 0
+
+    slide = Presentation(str(out)).slides[2]
+    shapes: list[Any] = list(slide.shapes)
+    assert [s.name for s in shapes if s.shape_type == MSO_SHAPE_TYPE.PICTURE] == [
+        "Visual src"
+    ]
+    words = " ".join(s.text_frame.text for s in shapes if s.has_text_frame)
+    assert "The north pier" in words and "The pier at low tide" in words

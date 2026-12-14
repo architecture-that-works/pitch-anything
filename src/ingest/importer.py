@@ -26,7 +26,8 @@ def import_pptx(
 ) -> ImportReport:
     """Import the .pptx at ``path`` into ``target``. OSError when it cannot be read,
     IngestError when it cannot be imported (nothing is written), WriteError when the target
-    cannot be written."""
+    cannot be written or already holds a file of a picture's name (then nothing is written);
+    a picture never replaces an existing file."""
     deck = read_pptx(source.read_bytes(path))
     pictures: dict[str, bytes] = {}
     slides: list[dict[str, object]] = []
@@ -59,9 +60,12 @@ def import_pptx(
     findings = check_deck(data, models(load_layouts(source)))
     if findings:
         raise IngestError(f"cannot be placed: {findings[0].message}")
+    taken = next((target / n for n in pictures if source.exists(target / n)), None)
+    if taken is not None:
+        raise WriteError(f"{taken}: already exists; nothing written")
     try:
         for name, blob in pictures.items():
-            files.write_bytes(target / name, blob)
+            files.create_bytes(target / name, blob)
         files.write_text(
             target / DECK_FILE,
             yaml.safe_dump(data, sort_keys=False, allow_unicode=True),

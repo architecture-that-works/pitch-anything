@@ -51,6 +51,9 @@ def split(slide: Any, p: Painter) -> None:
     shown = value(slide, "visual")
     if shown is None:
         return
+    if shown.kind == "image":
+        _image(shown, visual, p)
+        return
     p.shape(field_of("visual").name, visual, "--inset", "--card-border", "rounded")
     if shown.kind == "code":
         items = [
@@ -64,6 +67,21 @@ def split(slide: Any, p: Painter) -> None:
             _sub(shown, "label", "body", MUTED),
         ]
     p.stack(items, inset(visual), GAP // 2)
+
+
+def _image(shown: Any, box: Box, p: Painter) -> None:
+    """The picture, as a picture when the deck supplies a raster one and otherwise as a
+    frame in its place, with its caption under it."""
+    below = box.h // 6
+    frame = Box(box.x, box.y, box.w, box.h - below - GAP)
+    name = field_of("visual", sub="src").name
+    picture = p.pictures.get(value(shown, "src"))
+    if picture is None:
+        p.shape(name, frame, "--surface", "--track", "rounded")
+    else:
+        p.canvas.picture(name, picture, frame)
+    caption = Box(box.x, frame.bottom + GAP, box.w, below)
+    p.stack([_sub(shown, "caption", "label", MUTED)], caption, 0)
 
 
 def _sub(visual: Any, key: str, role: str, colour: str) -> Text | None:

@@ -137,13 +137,13 @@ and the slides it carried over to. Under that line come the shapes not placed. T
 ends with the file's theme colours and its major and minor fonts. They are only reported; pick
 a style of your own (see [Switch styles](#switch-styles)).
 
-The command refuses, writing nothing, when the target already holds a `deck.yaml`, or when
-the file is not a PowerPoint file. It also refuses a file over its caps (`MAX_PARTS` parts or
+The command refuses, writing nothing, when the target already holds a `deck.yaml` or a file
+with a picture's name (it never replaces a file), or when the file is not a PowerPoint file. It also refuses a file over its caps (`MAX_PARTS` parts or
 `MAX_UNCOMPRESSED` bytes unpacked), a file whose XML declares a DTD or entity, a damaged
 archive (a part that fails its checksum or cannot be unpacked) and a file with a part it
 cannot parse. A target folder that cannot be written is named on one line. The written
 deck passes `pitch check`. `pitch build` inlines its pictures, so the page stays one offline
-file.
+file, and `pitch pptx` draws a `split` image visual as a picture with its caption under it.
 
 ## Switch styles
 
@@ -171,8 +171,8 @@ shape is a native shape, and `notes` become the speaker notes. A shape is named 
 (`Title`, `Kicker`, `Card 2 body`), and the names are the same in every style. The file names
 each style's Office font (`--font-display-fallback`, `--font-body-fallback`,
 `--font-mono-fallback`; Arial and Courier New by default), so it looks the same without the
-style's own fonts. A raster poster (PNG, JPEG, GIF) becomes a picture. An SVG poster is drawn as
-a frame in its place.
+style's own fonts. A raster poster or `split` image (PNG, JPEG, GIF) becomes a picture. Any other
+format (SVG, WebP) is drawn as a frame in its place and named in a notice.
 
 The command never overwrites a file. It writes nothing and exits 1 when the output exists, the
 style is unknown, the deck has findings, a layout has no PowerPoint drawing, or a text does not

@@ -2,7 +2,8 @@
 drawn natively from the same typed slides and style tokens the HTML page is built from, never
 from the page itself. Each layout's drawing is registered here by layout name; a layout without
 one fails the export. The title field goes in the slide's title placeholder, ``notes`` become
-the speaker notes, and a picture is drawn only where the deck supplies one (a raster poster).
+the speaker notes, and a picture is drawn only where the deck supplies one (a raster poster or
+split image).
 Pure but for the reads of the pictures, which go through the Reader."""
 
 from collections.abc import Callable, Mapping
@@ -122,10 +123,7 @@ def read_pictures(
     pictures: dict[str, bytes] = {}
     notices: list[str] = []
     for n, slide in enumerate(deck.slides, 1):
-        for key in PICTURE_FIELDS:
-            name = getattr(slide, key, None)
-            if name is None:
-                continue
+        for key, name in picture_names(slide):
             where = f"slide {n} ({slide.pattern})"
             if Path(name).suffix.lower() not in _RASTER:
                 notices.append(
@@ -144,6 +142,16 @@ def read_pictures(
                 )
             pictures[name] = data
     return pictures, notices
+
+
+def picture_names(slide: Any) -> list[tuple[str, str]]:
+    """The pictures a slide names beside the deck file, each with the field that names it:
+    the ``PICTURE_FIELDS`` and the ``src`` of an image visual."""
+    named = [(key, getattr(slide, key, None)) for key in PICTURE_FIELDS]
+    visual = getattr(slide, "visual", None)
+    if getattr(visual, "kind", None) == "image":
+        named.append(("visual.src", getattr(visual, "src", None)))
+    return [(key, name) for key, name in named if name is not None]
 
 
 def draw_deck(deck: Deck, look: Look, pictures: Mapping[str, bytes]) -> Drawn:

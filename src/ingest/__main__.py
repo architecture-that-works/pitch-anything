@@ -1,8 +1,9 @@
 """``python -m src.ingest <file.pptx> <target-folder>``: draft a deck.yaml from a PowerPoint file
 (src/ingest/importer.py). It writes ``deck.yaml`` and the slides' pictures into the target
 folder, prints the import report and exits 0. A file that cannot be read or imported, or a
-target folder that already holds a deck.yaml, prints one line to stderr, writes nothing and
-exits 1; a target folder that cannot be written prints one line naming it and exits 1."""
+target folder that already holds a deck.yaml or a file of a picture's name, prints one line to
+stderr, writes nothing and exits 1; a target folder that cannot be written prints one line
+naming it and exits 1."""
 
 import argparse
 import sys
