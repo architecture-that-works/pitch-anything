@@ -49,7 +49,7 @@ NOT_SHOWN = {
     "pattern", "notes", "id", "purpose", "takeaway", "source", "status", "owner",
     "updated", "tags", "profile", "station", "url", "poster", "kind", "along", "current",
     "flip", "mirror", "after", "span", "step", "variant", "ring", "signal", "mark",
-    "direction", "x",
+    "direction", "health", "x",
 }  # fmt: skip
 # The field whose text fills the title placeholder, where it is not ``title``.
 TITLED_BY = {
@@ -385,7 +385,7 @@ slides:
     title: Up
     x: [Q1, Q2, Q3]
     series: [{name: Sales, values: [1, 2, 4]}]
-    target: 3
+    target: {value: 3}
 """
     code, files = run(deck)
 
