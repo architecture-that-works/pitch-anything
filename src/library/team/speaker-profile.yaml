@@ -1,0 +1,11 @@
+title: Who is talking, proven in three numbers
+when: Early in a talk to a room that does not know you; thirty seconds at most.
+slide:
+  pattern: profile
+  kicker: Who is talking
+  name: Sam Okafor
+  role: Lead engineer, the platform team
+  line: Has run the release train for four years.
+  proof:
+    - {value: 400, suffix: "+", label: releases shipped without a rollback}
+    - {value: 9, label: teams now on the shared platform}

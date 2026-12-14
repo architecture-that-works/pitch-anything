@@ -167,19 +167,19 @@ def _bounds(
 
 
 def _list(layout: str, field: str, spec: dict[str, Any], required: bool) -> Any:
-    """A list of anything, of text (``items: str``), of whole numbers (``items: int``) or of
-    records (``items`` a key table), with its item count bounded by ``min`` and ``max``; a
+    """A list of anything, of text (``items: str``), of whole numbers (``items: int``), of
+    numbers (``items: number``, such as the points of a line) or of records (``items`` a key table), with its item count bounded by ``min`` and ``max``; a
     required list holds at least one. A ``grid`` holds rows of records or empty places."""
     items = spec.get("items")
     if items is None:
         item: Any = Any
-    elif items in ("str", "int"):
+    elif items in ("str", "int", "number"):
         item = TYPES[items]
     elif isinstance(items, dict):
         item = _keys_model(layout, field, items)
     else:
         raise DefinitionError(
-            f"{layout}: '{field}' items must be str, int or a key table"
+            f"{layout}: '{field}' items must be str, int, number or a key table"
         )
     if "grid" in spec:
         item = list[item | None]

@@ -1,0 +1,13 @@
+title: A thesis above a short terminal session
+when: To open a technical talk with the claim, then show it run within ten seconds.
+slide:
+  pattern: hook
+  variant: artifact
+  kicker: See it first
+  headline: A new service is live before this slide ends
+  artifact:
+    window: platform
+    lines:
+      - {cmd: platform new --name orders}
+      - {out: orders is live on the shared platform}
+  notes: Let the last line land, then say the thesis again.

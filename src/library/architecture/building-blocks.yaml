@@ -1,0 +1,11 @@
+title: The approved building blocks with their rings
+when: To show what teams may build with, and what they should stop using.
+slide:
+  pattern: bricks
+  kicker: What to build with
+  title: Three blocks every team may use today
+  bricks:
+    - {name: Shared build runners, ring: adopt, use: every build}
+    - {name: Artifact store, ring: adopt, use: every release}
+    - {name: Preview environments, ring: trial, limit: two teams for now}
+    - {name: Own build servers, ring: hold, use: none for new work}

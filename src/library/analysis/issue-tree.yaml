@@ -1,0 +1,10 @@
+title: A question split into its causes
+when: To show you looked at every cause before naming the one that matters.
+slide:
+  pattern: issuetree
+  kicker: Where the time goes
+  root: Why does a release take three weeks?
+  branches:
+    - {name: Waiting, leaves: [Queue for a test server, Queue for sign-off], focus: true}
+    - {name: Building, leaves: [Slow builds]}
+    - {name: Fixing, leaves: [Late test failures]}

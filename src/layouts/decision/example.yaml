@@ -1,0 +1,15 @@
+# The example of the decision layout: a deck of one slide, invented content only (ADR-009).
+# See it: uv run pitch build src/layouts/decision/example.yaml -o build/decision.html
+meta:
+  title: The decision layout
+slides:
+  - pattern: decision
+    kicker: The ask
+    ask: Fund two engineers for one quarter to turn the slide engine into a shared library
+    decider: The platform board
+    by: the end of the month
+    options:
+      - {name: Shared library, detail: "Two engineers, one quarter, every team starts from one source", recommended: true}
+      - {name: Keep it per team, detail: "No cost now; every team keeps building its own slides"}
+    if_yes: Teams present from the same proven layouts by spring
+    if_no: Every proposal keeps starting from a blank page

@@ -1,0 +1,13 @@
+title: The fair challenges and what we did about them
+when: Before the ask, to answer the objections the room is already thinking.
+slide:
+  pattern: objections
+  kicker: Two fair challenges
+  title: We give up some freedom to stop rebuilding the same thing
+  items:
+    - objection: Will the shared platform slow our own team down?
+      answer: Every team keeps its own pipeline file; only the servers are shared.
+      evidence: no slower builds in the two pilot teams
+    - objection: What if the platform team is busy?
+      answer: Requests go into one queue with a promised reply within a day.
+  accepted: Less freedom over build servers, in exchange for never rebuilding them.

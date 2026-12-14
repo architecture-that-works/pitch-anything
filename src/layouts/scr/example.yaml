@@ -1,0 +1,11 @@
+# The example of the scr layout: a deck of one slide, invented content only (ADR-009).
+# See it: uv run pitch build src/layouts/scr/example.yaml -o build/scr.html
+meta:
+  title: The scr layout
+slides:
+  - pattern: scr
+    kicker: Why now
+    title: Changes arrive faster than anyone can read them, so the check must do the reading
+    situation: {head: Small changes ship every day, body: "Each one reviewed, and each one fine on its own."}
+    trigger: {head: Drift crept in anyway, body: "Unused files, five names for one part, defaults nobody chose."}
+    action: {head: Check the whole system on every change, body: "Explain it end to end, and remove what nobody can explain."}

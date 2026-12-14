@@ -1,0 +1,15 @@
+<!-- contract
+fields:
+  - {name: kicker, type: str, use: "a short line above the question"}
+  - {name: question, type: str, required: true, use: "the question the room should sit with"}
+  - {name: sub, type: str, use: "one line under it: the turn or the promise"}
+-->
+<div class="question">
+{% if s.kicker %}  <p class="kicker">{{ s.kicker }}</p>
+{% endif %}  <h2 class="question-text">{{ s.question }}</h2>
+{% if s.sub %}  <p class="lead">{{ s.sub }}</p>
+{% endif %}</div>
+<style>
+.question { display: flex; flex-direction: column; gap: 0.6em; max-width: 64rem; }
+.question-text { font-size: clamp(2.4rem, 6.4vw, 5.8rem); line-height: 1.02; letter-spacing: -0.03em; margin: 0; }
+</style>

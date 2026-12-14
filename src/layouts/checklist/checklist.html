@@ -1,0 +1,41 @@
+<!-- contract
+fields:
+  - {name: kicker, type: str, use: "a short line above the title"}
+  - {name: title, type: str, required: true, use: "what the list checks"}
+  - {name: body, type: str, use: "one line under the title"}
+  - name: checks
+    type: list
+    required: true
+    min: 2
+    max: 7
+    use: "the checks, each one done; each enters on the presenter's click and fills the meter"
+    items:
+      text: {type: str, required: true, use: "what is checked"}
+      note: {type: str, use: "one line on how or why"}
+-->
+<div class="checklist">
+  <div class="checklist-side">
+{% include "_heading" %}    <div class="checklist-meter" data-meter>
+      <p class="checklist-count"><span>Checked</span><span data-meter-count>{{ s.checks|length }} of {{ s.checks|length }}</span></p>
+      <span class="checklist-track" aria-hidden="true"><i data-meter-fill></i></span>
+    </div>
+  </div>
+  <ul class="checklist-list">
+{% for c in s.checks %}    <li class="checklist-item" data-step><span class="checklist-tick" aria-hidden="true"></span><div><p class="checklist-text">{{ c.text }}</p>{% if c.note %}<p class="checklist-note">{{ c.note }}</p>{% endif %}</div></li>
+{% endfor %}  </ul>
+</div>
+<style>
+.checklist { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); align-items: center; gap: 5vw; }
+.checklist-meter { display: flex; flex-direction: column; gap: 0.5em; max-width: 24rem; }
+.checklist-count { display: flex; justify-content: space-between; margin: 0; font: 500 clamp(0.8rem, 1.2vw, 1rem)/1.2 var(--font-mono); font-variant-numeric: tabular-nums; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.checklist-track { display: block; height: 6px; border-radius: 3px; background: var(--track); overflow: hidden; }
+/* Full as built: the page script narrows it to the checks shown so far. */
+.checklist-track i { display: block; height: 100%; width: 100%; background: var(--bar-gradient); }
+.checklist-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 0.9em; }
+.checklist-item { display: flex; align-items: flex-start; gap: 0.9em; }
+/* The tick: a ring with a check drawn from two of its borders, in the positive status token. */
+.checklist-tick { flex: none; position: relative; width: 1.6em; height: 1.6em; border-radius: 50%; border: 2px solid var(--positive); font-size: clamp(0.8rem, 1.3vw, 1.05rem); }
+.checklist-tick::after { content: ""; position: absolute; left: 50%; top: 45%; width: 0.35em; height: 0.7em; border: solid var(--positive); border-width: 0 0.15em 0.15em 0; transform: translate(-50%, -50%) rotate(45deg); }
+.checklist-text { margin: 0; font: 600 clamp(1rem, 1.7vw, 1.4rem)/1.3 var(--font-display); color: var(--text); }
+.checklist-note { margin: 0.2em 0 0; font-size: clamp(0.85rem, 1.3vw, 1.1rem); line-height: 1.4; color: var(--muted); }
+</style>

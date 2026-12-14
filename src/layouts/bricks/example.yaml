@@ -1,0 +1,14 @@
+# The example of the bricks layout: a deck of one slide, invented content only (ADR-009).
+# See it: uv run pitch build src/layouts/bricks/example.yaml -o build/bricks.html
+meta:
+  title: The bricks layout
+slides:
+  - pattern: bricks
+    kicker: The building blocks
+    title: Four approved blocks cover most new services out of the box
+    bricks:
+      - {id: BB-GW-01, name: Request gateway, ring: adopt, tech: Policy proxy, use: every service, limit: every data tier}
+      - {id: BB-DB-01, name: Shared document store, ring: adopt, tech: Managed database, use: reads and search, limit: keeps document rights}
+      - {id: BB-Q-02, name: Event queue, ring: trial, tech: Managed queue, use: batch work, limit: no personal data yet}
+      - {id: BB-WF-01, name: Workflow runner, ring: assess, tech: Durable workflows, use: long jobs, limit: sandbox only}
+      - {id: BB-FTP-09, name: File drop server, ring: hold, tech: Plain file transfer, use: none for new work, limit: no audit trail}

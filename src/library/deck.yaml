@@ -16,20 +16,39 @@ meta:
       - {name: You, line: What you take home}
 slides:
   - use: hook/cover-with-mark
+  - use: hook/audience-question
+  - use: hook/thesis-and-number
   - use: hook/two-line-statement
+  - use: hook/thesis-with-terminal
+  - use: team/speaker-profile
+  - use: decide/one-page-summary
   - use: agenda/journey-overview
   - use: agenda/road-ahead
   - use: quote/peer-words
   - use: chapter/chapter
+  - use: analysis/why-now
+  - use: analysis/issue-tree
   - use: team/six-cards
   - use: team/layer-ownership
+  - use: architecture/canvas-sketch
+  - use: architecture/building-blocks
   - use: demo/code-beside-claim
+  - use: demo/terminal-session
   - use: demo/live-clip
   - use: metrics/three-numbers
+  - use: metrics/one-big-number
+  - use: metrics/trend-line
+  - use: metrics/scorecard
   - use: compare/claim-and-pushback
   - use: compare/options-behind-tabs
+  - use: options/two-paths
+  - use: objections/fair-challenges
+  - use: roadmap/pipeline
   - use: roadmap/timeline
+  - use: roadmap/now-next-later
   - use: roadmap/feedback-loop
+  - use: findings/ready-to-move
+  - use: decide/the-ask
   - use: hook/open-brief
   - use: close/line-to-remember
   - use: close/closing-question
