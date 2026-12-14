@@ -46,15 +46,196 @@ HIDDEN_KEYS = {"pattern", "notes"}
 # a link target, an index, a file.
 NOT_SHOWN = {
     "agenda": {"current"},
+    # A brick's ring is shown as its word (Adopt), not as the raw value.
+    "bricks": {"ring"},
+    "canvas": {"kind", "x", "y", "w", "h", "shape", "fill", "stroke", "role"},
     "closing": {"url"},
     "demo": {"poster"},
+    "execsummary": {"signal"},
+    "hook": {"variant"},
     "layers": {"kind"},
+    "scorecard": {"direction", "spark"},
     "split": {"kind"},
 }
 # Per layout, the changes to its example slide that must fail the build: the path changed
 # (``cards.1.tag``, positions from 0), the value put there (``None``: the field is left out)
 # and the one line the build then fails with.
 BREAKS: dict[str, dict[str, tuple[str, Any, str]]] = {
+    "bignum": {
+        "missing value": ("value", None, "'value' is required"),
+        "missing label": ("label", None, "'label' is required"),
+        "value as text": ("value", "three", "'value' must be number"),
+        "negative decimals": ("decimals", -1, "'decimals' must be at least 0"),
+    },
+    "bricks": {
+        "missing title": ("title", None, "'title' is required"),
+        "missing list": ("bricks", None, "'bricks' is required"),
+        "missing ring": ("bricks.0.ring", None, "'bricks[1].ring' is required"),
+        "a link": (
+            "bricks.0.link",
+            "https://example.org",
+            "unknown key 'link' in 'bricks[1]'",
+        ),
+        "over its budget": (
+            "bricks.0.use",
+            " ".join(["word"] * 100),
+            "168 words; the budget is 120",
+        ),
+        "unknown ring": (
+            "bricks.0.ring",
+            "maybe",
+            "'bricks[1].ring' must be one of adopt, trial, assess, hold",
+        ),
+    },
+    "canvas": {
+        "missing elements": ("elements", None, "'elements' is required"),
+        "a box past the slide": (
+            "elements.0.w",
+            101,
+            "'elements[1].w' must be at most 100",
+        ),
+        "a fill that is no token": (
+            "elements.1.fill",
+            "red",
+            (
+                "'elements[2].fill' must be one of bg, surface, card, inset, "
+                "kind-1-fill, kind-2-fill, kind-3-fill, kind-4-fill"
+            ),
+        ),
+        "a connector shape": (
+            "elements.1.shape",
+            "arrow",
+            "'elements[2].shape' must be one of rect, round, ellipse",
+        ),
+    },
+    "checklist": {
+        "missing title": ("title", None, "'title' is required"),
+        "missing list": ("checks", None, "'checks' is required"),
+        "a label of its own": ("meter_label", "Done", "unknown field 'meter_label'"),
+    },
+    "decision": {
+        "missing ask": ("ask", None, "'ask' is required"),
+        "one option": (
+            "options",
+            [{"name": "Only"}],
+            "'options' must have 2 to 3 items",
+        ),
+    },
+    "execsummary": {
+        "missing title": ("title", None, "'title' is required"),
+        "missing ask": ("ask", None, "'ask' is required"),
+        "the common owner as the decider": (
+            "decider",
+            ["The board"],
+            "'decider' must be string",
+        ),
+    },
+    "hook": {
+        "missing headline": ("headline", None, "'headline' is required"),
+        "unknown variant": (
+            "variant",
+            "poster",
+            "'variant' must be one of full-bleed, split, artifact",
+        ),
+        "an image": ("image", "hero.png", "unknown field 'image'"),
+        "a line both command and output": (
+            "artifact",
+            {"lines": [{"cmd": "make", "out": "done"}]},
+            "'artifact.lines[1]' must hold exactly one of cmd, out",
+        ),
+    },
+    "issuetree": {
+        "missing root": ("root", None, "'root' is required"),
+        "one branch": (
+            "branches",
+            [{"name": "Only"}],
+            "'branches' must have 2 to 4 items",
+        ),
+    },
+    "objections": {
+        "missing title": ("title", None, "'title' is required"),
+        "missing list": ("items", None, "'items' is required"),
+        "missing answer": ("items.0.answer", "", "'items[1].answer' is required"),
+    },
+    "options": {
+        "missing title": ("title", None, "'title' is required"),
+        "missing trade-off": ("trade_off", None, "'trade_off' is required"),
+        "a mark that is no status": (
+            "cells.0.0.mark",
+            "great",
+            "'cells[1][1].mark' must be one of positive, warning, danger",
+        ),
+        "short row": (
+            "cells.0",
+            [None, None],
+            "'cells[1]' must hold 3 entries, one per item of 'options'",
+        ),
+    },
+    "pipeline": {
+        "missing list": ("stages", None, "'stages' is required"),
+        "missing stage detail": (
+            "stages.0.detail",
+            "",
+            "'stages[1].detail' is required",
+        ),
+    },
+    "profile": {
+        "missing name": ("name", None, "'name' is required"),
+        "missing role": ("role", None, "'role' is required"),
+        "fourth proof": (
+            "proof",
+            [{"value": 1, "label": "x"}] * 4,
+            "'proof' must have at most 3 items",
+        ),
+    },
+    "question": {
+        "missing question": ("question", None, "'question' is required"),
+    },
+    "roadmap": {
+        "missing list": ("items", None, "'items' is required"),
+        "undeclared lane": (
+            "items.0.lane",
+            "Someday",
+            "lane 'Someday' in 'items[1].lane' is not in 'lanes'",
+        ),
+    },
+    "scorecard": {
+        "missing list": ("metrics", None, "'metrics' is required"),
+        "unknown direction": (
+            "metrics.0.direction",
+            "sideways",
+            "'metrics[1].direction' must be one of up, down, flat",
+        ),
+    },
+    "scr": {
+        "missing title": ("title", None, "'title' is required"),
+        "missing trigger": ("trigger", None, "'trigger' is required"),
+        "missing panel line": ("action.head", "", "'action.head' is required"),
+    },
+    "terminal": {
+        "missing lines": ("lines", None, "'lines' is required"),
+        "missing title": ("title", None, "'title' is required"),
+        "a line both command and output": (
+            "lines.0.out",
+            "built",
+            "'lines[1]' must hold exactly one of cmd, out",
+        ),
+        "a comment line": (
+            "lines.0.comment",
+            "note",
+            "unknown key 'comment' in 'lines[1]'",
+        ),
+        "a window title": ("window", "build box", "unknown field 'window'"),
+    },
+    "trend": {
+        "missing axis": ("x", None, "'x' is required"),
+        "event off the axis": ("event", "Q9", "event 'Q9' in 'event' is not in 'x'"),
+        "text among the values": (
+            "series.0.values",
+            [1, "two"],
+            "'series[1].values[2]' must be number",
+        ),
+    },
     "agenda": {
         "too few items": ("points", ["Only one"], "'points' must have 2 to 6 items"),
         "integer as text": ("current", "two", "'current' must be integer"),
@@ -381,20 +562,46 @@ def test_a_switching_layout_holds_one_radio_per_item_named_by_the_slide_index(
         assert str(escape(text)) in section, text
 
 
-@pytest.mark.parametrize("name", sorted(SWITCHING))
-def test_a_switching_layout_s_markup_is_identical_whichever_style_starts_it(
-    name: str, tmp_path: Path
+def test_the_catalog_of_every_example_builds_the_same_slides_in_every_style(
+    tmp_path: Path,
 ) -> None:
+    slides = [_slide(name) for name in KNOWN]
+    # What an example's slide needs from meta, such as the journey's stations.
+    meta = {k: v for name in KNOWN for k, v in example(name)["meta"].items()}
     styles = list(load_styles(FileSystem()).styles)
     markup = set()
     for style in styles:
-        deck = single(name)
-        code, page = build(tmp_path, {**deck, "meta": {**deck["meta"], "style": style}})
+        deck = {
+            "meta": {**meta, "title": "The catalog", "style": style},
+            "slides": slides,
+        }
+        code, page = build(tmp_path, deck)
         assert code == 0
+        assert f'data-style="{style}"' in page.split(">")[1]
         markup.add(page.split('<main id="deck">')[1].split("</main>")[0])
 
     assert len(styles) >= 4
-    assert len(markup) == 1
+    (slides_markup,) = markup
+    assert slides_markup.count('<section class="slide"') == len(KNOWN)
+
+
+# The word budgets dense layouts declare (ADR-004), as the prototype set them.
+BUDGETS = {
+    "bricks": 120,
+    "execsummary": 90,
+    "layers": 120,
+    "objections": 110,
+    "options": 90,
+}
+
+
+def test_dense_layouts_declare_their_own_word_budget() -> None:
+    loaded = models(load_layouts(FileSystem()))
+
+    budgets = {n: m.word_budget for n, m in loaded.items() if m.word_budget}
+    assert budgets == BUDGETS
+    for name, budget in BUDGETS.items():
+        assert _words(name) <= budget, name
 
 
 def test_a_slide_naming_no_known_layout_fails_the_build_listing_the_layouts(

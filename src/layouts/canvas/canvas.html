@@ -1,0 +1,40 @@
+<!-- contract
+fields:
+  - name: elements
+    type: list
+    required: true
+    min: 1
+    max: 40
+    use: "what sits on the slide, each placed by hand, drawn in list order: a later one on top"
+    items:
+      kind: {type: str, required: true, values: [text, shape, placeholder], use: "a text, a shape or a placeholder"}
+      x: {type: int, required: true, min: 0, max: 100, use: "its box: the left edge, in whole percents of the slide"}
+      y: {type: int, required: true, min: 0, max: 100, use: "its box: the top edge, in whole percents of the slide"}
+      w: {type: int, required: true, min: 0, max: 100, use: "its box: the width, in whole percents of the slide"}
+      h: {type: int, required: true, min: 0, max: 100, use: "its box: the height, in whole percents of the slide"}
+      text: {type: str, use: "the words of a text or a placeholder"}
+      shape: {type: str, values: [rect, round, ellipse], use: "a shape's outline; rect when left out"}
+      fill: {type: str, values: [bg, surface, card, inset, kind-1-fill, kind-2-fill, kind-3-fill, kind-4-fill], use: "the colour token a shape is filled with, without its --"}
+      stroke: {type: str, values: [accent, text, muted, accent-text, kind-1, kind-2, kind-3, kind-4], use: "the colour token a shape is drawn with, without its --"}
+      role: {type: str, values: [title, subtitle, body, quote], use: "what a placeholder holds; it sets the type size"}
+-->
+{#- The label an empty placeholder shows on an open slide, per role: the one definition. -#}
+{%- set labels = {"title": "Title", "subtitle": "Subtitle", "body": "Body", "quote": "Quote"} -%}
+<div class="canvas">
+{% for e in s.elements %}{% set place = "left: %d%%; top: %d%%; width: %d%%; height: %d%%; z-index: %d"|format(e.x, e.y, e.w, e.h, loop.index) %}{% if e.kind == "shape" %}  <div class="canvas-el canvas-shape canvas-shape--{{ e.shape or 'rect' }}" style="{{ place }}{% if e.fill %}; background: var(--{{ e.fill }}){% endif %}{% if e.stroke %}; border-color: var(--{{ e.stroke }}){% endif %}"></div>
+{% elif e.text %}{% set role = e.role or "body" if e.kind == "placeholder" else "body" %}  <p class="canvas-el canvas-text canvas-role--{{ role }}" style="{{ place }}">{{ e.text }}</p>
+{% elif e.kind == "placeholder" and n in open %}  <p class="canvas-el canvas-empty" style="{{ place }}">{{ labels[e.role or "body"] }}</p>
+{% endif %}{% endfor %}</div>
+<style>
+.canvas { position: relative; flex: 1; margin: -4vh -4vw; }
+.canvas-el { position: absolute; box-sizing: border-box; margin: 0; }
+.canvas-shape { border: 2px solid var(--track); }
+.canvas-shape--round { border-radius: 12px; }
+.canvas-shape--ellipse { border-radius: 50%; }
+.canvas-text { overflow-wrap: anywhere; color: var(--text); }
+.canvas-role--title { font: 700 clamp(2rem, 5vw, 4.4rem)/1.04 var(--font-display); letter-spacing: -0.03em; color: var(--title); }
+.canvas-role--subtitle { font: 400 clamp(1.1rem, 2.2vw, 1.8rem)/1.35 var(--font-body); color: var(--muted); }
+.canvas-role--body { font: 400 clamp(0.95rem, 1.6vw, 1.3rem)/1.45 var(--font-body); }
+.canvas-role--quote { font: 700 clamp(1.5rem, 3.4vw, 2.8rem)/1.1 var(--font-display); letter-spacing: -0.02em; color: var(--title); }
+.canvas-empty { display: grid; place-items: center; border: 1px dashed var(--muted); border-radius: 6px; font: 500 clamp(0.8rem, 1.2vw, 1rem)/1.2 var(--font-mono); color: var(--muted); }
+</style>

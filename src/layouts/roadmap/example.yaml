@@ -1,0 +1,16 @@
+# The example of the roadmap layout: a deck of one slide, invented content only (ADR-009).
+# See it: uv run pitch build src/layouts/roadmap/example.yaml -o build/roadmap.html
+meta:
+  title: The roadmap layout
+slides:
+  - pattern: roadmap
+    kicker: Roadmap
+    title: From one engine to a library every team can pull from
+    lanes: [Now, Next, Later]
+    streams: [Library, Styles]
+    items:
+      - {lane: Now, stream: Library, title: Every layout from deck.yaml}
+      - {lane: Now, stream: Styles, title: Status colours, milestone: true}
+      - {lane: Next, stream: Library, title: Default slides per kind}
+      - {lane: Next, stream: Styles, title: Client brand packs, note: from a folder}
+      - {lane: Later, stream: Library, title: One shared team library, milestone: true}

@@ -1,0 +1,16 @@
+# The example of the execsummary layout: a deck of one slide, invented content only (ADR-009).
+# See it: uv run pitch build src/layouts/execsummary/example.yaml -o build/execsummary.html
+meta:
+  title: The execsummary layout
+slides:
+  - pattern: execsummary
+    title: One shared slide library gets every proposal to a decision sooner
+    situation: Each team rebuilds its proposal slides for every board
+    complication: Quality drifts and the ask hides on slide fourteen
+    proofs:
+      - {label: Why now, value: "20", text: proven layouts cover the slides we need most, signal: positive}
+      - {label: How, value: "0", text: findings before any deck ships, signal: positive}
+      - {label: Cost, value: 2 people, text: one quarter; adoption is the main risk, signal: warning}
+    ask: Approve two engineers for one quarter to run the library for every team
+    decider: The platform board
+    by: the end of the month

@@ -50,6 +50,11 @@ OPTIONAL_TOKENS: dict[str, str] = {
     # per kind, bound to a slide's kinds by their order.
     **{f"--kind-{n}": COLOR for n in range(1, 5)},
     **{f"--kind-{n}-fill": COLOR for n in range(1, 5)},
+    # Status marks (scorecard, options, execsummary, bricks rings): always paired with a glyph
+    # and a word on the slide, so the meaning never rests on colour alone.
+    "--positive": COLOR,
+    "--warning": COLOR,
+    "--danger": COLOR,
     # The font a PowerPoint file names for each font role (src/powerpoint/): one Office installs
     # on Windows and macOS, used because the style's own font is never embedded.
     "--font-display-fallback": OFFICE_FONT,
@@ -116,6 +121,13 @@ TEXT_ROLES: dict[str, TextRole] = {
 # purple and sky blue. src/styles/tokens.py turns each into a default edge and fill that read on
 # the style's own background, light or dark; a style may set either token instead.
 KIND_HUES: tuple[str, ...] = ("#0072B2", "#E69F00", "#CC79A7", "#56B4E9")
+# The hue of each status token's default, from the same palette: bluish green, orange and
+# vermillion. src/styles/tokens.py mixes each toward the text colour until it reads (ADR-008).
+STATUS_HUES: dict[str, str] = {
+    "--positive": "#009E73",
+    "--warning": "#E69F00",
+    "--danger": "#D55E00",
+}
 
 # (foreground, surface, required ratio): WCAG 1.4.3 for text, ADR-008 for accent marks and
 # tracker states. A pair on --bg, --card or --inset is judged at every --bg-gradient stop, with
@@ -151,6 +163,11 @@ CONTRAST_PAIRS: tuple[tuple[str, str, float], ...] = (
             ("--text", f"--kind-{n}-fill", 4.5),  # cell text on a kind's tint
             (f"--kind-{n}", "--bg", 3.0),  # a kind's edge and legend swatch
         )
+    ),
+    *(
+        pair
+        for token in STATUS_HUES
+        for pair in ((token, "--bg", 3.0), (token, "--card", 3.0))  # a status mark
     ),
 )
 

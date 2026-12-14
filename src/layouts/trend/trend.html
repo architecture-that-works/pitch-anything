@@ -1,0 +1,67 @@
+<!-- contract
+fields:
+  - {name: kicker, type: str, use: "a short line above the title"}
+  - {name: title, type: str, required: true, use: "what the line shows, as a finding"}
+  - {name: x, type: list, items: str, required: true, min: 2, max: 60, use: "the points in time along the axis, left to right"}
+  - name: series
+    type: list
+    required: true
+    min: 1
+    max: 6
+    use: "the lines, each one value per point of x"
+    items:
+      name: {type: str, required: true, use: "what the line counts"}
+      values: {type: list, items: number, required: true, min: 2, max: 60, use: "one value per point of x"}
+      focal: {type: bool, use: "draw this line in the accent; the others recede"}
+  - {name: prefix, type: str, use: "before each value, such as a currency sign"}
+  - {name: suffix, type: str, use: "after each value, such as % or a unit"}
+  - {name: zero, type: bool, use: "start the axis at zero; true when left out"}
+  - {name: target, type: number, use: "a target value, drawn as a dashed line"}
+  - {name: target_label, type: str, use: "the words on the target line"}
+  - {name: event, type: str, in: x, use: "the point of x where something happened, one of x"}
+  - {name: event_label, type: str, use: "what happened there"}
+-->
+{% set ns = namespace(all=[]) %}{% for se in s.series %}{% set ns.all = ns.all + se.values %}{% endfor %}{% if s.target is not none %}{% set ns.all = ns.all + [s.target] %}{% endif %}
+{% set hi = ns.all|max %}{% set lo = 0 if s.zero is not false and ns.all|min >= 0 else ns.all|min %}{% set span = (hi - lo) or 1 %}{% set last = s.x|length - 1 %}
+<div class="trend">
+{% include "_heading" %}  <figure class="trend-figure">
+{% if s.series|length > 1 %}    <p class="trend-legend">{% for se in s.series %}<span class="trend-key{% if se.focal %} focal{% endif %}"><i aria-hidden="true"></i>{{ se.name }}</span>{% endfor %}</p>
+{% endif %}    <div class="trend-plot">
+      <svg class="trend-svg" viewBox="0 0 1000 400" preserveAspectRatio="none" aria-hidden="true">
+        <line class="trend-axis" x1="0" y1="390" x2="1000" y2="390"></line>
+{% if s.target is not none %}        <line class="trend-target" x1="0" x2="1000" y1="{{ '%.1f'|format(390 - (s.target - lo) / span * 370) }}" y2="{{ '%.1f'|format(390 - (s.target - lo) / span * 370) }}"></line>
+{% endif %}{% if s.event %}{% set ex = s.x.index(s.event) * 1000 / last %}        <line class="trend-event" x1="{{ '%.1f'|format(ex) }}" x2="{{ '%.1f'|format(ex) }}" y1="0" y2="390"></line>
+{% endif %}{% for se in s.series %}        <polyline class="trend-line{% if se.focal or s.series|length == 1 %} focal{% endif %}" points="{% for v in se.values[:s.x|length] %}{{ '%.1f'|format(loop.index0 * 1000 / last) }},{{ '%.1f'|format(390 - (v - lo) / span * 370) }} {% endfor %}"></polyline>
+{% endfor %}      </svg>
+{% if s.target is not none %}      <span class="trend-note trend-target-label" style="bottom: {{ '%.1f'|format(((s.target - lo) / span * 370 + 10) / 4) }}%">{% if s.target_label %}{{ s.target_label }} · {% endif %}{{ s.prefix or "" }}{{ "%.15g"|format(s.target) }}{{ s.suffix or "" }}</span>
+{% endif %}{% if s.event and s.event_label %}      <span class="trend-note trend-event-label" style="left: {{ '%.1f'|format(s.x.index(s.event) * 100 / last) }}%">{{ s.event_label }}</span>
+{% endif %}    </div>
+    <p class="trend-axis-labels"><span>{{ s.x|first }}</span><span>{{ s.x|last }}</span></p>
+    <table class="trend-table">
+      <caption>{{ s.title }}</caption>
+      <tr><th scope="col"></th>{% for se in s.series %}<th scope="col">{{ se.name }}</th>{% endfor %}</tr>
+{% for label in s.x %}{% set i = loop.index0 %}      <tr><th scope="row">{{ label }}</th>{% for se in s.series %}<td>{% if se.values|length > i %}{{ s.prefix or "" }}{{ "%.15g"|format(se.values[i]) }}{{ s.suffix or "" }}{% endif %}</td>{% endfor %}</tr>
+{% endfor %}    </table>
+  </figure>
+</div>
+<style>
+.trend-figure { margin: 0; display: flex; flex-direction: column; gap: 0.6em; }
+.trend-legend { display: flex; flex-wrap: wrap; gap: 0.4em 1.6em; margin: 0; font: 500 clamp(0.8rem, 1.2vw, 1rem)/1.2 var(--font-mono); color: var(--muted); }
+.trend-key i { display: inline-block; width: 1.4em; margin-right: 0.5em; vertical-align: middle; border-top: 3px solid var(--muted); }
+.trend-key.focal { color: var(--text); }
+.trend-key.focal i { border-top-color: var(--accent); }
+.trend-plot { position: relative; height: 42vh; }
+.trend-svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.trend-svg line, .trend-svg polyline { fill: none; vector-effect: non-scaling-stroke; }
+.trend-axis { stroke: var(--track); stroke-width: 2; }
+.trend-target { stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 6 6; }
+.trend-event { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 2 4; }
+.trend-line { stroke: var(--muted); stroke-width: 2.5; stroke-linejoin: round; }
+.trend-line.focal { stroke: var(--accent); stroke-width: 4; }
+.trend-note { position: absolute; font: 500 clamp(0.75rem, 1.1vw, 0.95rem)/1.2 var(--font-mono); color: var(--muted); white-space: nowrap; }
+.trend-target-label { right: 0; transform: translateY(-0.3em); }
+.trend-event-label { top: 0; transform: translateX(0.5em); }
+.trend-axis-labels { display: flex; justify-content: space-between; margin: 0; font: 500 clamp(0.75rem, 1.1vw, 0.95rem)/1.2 var(--font-mono); color: var(--muted); }
+/* The values as a table for a screen reader: the chart itself is a picture. */
+.trend-table { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+</style>

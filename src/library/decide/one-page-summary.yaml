@@ -1,0 +1,13 @@
+title: The whole argument on one page
+when: Slide two of a board deck; write it last, so every number matches the body.
+slide:
+  pattern: execsummary
+  title: Moving builds to the shared platform halves our release time this year
+  situation: Each team runs its own build servers
+  complication: Two of them go out of support in spring
+  proofs:
+    - {label: Why now, value: "2", text: build servers lose support in spring, signal: warning}
+    - {label: How, value: 6 weeks, text: "per team, with the platform team alongside", signal: positive}
+  ask: Approve the move for all teams, starting next month
+  decider: The engineering board
+  by: the next board meeting

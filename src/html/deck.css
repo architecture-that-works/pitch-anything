@@ -55,6 +55,10 @@ h1, h2, h3 { font-family: var(--font-display); color: var(--title); }
   transition: opacity var(--motion-step) var(--motion-ease), visibility var(--motion-step);
 }
 [data-step]:not(.is-revealed) { opacity: 0; visibility: hidden; }
+/* A meter's fill, which the page script sizes to the steps revealed (data-meter). */
+[data-meter-fill] {
+  transition: width var(--motion-step) var(--motion-ease);
+}
 .kicker {
   font: 500 clamp(0.85rem, 1.4vw, 1.1rem)/1.3 var(--font-mono);
   text-transform: uppercase;

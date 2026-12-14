@@ -1,0 +1,9 @@
+title: A thesis beside one tension number
+when: To open an executive pitch with the claim and the one number that makes it urgent.
+slide:
+  pattern: hook
+  kicker: Why we are here
+  headline: Half of our release time goes to waiting, not to building
+  sub: The work is fast. The queue in front of it is not.
+  metric: {value: 52%, label: of each release spent in a queue, compare: against 10% in the teams we admire}
+  notes: Say the number, then stop for two seconds.

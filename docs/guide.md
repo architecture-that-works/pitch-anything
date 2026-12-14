@@ -206,7 +206,9 @@ A pack passes exactly the check a built-in family passes. That is the contrast p
 
 - Text must reach **4.5:1** on its surface. This includes `--accent-text` on `--bg`, on
   `--surface` and on the card.
-- Accent marks, rules and tracker states must reach **3:1** (ADR-008).
+- Accent marks, rules and tracker states must reach **3:1** (ADR-008). So must the status
+  colours `--positive`, `--warning` and `--danger`, on the background and on the card. A style
+  or pack that leaves them out gets computed defaults that pass.
 
 Brand colours often fail as text. A mid-blue accent can reach 3:1 as a rule and still fall
 short of 4.5:1 as a small kicker. In that case, set a darker `--accent-text` and keep the
@@ -295,6 +297,10 @@ Copy a small one to start from, such as `src/layouts/statement/`.
 3. One `<style>` block with the layout's own CSS. Colour and type come from the style tokens
    only (`var(--accent)`), never a raw colour (ADR-005). `data-step` on an element makes it a
    build step, and `data-enter` lets it enter in sequence; the timing lives in the page stylesheet.
+   An element with `data-meter`, holding a `data-meter-fill` and a `data-meter-count`, is a
+   meter: the page script fills it and writes `<done> of <total>` as the slide's steps enter,
+   and fills every meter before the page prints. Build it full, as the `checklist` layout does,
+   so a page without the script, under reduced motion or in print shows it whole.
 
 **`example.yaml`** is a deck like any other, with one slide of the layout: invented content
 only (ADR-009), and in `meta` whatever the slide needs. A file the slide names, such as a

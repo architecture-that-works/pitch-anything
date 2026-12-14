@@ -109,7 +109,7 @@ class _Declared:
         ):
             raise self.fail(span)
         grid = "grid" in spec
-        records = (*path, ITEM, ITEM) if grid else (*path, ITEM)
+        records = self.records()
         if grid:
             found.append(self.grid())
         if "one_of" in spec:
@@ -118,6 +118,15 @@ class _Declared:
             _Declared(self.layout, self.lists, (*records, key), nested).collect(
                 found, grid
             )
+
+    def records(self) -> Path:
+        """Where the records this field holds sit: a grid holds rows of records, a list holds
+        records and a map is one record itself."""
+        if "grid" in self.spec:
+            return (*self.path, ITEM, ITEM)
+        if self.spec.get("type") == "map":
+            return self.path
+        return (*self.path, ITEM)
 
     def grid(self) -> Rule:
         grid, items = self.spec["grid"], self.spec.get("items")

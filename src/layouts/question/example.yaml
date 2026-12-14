@@ -1,0 +1,9 @@
+# The example of the question layout: a deck of one slide, invented content only (ADR-009).
+# See it: uv run pitch build src/layouts/question/example.yaml -o build/question.html
+meta:
+  title: The question layout
+slides:
+  - pattern: question
+    kicker: Before we start
+    question: What would you stop doing if every change were checked for you?
+    sub: Hold that thought; the next ten minutes answer it.

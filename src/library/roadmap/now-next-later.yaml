@@ -1,0 +1,11 @@
+title: Work in now, next and later
+when: To show what comes when, without promising dates you cannot keep.
+slide:
+  pattern: roadmap
+  kicker: The road ahead
+  title: All teams on the shared platform by summer
+  lanes: [Now, Next, Later]
+  items:
+    - {lane: Now, title: Two pilot teams move}
+    - {lane: Next, title: Four more teams move, note: two at a time}
+    - {lane: Later, title: Old servers switched off, milestone: true}

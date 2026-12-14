@@ -1,0 +1,57 @@
+<!-- contract
+budget: 120
+fields:
+  - {name: kicker, type: str, use: "a short line above the title"}
+  - {name: title, type: str, required: true, use: "what the building blocks give you"}
+  - name: bricks
+    type: list
+    required: true
+    min: 2
+    max: 8
+    use: "the approved building blocks, listed by hand"
+    items:
+      id: {type: str, use: "its catalogue id"}
+      name: {type: str, required: true, use: "the building block"}
+      ring: {type: str, required: true, values: [adopt, trial, assess, hold], use: "its adoption ring: adopt, trial, assess or hold"}
+      tech: {type: str, use: "what it is built on"}
+      use: {type: str, use: "what it is for"}
+      limit: {type: str, use: "where it stops"}
+-->
+{#- Each ring: its glyph and its word, shown beside the ring's border so colour is never the only signal. -#}
+{%- set RING = {"adopt": ("✓", "Adopt"), "trial": ("◐", "Trial"), "assess": ("?", "Assess"), "hold": ("⊘", "Hold")} -%}
+{%- set count = s.bricks|length -%}
+<div class="bricks">
+{% include "_heading" %}  <ul class="bricks-grid columns-{{ 3 if count > 4 else count }}">
+{% for b in s.bricks %}    <li class="brick ring-{{ b.ring }}" data-enter="{{ loop.index0 }}">
+      <p class="brick-top"><i class="brick-ring"><span aria-hidden="true">{{ RING[b.ring][0] }} </span>{{ RING[b.ring][1] }}</i>{% if b.id %}<small>{{ b.id }}</small>{% endif %}</p>
+      <b class="brick-name">{{ b.name }}</b>
+{% if b.tech %}      <span class="brick-tech">{{ b.tech }}</span>
+{% endif %}{% if b.use %}      <span class="brick-line"><em>For</em> {{ b.use }}</span>
+{% endif %}{% if b.limit %}      <span class="brick-line"><em>Limit</em> {{ b.limit }}</span>
+{% endif %}    </li>
+{% endfor %}  </ul>
+  <p class="bricks-legend">Ring · ✓ Adopt: the paved road · ◐ Trial: bounded pilots · ? Assess: sandbox only · ⊘ Hold: no new work</p>
+</div>
+<style>
+.bricks-grid { list-style: none; padding: 0; margin: 0; display: grid; gap: 1.2vw; }
+.bricks-grid.columns-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.bricks-grid.columns-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.bricks-grid.columns-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.brick { display: flex; flex-direction: column; gap: 0.3em; padding: 0.9em 1.1em; border-radius: 6px; border: 1px solid var(--card-border); border-left: 4px solid var(--card-border); background: var(--card); }
+.brick-top { display: flex; justify-content: space-between; gap: 1em; margin: 0; font: 500 clamp(0.7rem, 1vw, 0.85rem)/1.2 var(--font-mono); color: var(--muted); }
+.brick-ring { font-style: normal; color: var(--text); }
+/* The ring: a border colour from the status tokens and a border style, beside the ring's word. */
+.ring-adopt { border-left: 4px solid var(--positive); }
+.ring-adopt .brick-ring span { color: var(--positive); }
+.ring-trial { border-left: 4px dashed var(--accent); }
+.ring-trial .brick-ring span { color: var(--accent); }
+.ring-assess { border-left: 4px dashed var(--warning); }
+.ring-assess .brick-ring span { color: var(--warning); }
+.ring-hold { border-left: 4px dotted var(--danger); }
+.ring-hold .brick-ring span { color: var(--danger); }
+.brick-name { font: 600 clamp(1rem, 1.6vw, 1.35rem)/1.2 var(--font-display); color: var(--title); }
+.brick-tech { font-size: clamp(0.85rem, 1.3vw, 1.05rem); color: var(--text); }
+.brick-line { font-size: clamp(0.8rem, 1.2vw, 1rem); line-height: 1.35; color: var(--muted); }
+.brick-line em { font: normal 500 0.85em/1 var(--font-mono); text-transform: uppercase; letter-spacing: 0.06em; margin-right: 0.3em; }
+.bricks-legend { margin: 1em 0 0; font: 400 clamp(0.75rem, 1.1vw, 0.9rem)/1.4 var(--font-mono); color: var(--muted); }
+</style>
