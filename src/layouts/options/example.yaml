@@ -1,0 +1,18 @@
+# The example of the options layout: a deck of one slide, invented content only (ADR-009).
+# See it: uv run pitch build src/layouts/options/example.yaml -o build/options.html
+meta:
+  title: The options layout
+slides:
+  - pattern: options
+    kicker: Options
+    title: A shared gateway gives most of the control in half the time
+    options:
+      - {name: Keep direct calls, note: as today}
+      - {name: Shared gateway, note: buy and configure, recommended: true}
+      - {name: Build our own, note: fully custom}
+    criteria: [Time to run, Audit trail, Vendor tie-in]
+    cells:
+      - [{mark: positive, text: now}, {mark: positive, text: 2 months}, {mark: danger, text: 9 months}]
+      - [{mark: danger, text: none}, {mark: positive, text: built in}, {mark: positive, text: built in}]
+      - [{mark: danger, text: per team}, {mark: warning, text: one contract}, null]
+    trade_off: We give up full control of routing; custom rules stay possible behind the same interface.

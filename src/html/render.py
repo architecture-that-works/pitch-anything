@@ -15,15 +15,14 @@ from src.deck.layouts import Layout, Template, load_partials
 from src.deck.open_slides import open_slides
 from src.deck.structure import Deck
 from src.files import Reader
+from src.html.charts import chart, number
 from src.html.media import SlideMedia
 from src.styles.colour import rgb_alpha
-from src.styles.contract import MARK_SLOTS, SCRIM, Gradient, StyleRegistry
+from src.styles.contract import MARK_SLOTS, OPACITY_OF, SCRIM, Gradient, StyleRegistry
 from src.styles.tokens import ResolvedTokens, resolve_tokens
 
 _HERE = Path(__file__).parent
 _SHELL = "shell"
-# A translucent surface is emitted with its opacity folded in, ready to paint.
-_OPACITY_OF = {"--card": "--card-opacity", "--inset": "--inset-opacity"}
 
 
 @dataclass(frozen=True)
@@ -57,7 +56,7 @@ def render(
 ) -> str:
     """One HTML5 document: every style, the page's own CSS, the CSS of each layout the deck uses
     (and of the partials those include), script and every slide inlined, all deck text
-    escaped. ``media`` holds each demo slide's resolved poster and clip, by slide number.
+    escaped. ``media`` holds each slide's resolved picture and clip, by slide number.
     The root starts in style ``start``; the page script switches it. Every layout reads
     ``marks.<slot>``, true when a family on the page has that brand mark; never a file. Each
     open slide (src/deck/open_slides.py) carries its owner chip and, while any is open, every slide
@@ -69,6 +68,9 @@ def render(
         undefined=StrictUndefined,
         keep_trailing_newline=True,
     )
+    # The functions a layout calls: chart geometry and numbers as text, pure (charts.py).
+    env.globals["chart"] = chart
+    env.filters["number"] = number
     used = list(dict.fromkeys(s.pattern for s in deck.slides))
     included = [
         name
@@ -122,8 +124,9 @@ def _css_value(resolved: ResolvedTokens, token: str) -> str:
         return f"linear-gradient({value.angle:g}deg, {', '.join(value.stops)})"
     if not isinstance(value, str):
         return f"{value:g}"
-    if token in _OPACITY_OF:
-        return rgb_alpha(value, resolved.opacity(_OPACITY_OF[token]))
+    # A translucent surface, its opacity folded in, ready to paint.
+    if token in OPACITY_OF:
+        return rgb_alpha(value, resolved.opacity(OPACITY_OF[token]))
     return value
 
 

@@ -10,6 +10,9 @@ COLOR = "color"
 FONT = "fontFamily"
 GRADIENT = "gradient"  # {stops: two or more #rrggbb, angle: degrees 0-360}
 OPACITY = "opacity"  # a number from 0 to 1
+OFFICE_FONT = (
+    "officeFont"  # a font Office has on Windows and macOS: a key of FONT_METRICS
+)
 
 # Every token is required: the CSS custom property the page reads, and its type.
 TOKENS: dict[str, str] = {
@@ -47,12 +50,84 @@ OPTIONAL_TOKENS: dict[str, str] = {
     # per kind, bound to a slide's kinds by their order.
     **{f"--kind-{n}": COLOR for n in range(1, 5)},
     **{f"--kind-{n}-fill": COLOR for n in range(1, 5)},
+    # Status marks (scorecard, options, execsummary, bricks rings): always paired with a glyph
+    # and a word on the slide, so the meaning never rests on colour alone.
+    "--positive": COLOR,
+    "--warning": COLOR,
+    "--danger": COLOR,
+    # The font a PowerPoint file names for each font role (src/powerpoint/): one Office installs
+    # on Windows and macOS, used because the style's own font is never embedded.
+    "--font-display-fallback": OFFICE_FONT,
+    "--font-body-fallback": OFFICE_FONT,
+    "--font-mono-fallback": OFFICE_FONT,
+}
+# Each translucent surface and the opacity token it is painted at.
+OPACITY_OF: dict[str, str] = {"--card": "--card-opacity", "--inset": "--inset-opacity"}
+
+
+@dataclass(frozen=True)
+class FontMetrics:
+    """How much room a font's text takes, per em of its size, rounded up so a text measured
+    with it never takes more room in Office: the advance of a narrow character (lowercase,
+    digits, space, marks), of a wide one (capitals, ``m``, ``w``) and the line height."""
+
+    average: float
+    widest: float
+    line: float
+
+
+# The one definition of the Office fonts a style may name as its fallback, with their metrics
+# (bold included); and the fallback of each font role when a style names none.
+FONT_METRICS: dict[str, FontMetrics] = {
+    "Arial": FontMetrics(average=0.6, widest=0.95, line=1.2),
+    "Courier New": FontMetrics(average=0.61, widest=0.61, line=1.2),
+}
+OFFICE_FALLBACK: dict[str, str] = {
+    "--font-display-fallback": "Arial",
+    "--font-body-fallback": "Arial",
+    "--font-mono-fallback": "Courier New",
+}
+
+
+@dataclass(frozen=True)
+class TextRole:
+    """How a kind of text is set when drawn natively (the PowerPoint export): the font token of
+    its role, the size it is set at, the smallest size it may take to fit its box, in points,
+    and whether it is bold."""
+
+    font: str
+    size: float
+    min: float
+    bold: bool = False
+
+
+# The one type scale of a drawn slide, by the role a layout field plays. Text is set at the
+# largest size from ``size`` down to ``min`` that fits; below ``min`` it is a fit finding.
+TEXT_ROLES: dict[str, TextRole] = {
+    "display": TextRole("--font-display", 48, 28, bold=True),  # a statement, a quote
+    "title": TextRole("--font-display", 36, 24, bold=True),
+    "kicker": TextRole("--font-mono", 14, 11),
+    "lede": TextRole("--font-body", 20, 14),  # the line under a title
+    "heading": TextRole(
+        "--font-display", 18, 13, bold=True
+    ),  # a card's or column's name
+    "body": TextRole("--font-body", 15, 11),
+    "label": TextRole("--font-body", 11, 9),  # tags, captions, a grid's small text
+    "number": TextRole("--font-display", 54, 28, bold=True),
+    "code": TextRole("--font-mono", 14, 10),
 }
 
 # The one definition of the kind hues: the Okabe-Ito colour-blind-safe blue, orange, reddish
 # purple and sky blue. src/styles/tokens.py turns each into a default edge and fill that read on
 # the style's own background, light or dark; a style may set either token instead.
 KIND_HUES: tuple[str, ...] = ("#0072B2", "#E69F00", "#CC79A7", "#56B4E9")
+# The hue of each status token's default, from the same palette: bluish green, orange and
+# vermillion. src/styles/tokens.py mixes each toward the text colour until it reads (ADR-008).
+STATUS_HUES: dict[str, str] = {
+    "--positive": "#009E73",
+    "--warning": "#E69F00",
+    "--danger": "#D55E00",
+}
 
 # (foreground, surface, required ratio): WCAG 1.4.3 for text, ADR-008 for accent marks and
 # tracker states. A pair on --bg, --card or --inset is judged at every --bg-gradient stop, with
@@ -88,6 +163,11 @@ CONTRAST_PAIRS: tuple[tuple[str, str, float], ...] = (
             ("--text", f"--kind-{n}-fill", 4.5),  # cell text on a kind's tint
             (f"--kind-{n}", "--bg", 3.0),  # a kind's edge and legend swatch
         )
+    ),
+    *(
+        pair
+        for token in STATUS_HUES
+        for pair in ((token, "--bg", 3.0), (token, "--card", 3.0))  # a status mark
     ),
 )
 

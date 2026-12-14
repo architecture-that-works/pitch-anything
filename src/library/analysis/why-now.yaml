@@ -1,0 +1,9 @@
+title: Situation, trigger, action under one title
+when: Early in a proposal, to say why now and what we do about it.
+slide:
+  pattern: scr
+  kicker: Why now
+  title: Our build servers go out of support, so we move to the shared platform now
+  situation: {head: Each team runs its own build servers}
+  trigger: {head: Two lose support in spring, body: "No more security fixes after that."}
+  action: {head: Move every team in six weeks, body: "The platform team moves the first two."}

@@ -8,11 +8,12 @@ dependencies = [
     "msgpack>=1.2.4",
     "pip>=26.3",
     "pydantic-settings>=2.16.4",
+    "python-pptx>=1.0.2",
     "pyyaml>=6.0.3",
 ]
 
 [project.scripts]
-# The one command line: `uv run pitch build|check|owners|schema` (src/cli.py).
+# The one command line: `uv run pitch build|check|owners|schema|library|pptx` (src/cli.py).
 pitch = "src.cli:main"
 
 [dependency-groups]

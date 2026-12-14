@@ -4,7 +4,7 @@ the only module that joins the deck (src/deck/), the styles (src/styles/) and th
 
 ``pitch build <deck.yaml> [-o <out.html>] [--final] [--brand-pack <folder>]...`` loads the style
 registry and the deck, checks the deck strictly against its structure definition, inlines its
-posters and clips, renders it and writes one self-contained HTML file carrying every style. With
+pictures and clips, renders it and writes one self-contained HTML file carrying every style. With
 brand packs named (``--brand-pack``, repeatable, or else the ``brand_packs`` setting) the file
 carries only the packs' families. A clip too large to inline or online is linked instead, and
 the build prints one line per linked clip naming the slide and what must be present when it is
@@ -27,6 +27,13 @@ owner with their open slides, or ``no open slides``, and exits 0. ``pitch schema
 writes the deck's JSON Schema, built from the same definition, to FILE or to stdout.
 ``pitch library`` prints one line per library entry, sorted: kind, variant, layout and title,
 separated by tabs, and exits 0.
+
+``pitch pptx <deck.yaml> --style <name> -o <out.pptx>`` checks the deck as the build does and
+draws it as an editable 16:9 PowerPoint file in the named built-in style (src/powerpoint/). It
+prints one line with the path, the slide count and the file size, and exits 0. An existing
+output file, an unknown style, a deck that cannot be read or has findings, a layout without a
+PowerPoint drawing or a text that does not fit its box prints one line each to stderr, writes
+nothing and exits 1.
 """
 
 import argparse
@@ -48,9 +55,11 @@ from src.deck.uses import resolve_uses
 from src.files import Files, FileSystem
 from src.html.media import resolve_media
 from src.html.render import load_assets, render
+from src.powerpoint.export import export
 from src.styles.contract import StyleError, StyleRegistry
 from src.styles.packs import load_packs
 from src.styles.registry import load_styles
+from src.styles.tokens import resolve_tokens
 
 if TYPE_CHECKING:
     from src.config import Settings
@@ -82,14 +91,17 @@ def main(
         return 0 if _checked(files, args.deck, layouts, library) is not None else 1
     if args.command == "owners":
         return _owners(files, args.deck, layouts, library)
+    if args.command == "pptx":
+        return _pptx(args, files, layouts, library)
     return _schema(files, args.out, layouts, library)
 
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="pitch",
-        description="Build a deck.yaml into one HTML file, check it, list its open "
-        "slides, list the slide library, or write the deck JSON Schema.",
+        description="Build a deck.yaml into one HTML file or an editable PowerPoint "
+        "file, check it, list its open slides, list the slide library, or write the deck "
+        "JSON Schema.",
     )
     sub = parser.add_subparsers(dest="command", required=True)
     build = sub.add_parser(
@@ -125,6 +137,14 @@ def _parser() -> argparse.ArgumentParser:
     schema.add_argument("-o", "--out", type=Path, help="output file (default: stdout)")
     sub.add_parser(
         "library", help="list the default slides a deck can name with use: kind/variant"
+    )
+    pptx = sub.add_parser(
+        "pptx", help="draw a deck.yaml as an editable PowerPoint file in one style"
+    )
+    pptx.add_argument("deck", type=Path, help="the deck's YAML file")
+    pptx.add_argument("--style", required=True, help="a built-in style's name")
+    pptx.add_argument(
+        "-o", "--out", type=Path, required=True, help="the new .pptx; never overwritten"
     )
     return parser
 
@@ -219,6 +239,49 @@ def _schema(files: Files, out: Path | None, layouts: Models, library: Library) -
     else:
         files.write_text(out, text)
     return 0
+
+
+_EXISTS = "{}: already exists; pptx never overwrites a file"
+
+
+def _pptx(
+    args: argparse.Namespace, files: Files, layouts: Models, library: Library
+) -> int:
+    try:
+        styles = load_styles(files)
+        data = read_deck(files, args.deck)
+    except (StyleError, DeckError) as err:
+        return _fail([str(err)])
+    if files.exists(args.out):  # fail fast; the write itself refuses too
+        return _fail([_EXISTS.format(args.out)])
+    if args.style not in styles.styles:
+        known = ", ".join(styles.names())
+        return _fail([f"style {args.style!r} is unknown; known styles: {known}"])
+    data, findings = _resolved(data, library, layouts)
+    lines = [finding.message for finding in findings]
+    deck = None if lines else to_deck(data, layouts)
+    if deck is not None:
+        try:
+            drawn = export(
+                files, args.deck, deck, resolve_tokens(styles.get(args.style))
+            )
+        except DeckError as err:
+            return _fail([str(err)])
+        if drawn.data is not None:
+            try:
+                files.create_bytes(args.out, drawn.data)
+            except FileExistsError:
+                return _fail([_EXISTS.format(args.out)])
+            print(drawn.summary(args.out, len(deck.slides)), *drawn.notices, sep="\n")
+            return 0
+        lines = drawn.findings
+    return _fail([f"{args.deck.name}: {line}" for line in lines])
+
+
+def _fail(lines: list[str]) -> int:
+    for line in lines:
+        print(line, file=sys.stderr)
+    return 1
 
 
 def _library(library: Library) -> int:

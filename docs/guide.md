@@ -7,6 +7,7 @@ lives is in the README, under "Where things are".
 | You want to | Go to |
 |---|---|
 | write a talk | [Write a deck](#write-a-deck) |
+| start from a PowerPoint draft | [Start from a PowerPoint file](#start-from-a-powerpoint-file) |
 | change how it looks | [Switch styles](#switch-styles) |
 | present in a client's look | [Load a brand pack](#load-a-brand-pack) |
 | add a kind of slide | [Add a layout](#add-a-layout) |
@@ -52,6 +53,15 @@ What you can write:
   `uv run pitch build src/layouts/cards/example.yaml -o build/cards.html`.
 - **A field that is not declared is an error**, as is a missing required one (ADR-006).
 
+Two YAML traps:
+
+- **A comma ends a value in a one-line map.** In
+  `{title: Requests, body: One request, then a check}` the words after the comma become a field
+  of their own, and the check stops the build with a finding on that item. Quote a value that
+  holds a comma: `{title: Requests, body: "One request, then a check"}`.
+- **A bare number or a bare yes is not text.** `title: 1.10` shows as 1.1 on the slide, with no
+  finding, and `body: Yes` fails the check. Quote such a value: `title: "1.10"`.
+
 While a deck is in the making, a slide with `status: draft` or `status: review`, and every
 `brief` slide, is an open slide: the page shows who owns it and a draft note.
 `uv run pitch owners talk/deck.yaml` lists the open slides per owner, and
@@ -96,6 +106,54 @@ The default deck `src/library/deck.yaml` uses every default slide once. It sets 
 opens it in light. A default slide that names a file, such as the poster of `demo/live-clip`,
 names it beside the default deck: set that field to your own file.
 
+## Start from a PowerPoint file
+
+A draft in PowerPoint becomes a deck you can build and improve with one command:
+
+```bash
+uv run python -m src.ingest draft.pptx talks/harbour
+```
+
+It writes `talks/harbour/deck.yaml` and one file per picture beside it (`slide03-1.png`: the
+slide number and the picture's place on it, never a name from the file). It then prints the
+import report. Every title, line and speaker note is kept word for word and in reading order:
+the title first, then the subtitle, then the bodies, then any other shapes top to bottom and
+left to right. Only the spaces inside a line are tidied. Speaker notes go to `notes`, which is
+never on screen.
+
+Each slide lands on the first layout in this table that fits what it holds. The table is
+`RULES` in `src/ingest/placing.py`:
+
+| The slide holds | It becomes |
+|---|---|
+| the first slide: a title and a subtitle of at most two lines | `cover` (the second line is the byline) |
+| the last slide: a title and at most one line of twelve words or fewer | `closing` (the line is `sub`) |
+| a title and one picture, with at most one body | `split` with an image visual; a body of one line is its caption, a longer one the bullets |
+| a title and one body | `split`, its lines as the bullets |
+| a title and two bodies of the same length | `compare`: each body's first line is its column's label, the lines after it pair up row by row |
+| anything else | the fallback: `split`, its first line as the title, every other line as a bullet, its first picture as the visual |
+
+Text longer than a layout holds (five bullets, four rows) carries on over more slides with the
+same title and layout. A slide holding a shape a deck cannot show (a chart, table, SmartArt,
+group, video or audio) takes the fallback when that shape carries text, and that text is added
+to its bullets. Every such shape and every picture not shown is named in the report. The
+pictures inside it are still written as files. A picture is written in the format it was
+stored in, WebP included. A picture linked to a file outside the .pptx ("Link to File") has
+no bytes to write, so it is reported as not placed (kind `other`).
+
+The report has one line per slide: its number, title, layout, whether it took the fallback,
+and the slides it carried over to. Under that line come the shapes not placed. The report
+ends with the file's theme colours and its major and minor fonts. They are only reported; pick
+a style of your own (see [Switch styles](#switch-styles)).
+
+The command refuses, writing nothing, when the target already holds a `deck.yaml` or a file
+with a picture's name (it never replaces a file), or when the file is not a PowerPoint file. It also refuses a file over its caps (`MAX_PARTS` parts or
+`MAX_UNCOMPRESSED` bytes unpacked), a file whose XML declares a DTD or entity, a damaged
+archive (a part that fails its checksum or cannot be unpacked) and a file with a part it
+cannot parse. A target folder that cannot be written is named on one line. The written
+deck passes `pitch check`. `pitch build` inlines its pictures, so the page stays one offline
+file, and `pitch pptx` draws a `split` image visual as a picture with its caption under it.
+
 ## Switch styles
 
 A built deck carries every built-in style. `meta.style` in the deck names the one it starts
@@ -109,6 +167,27 @@ On the page:
 
 The families and styles are listed in `src/styles/styles.yaml`. Motion belongs to the layouts
 and the page, never to a style, so a deck moves the same way in every style (ADR-005).
+
+## Export to PowerPoint
+
+```bash
+uv run pitch pptx deck.yaml --style atw-chartroom -o workshop.pptx
+```
+
+This writes one 16:9 PowerPoint file in the style you name, so co-editors can change the slides
+by hand. Each title sits in the slide's title placeholder, every text is a live text box, every
+shape is a native shape, and `notes` become the speaker notes. A shape is named after its field
+(`Title`, `Kicker`, `Card 2 body`), and the names are the same in every style. The file names
+each style's Office font (`--font-display-fallback`, `--font-body-fallback`,
+`--font-mono-fallback`; Arial and Courier New by default), so it looks the same without the
+style's own fonts. A raster poster or `split` image (PNG, JPEG, GIF) becomes a picture. Any other
+format (SVG, WebP) is drawn as a frame in its place and named in a notice.
+
+The command never overwrites a file. It writes nothing and exits 1 when the output exists, the
+style is unknown, the deck has findings, a layout has no PowerPoint drawing, or a text does not
+fit its box at its smallest size (`slide 3 (cards): field 'cards[2].body' does not fit its box
+at 11pt`). Shorten that text; it is never shrunk further or cut off. The sizes are set in
+`TEXT_ROLES` in `src/styles/contract.py`.
 
 ## Load a brand pack
 
@@ -185,7 +264,9 @@ A pack passes exactly the check a built-in family passes. That is the contrast p
 
 - Text must reach **4.5:1** on its surface. This includes `--accent-text` on `--bg`, on
   `--surface` and on the card.
-- Accent marks, rules and tracker states must reach **3:1** (ADR-008).
+- Accent marks, rules and tracker states must reach **3:1** (ADR-008). So must the status
+  colours `--positive`, `--warning` and `--danger`, on the background and on the card. A style
+  or pack that leaves them out gets computed defaults that pass.
 
 Brand colours often fail as text. A mid-blue accent can reach 3:1 as a rule and still fall
 short of 4.5:1 as a small kicker. In that case, set a darker `--accent-text` and keep the
@@ -214,9 +295,9 @@ property `--mark-primary` paints it for the current style.
 
 ### The PowerPoint template
 
-The build checks only that the file named by `pptx_template` exists. A later issue covers the
-PowerPoint export that builds on the template's masters, keeping the master's own footer and
-label shapes.
+The build checks only that the file named by `pptx_template` exists. `pitch pptx` does not
+use it yet: building on the template's masters, with the master's own footer and label shapes,
+is a later issue.
 
 ### Use a pack
 
@@ -265,8 +346,12 @@ Copy a small one to start from, such as `src/layouts/statement/`.
    `type` and a `use` line, and optionally `budget`, the layout's own word budget. The type
    names are the keys of `TYPES` in `src/deck/structure.py`; what else a field may declare
    (`required`, `values`, `items`, `keys`, `min`, `max`) is read in `src/deck/contract.py`, and
-   the rules between fields (`in`, `within`, `grid`, `one_of`, `unique`, `span`) in
-   `src/deck/rules.py`. A malformed contract stops every build with an error naming the layout.
+   the rules between fields (`in`, `within`, `grid`, `one_of`, `unique`, `span`, `per`) in
+   `src/deck/rules.py`, checked in `src/deck/rule_checks.py`. A list holds text
+   (`items: str`), whole numbers (`items: int`), numbers (`items: number`) or records (`items`
+   a key table); `per: x` on a list asks for one item per item of the list field `x`, as a
+   trend's values follow its axis. A malformed contract stops every build with an error
+   naming the layout.
 2. The markup, a Jinja template. It reads the slide as `s`, the deck as `deck`, a demo slide's
    media as `m` and the brand mark slots as `marks`. `{% include "_heading" %}` draws the
    shared kicker and title (`src/layouts/_heading.html`; a file starting with `_` beside the
@@ -274,6 +359,10 @@ Copy a small one to start from, such as `src/layouts/statement/`.
 3. One `<style>` block with the layout's own CSS. Colour and type come from the style tokens
    only (`var(--accent)`), never a raw colour (ADR-005). `data-step` on an element makes it a
    build step, and `data-enter` lets it enter in sequence; the timing lives in the page stylesheet.
+   An element with `data-meter`, holding a `data-meter-fill` and a `data-meter-count`, is a
+   meter: the page script fills it and writes `<done> of <total>` as the slide's steps enter,
+   and fills every meter before the page prints. Build it full, as the `checklist` layout does,
+   so a page without the script, under reduced motion or in print shows it whole.
 
 **`example.yaml`** is a deck like any other, with one slide of the layout: invented content
 only (ADR-009), and in `meta` whatever the slide needs. A file the slide names, such as a
@@ -298,9 +387,18 @@ request, `src/library/<kind>/<variant>.yaml` with invented content (ADR-009), an
 deck `src/library/deck.yaml` uses it. `tests/app/test_library.py` fails, naming the layout,
 while no default slide shows it, and `test_layouts.py` looks for its text in the default deck.
 
+**The PowerPoint drawing.** Because the default deck uses the layout, it also needs a
+PowerPoint drawing: a function in `src/powerpoint/drawings/` and an entry in `DRAWINGS` in
+`src/powerpoint/export.py`. `tests/app/test_powerpoint.py` exports the whole default deck in
+every style, and fails, naming the layout, while it has no drawing. A drawing places each field
+through the `Painter`, by text role and colour token, never a colour or a font of its own.
+
 Behaviour only this layout has gets a test file of its own, `tests/app/test_<name>.py`. Code
 that a template calls, such as a geometry helper, is a function of the renderer in
-`src/html/`, not a file in the folder.
+`src/html/`, not a file in the folder. `src/html/charts.py` holds the ones there are:
+`chart(lines, count, zero, target, event)` turns the values of one or more lines into SVG path
+data in a fixed viewBox (the `trend` chart and the `scorecard` sparkline), and the `number`
+filter writes a number as written or with a set number of decimals.
 
 Then run the layout tests. They build the example, look for its text on the page, run each
 `BREAKS` row and check that the CSS reads tokens only:

@@ -1,0 +1,11 @@
+title: A short session in a terminal
+when: To show a tool doing its job, one command at a time.
+slide:
+  pattern: terminal
+  kicker: See it run
+  title: One command moves a team
+  lines:
+    - {cmd: platform move --team payments}
+    - {out: moved 3 pipelines in 40 seconds}
+    - {cmd: platform check --team payments}
+    - {out: all builds green}

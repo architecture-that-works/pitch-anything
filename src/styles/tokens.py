@@ -13,7 +13,15 @@ from dataclasses import dataclass
 from typing import cast
 
 from src.styles.colour import contrast_ratio, luminance, over
-from src.styles.contract import KIND_HUES, OPTIONAL_TOKENS, TOKENS, Gradient, Style
+from src.styles.contract import (
+    KIND_HUES,
+    OFFICE_FALLBACK,
+    OPTIONAL_TOKENS,
+    STATUS_HUES,
+    TOKENS,
+    Gradient,
+    Style,
+)
 
 # How strongly a kind's hue tints the background of its fill, at most, and the steps the edge
 # and the fill move in until they pass their contrast pair.
@@ -28,6 +36,9 @@ class ResolvedTokens:
     values: Mapping[str, str | float | Gradient]
 
     def colour(self, token: str) -> str:
+        return cast(str, self.values[token])
+
+    def font(self, token: str) -> str:
         return cast(str, self.values[token])
 
     def opacity(self, token: str) -> float:
@@ -66,6 +77,14 @@ def resolve_tokens(style: Style) -> ResolvedTokens:
     for n, hue in enumerate(KIND_HUES, 1):
         pick(f"--kind-{n}", kind_edge(hue, t["--text"], stops))
         pick(f"--kind-{n}-fill", kind_fill(hue, t["--text"], t["--bg"]))
+    # A status mark sits on the slide and on a card, so it must read on both.
+    card = values["--card"]
+    alpha = cast(float, values["--card-opacity"])
+    cards = tuple(over(cast(str, card), alpha, stop) for stop in stops)
+    for token, hue in STATUS_HUES.items():
+        pick(token, kind_edge(hue, t["--text"], (*stops, *cards)))
+    for token, font in OFFICE_FALLBACK.items():
+        pick(token, font)
     return ResolvedTokens({k: values[k] for k in (*TOKENS, *OPTIONAL_TOKENS)})
 
 

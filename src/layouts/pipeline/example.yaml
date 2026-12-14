@@ -1,0 +1,14 @@
+# The example of the pipeline layout: a deck of one slide, invented content only (ADR-009).
+# See it: uv run pitch build src/layouts/pipeline/example.yaml -o build/pipeline.html
+meta:
+  title: The pipeline layout
+slides:
+  - pattern: pipeline
+    kicker: The flow
+    title: How a talk gets made
+    stages:
+      - {name: Brief, detail: "The room, the one message and the time you have."}
+      - {name: Storyline, detail: "One idea per slide, written as deck.yaml."}
+      - {name: Build, detail: "Layouts and a style become one page."}
+      - {name: Check, detail: "Fields, colours and word budgets on every change."}
+      - {name: Rehearse, detail: "Out loud, twice, with a clock running."}

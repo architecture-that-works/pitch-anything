@@ -208,7 +208,18 @@ BROKEN_CONTRACTS = [
         ),
         "one_of names a key its records do not have",
     ),
-    (contract("{name: x, type: list, items: bool, use: u}"), "int or a key table"),
+    (
+        contract(
+            "{name: k, type: list, use: u}",
+            "{name: x, type: str, per: k, use: u}",
+        ),
+        "has per but is not a list",
+    ),
+    (
+        contract("{name: x, type: list, items: number, per: k, use: u}"),
+        "per must name a list field of the layout, not 'k'",
+    ),
+    (contract("{name: x, type: list, items: bool, use: u}"), "number or a key table"),
     (contract("{name: x, type: list, min: -1, use: u}"), "must be counts"),
     (contract("{name: x, type: list, max: true, use: u}"), "must be counts"),
     (contract("{name: x, type: list, min: 3, max: 2, use: u}"), "min is above max"),
@@ -303,6 +314,18 @@ def test_items_min_and_max_make_a_bounded_list_of_text_or_records() -> None:
     assert finding.message == "slide 1 (demo): 'rows' must have at least 2 items"
 
 
+def test_a_list_of_numbers_takes_decimals_and_whole_numbers_but_no_text() -> None:
+    spec = {"name": "points", "type": "list", "items": "number", "use": "u"}
+    model = layout_model("demo", [spec])
+    deck = {"meta": {"title": "T"}, "slides": [{"pattern": "demo", "points": [1, 2.5]}]}
+    assert check_deck(deck, {"demo": model}) == []
+
+    deck["slides"][0]["points"] = [1, "2"]
+    (finding,) = check_deck(deck, {"demo": model})
+
+    assert (finding.field, finding.code) == ("points[2]", "bad-type")
+
+
 def test_a_layout_file_carries_its_css_in_a_style_block_kept_out_of_the_slide() -> None:
     text = (
         contract("{name: title, type: str, use: u}")
@@ -320,8 +343,9 @@ def test_a_layout_file_carries_its_css_in_a_style_block_kept_out_of_the_slide() 
 def test_a_partial_is_not_a_layout_and_carries_its_own_css() -> None:
     partials = load_partials(FileSystem())
 
-    assert set(partials) == {"_heading"}
+    assert set(partials) == {"_heading", "_terminal"}
     assert ".head" in partials["_heading"].css
+    assert ".term" in partials["_terminal"].css
     assert not any(name.startswith("_") for name in LAYOUTS)
 
 
@@ -357,7 +381,8 @@ def test_a_layout_file_that_changes_is_read_again_in_the_same_process(
     assert "line" not in after.model_fields
 
 
-# The contract's rules between fields (src/deck/rules.py): one vocabulary for every layout.
+# The contract's rules between fields (src/deck/rules.py, checked by src/deck/rule_checks.py):
+# one vocabulary for every layout.
 
 PLACES = [
     {"name": "rows", "type": "list", "items": "str", "min": 1, "use": "u"},
@@ -389,6 +414,20 @@ PLACES = [
                 "max": 2,
                 "within": "cols",
             },
+            "points": {"type": "list", "items": "number", "per": "cols"},
+        },
+    },
+    {
+        "name": "note",
+        "type": "map",
+        "use": "u",
+        "keys": {
+            "tag": {"type": "str", "in": "labels"},
+            "steps": {
+                "type": "list",
+                "one_of": ["a", "b"],
+                "items": {"a": {"type": "str"}, "b": {"type": "str"}},
+            },
         },
     },
 ]
@@ -405,7 +444,7 @@ def _places(**change: Any) -> dict[str, Any]:
             [{"text": "x", "tag": "a", "wide": 2}, None, {"parts": ["p", "q"]}],
             [None, None, {"text": "y", "tag": "b"}],
         ],
-        "marks": [{"at": 2, "cover": [1, 3]}],
+        "marks": [{"at": 2, "cover": [1, 3], "points": [1, 2.5, 3]}],
         **change,
     }
     return {"meta": {"title": "T"}, "slides": [slide]}
@@ -496,6 +535,12 @@ def test_places_that_follow_their_rules_pass() -> None:
             "'marks[1].cover' must be a range [from, to] in 'cols', 1 to 3",
         ),
         (
+            {"marks": [{"at": 1}, {"points": [1, 2]}]},
+            "marks[2].points",
+            "out-of-range",
+            "'marks[2].points' must hold 3 entries, one per item of 'cols'",
+        ),
+        (
             {"labels": ["a", "b", "a"]},
             "labels",
             "out-of-range",
@@ -519,6 +564,18 @@ def test_places_that_follow_their_rules_pass() -> None:
             "bad-count",
             "'marks[1].cover' must have 2 to 2 items",
         ),
+        (
+            {"note": {"tag": "c"}},
+            "note.tag",
+            "unknown-ref",
+            "tag 'c' in 'note.tag' is not in 'labels'",
+        ),
+        (
+            {"note": {"steps": [{"a": "x", "b": "y"}]}},
+            "note.steps[1]",
+            "out-of-range",
+            "'note.steps[1]' must hold exactly one of a, b",
+        ),
     ],
     ids=[
         "too few rows",
@@ -532,10 +589,13 @@ def test_places_that_follow_their_rules_pass() -> None:
         "position outside",
         "range backwards",
         "range from zero",
+        "one entry per item",
         "repeated item",
         "int under its minimum",
         "nested list too long",
         "pair too short",
+        "reference in a map",
+        "one_of in a list in a map",
     ],
 )
 def test_a_broken_rule_is_a_finding_naming_the_slide_and_the_place(

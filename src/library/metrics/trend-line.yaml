@@ -1,0 +1,12 @@
+title: A line over time with its target
+when: To show a measure moving, and the moment that moved it.
+slide:
+  pattern: trend
+  kicker: Release time
+  title: Release time fell once the first teams moved
+  x: [Jan, Feb, Mar, Apr, May, Jun]
+  suffix: " days"
+  series:
+    - {name: Days per release, values: [21, 20, 19, 12, 10, 9]}
+  target: {value: 7, label: Goal}
+  event: {at: Apr, label: First teams moved}

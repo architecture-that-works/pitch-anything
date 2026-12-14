@@ -1,0 +1,11 @@
+title: Three to eight stages along a rail
+when: To show how work flows from start to finish, one stage at a time.
+slide:
+  pattern: pipeline
+  kicker: The release train
+  title: How a change reaches users
+  stages:
+    - {name: Commit, detail: "A small change, reviewed by one peer."}
+    - {name: Build, detail: "On the shared platform, in minutes."}
+    - {name: Test, detail: "Every check, on every change."}
+    - {name: Release, detail: "To a few users first, then to all."}

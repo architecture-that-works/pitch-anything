@@ -1,0 +1,10 @@
+title: One number that carries the slide
+when: When a single figure makes the point; for two to four use the three-numbers slide.
+slide:
+  pattern: bignum
+  kicker: The one number
+  value: 2.5
+  decimals: 1
+  suffix: " weeks"
+  label: from idea to the first user, down from three months
+  context: Measured over the last ten changes, from the first commit to the first real request.

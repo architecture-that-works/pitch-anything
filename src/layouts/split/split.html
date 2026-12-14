@@ -7,11 +7,12 @@ fields:
   - {name: flip, type: bool, use: "put the visual on the left"}
   - name: visual
     type: map
-    use: "the supporting artefact beside the message: a code block or one number"
+    use: "the supporting artefact beside the message: a code block, one number or a picture"
     keys:
-      kind: {type: str, required: true, values: [code, stat], use: "code shows a code block, stat one number"}
+      kind: {type: str, required: true, values: [code, stat, image], use: "code shows a code block, stat one number, image a picture"}
       code: {type: str, use: "the code, shown as written (kind code)"}
-      caption: {type: str, use: "a line under the code (kind code)"}
+      src: {type: str, use: "the picture, a path beside the deck file, inlined by the build (kind image)"}
+      caption: {type: str, use: "a line under the code or the picture (kind code or image)"}
       value: {type: str, use: "the number (kind stat)"}
       suffix: {type: str, use: "a unit after the number, such as % (kind stat)"}
       label: {type: str, use: "what the number means (kind stat)"}
@@ -25,6 +26,8 @@ fields:
 {% if v %}  <div class="split-visual">
 {% if v.kind == "code" %}    <pre class="split-code term"><code>{{ v.code or "" }}</code></pre>
 {% if v.caption %}    <p class="split-caption">{{ v.caption }}</p>
+{% endif %}{% elif v.kind == "image" %}    <img class="split-image" alt="" src="{{ m.picture }}">
+{% if v.caption %}    <p class="split-caption">{{ v.caption }}</p>
 {% endif %}{% else %}    <p class="split-stat">{{ v.value or "" }}{{ v.suffix or "" }}</p>
 {% if v.label %}    <p class="split-caption">{{ v.label }}</p>
 {% endif %}{% endif %}  </div>
@@ -37,6 +40,7 @@ fields:
 .split-list li::marker { color: var(--accent); }
 .split-visual { display: flex; flex-direction: column; gap: 0.8em; }
 .split-code { background: var(--surface); color: var(--text); border: 1px solid var(--track); border-radius: 6px; padding: 1.4em 1.6em; margin: 0; font: clamp(0.85rem, 1.3vw, 1.15rem)/1.55 var(--font-mono); white-space: pre-wrap; overflow: hidden; }
+.split-image { display: block; max-width: 100%; max-height: 60vh; object-fit: contain; border-radius: 6px; }
 .split-stat { font: 700 clamp(3rem, 10vw, 8rem)/1 var(--font-display); letter-spacing: -0.04em; color: var(--accent-text); margin: 0; font-variant-numeric: tabular-nums; }
 .split-caption { font: 0.95rem var(--font-mono); color: var(--muted); margin: 0; }
 </style>
