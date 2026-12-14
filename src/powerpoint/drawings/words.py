@@ -4,11 +4,10 @@ is ``title``, or ``text`` for a statement and a quote."""
 
 from typing import Any
 
-from src.powerpoint.canvas import SLIDE_HEIGHT, Box
 from src.powerpoint.drawings.frame import (
-    CONTENT,
     GAP,
     KICKER,
+    LOW,
     MUTED,
     TEXT,
     field_text,
@@ -19,11 +18,6 @@ from src.powerpoint.drawings.frame import (
 )
 from src.powerpoint.paint import Painter, Text, field_of
 
-# A slide that is one message starts a third of the way down, its text at most this wide.
-_LOW = Box(
-    CONTENT.x, SLIDE_HEIGHT // 3, CONTENT.w * 4 // 5, CONTENT.bottom - SLIDE_HEIGHT // 3
-)
-
 
 def cover(slide: Any, p: Painter) -> None:
     p.stack(
@@ -33,7 +27,7 @@ def cover(slide: Any, p: Painter) -> None:
             field_text(slide, "subtitle", "lede", MUTED),
             field_text(slide, "byline", "body", TEXT),
         ],
-        _LOW,
+        LOW,
         GAP,
     )
 
@@ -45,7 +39,7 @@ def chapter(slide: Any, p: Painter) -> None:
             title(slide, role="display"),
             field_text(slide, "line", "lede", MUTED),
         ],
-        _LOW,
+        LOW,
         GAP,
     )
 
@@ -57,7 +51,7 @@ def statement(slide: Any, p: Painter) -> None:
             title(slide, key="text", role="display"),
             field_text(slide, "sub", "lede", MUTED),
         ],
-        _LOW,
+        LOW,
         GAP,
     )
 
@@ -69,7 +63,7 @@ def quote(slide: Any, p: Painter) -> None:
             field_text(slide, "cite", "heading", KICKER),
             field_text(slide, "role", "body", MUTED),
         ],
-        _LOW,
+        LOW,
         GAP,
     )
 
@@ -93,7 +87,7 @@ def closing(slide: Any, p: Painter) -> None:
             *links,
             field_text(slide, "byline", "body", TEXT),
         ],
-        _LOW,
+        LOW,
         GAP,
     )
 

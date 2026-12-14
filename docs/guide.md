@@ -325,6 +325,12 @@ request, `src/library/<kind>/<variant>.yaml` with invented content (ADR-009), an
 deck `src/library/deck.yaml` uses it. `tests/app/test_library.py` fails, naming the layout,
 while no default slide shows it, and `test_layouts.py` looks for its text in the default deck.
 
+**The PowerPoint drawing.** Because the default deck uses the layout, it also needs a
+PowerPoint drawing: a function in `src/powerpoint/drawings/` and an entry in `DRAWINGS` in
+`src/powerpoint/export.py`. `tests/app/test_powerpoint.py` exports the whole default deck in
+every style, and fails, naming the layout, while it has no drawing. A drawing places each field
+through the `Painter`, by text role and colour token, never a colour or a font of its own.
+
 Behaviour only this layout has gets a test file of its own, `tests/app/test_<name>.py`. Code
 that a template calls, such as a geometry helper, is a function of the renderer in
 `src/html/`, not a file in the folder.

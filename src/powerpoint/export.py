@@ -12,8 +12,17 @@ from typing import Any
 
 from src.deck.structure import Deck, DeckError
 from src.files import Reader
-from src.powerpoint.canvas import Document
-from src.powerpoint.drawings import beside, items, layers, words
+from src.powerpoint.canvas import Document, is_picture
+from src.powerpoint.drawings import (
+    beside,
+    boards,
+    charts,
+    grids,
+    items,
+    layers,
+    story,
+    words,
+)
 from src.powerpoint.look import Look, look_of
 from src.powerpoint.paint import Painter
 from src.styles.tokens import ResolvedTokens
@@ -23,22 +32,40 @@ Drawing = Callable[[Any, Painter], None]
 # The PowerPoint drawing of each layout, by the layout's name.
 DRAWINGS: dict[str, Drawing] = {
     "agenda": words.agenda,
+    "bignum": story.bignum,
+    "bricks": boards.bricks,
     "brief": words.brief,
+    "canvas": grids.canvas,
     "cards": items.cards,
     "chapter": words.chapter,
+    "checklist": boards.checklist,
     "closing": words.closing,
     "compare": items.compare,
     "cover": words.cover,
     "cycle": beside.cycle,
+    "decision": story.decision,
     "demo": beside.demo,
+    "execsummary": story.execsummary,
+    "hook": story.hook,
+    "issuetree": boards.issuetree,
     "journey": beside.journey,
     "layers": layers.layers,
+    "objections": boards.objections,
+    "options": grids.options,
+    "pipeline": boards.pipeline,
+    "profile": story.profile,
+    "question": story.question,
     "quote": words.quote,
+    "roadmap": grids.roadmap,
+    "scorecard": charts.scorecard,
+    "scr": boards.scr,
     "split": beside.split,
     "statement": words.statement,
     "stats": items.stats,
     "tabs": items.tabs,
+    "terminal": grids.terminal,
     "timeline": items.timeline,
+    "trend": charts.trend,
 }
 # The fields that name a picture beside the deck file, and the formats a slide can hold.
 PICTURE_FIELDS = ("poster",)
@@ -90,7 +117,8 @@ def read_pictures(
 ) -> tuple[dict[str, bytes], list[str]]:
     """The raster pictures the deck's slides name, by the path as written, read beside the
     deck file; and one notice per picture a slide cannot hold (an SVG), drawn as a frame in
-    its place. A picture that cannot be read raises DeckError naming the slide and field."""
+    its place. A picture that cannot be read, or is not a picture, raises DeckError naming the
+    slide and field."""
     pictures: dict[str, bytes] = {}
     notices: list[str] = []
     for n, slide in enumerate(deck.slides, 1):
@@ -105,11 +133,16 @@ def read_pictures(
                 )
                 continue
             try:
-                pictures[name] = files.read_bytes(deck_path.parent / name)
+                data = files.read_bytes(deck_path.parent / name)
             except OSError as err:
                 raise DeckError(
                     f"{deck_path.name}: {where}: '{key}' cannot be read ({err.strerror})"
                 ) from err
+            if not is_picture(data):
+                raise DeckError(
+                    f"{deck_path.name}: {where}: '{key}' {name} is not a picture"
+                )
+            pictures[name] = data
     return pictures, notices
 
 

@@ -38,6 +38,10 @@ class Field:
     path: str
 
 
+# The list fields whose item is not named by dropping a final ``s``.
+_SINGULAR = {"branches": "branch", "criteria": "criterion", "series": "series"}
+
+
 def _words(key: str) -> str:
     return key.replace("_", " ")
 
@@ -50,7 +54,7 @@ def field_of(key: str, n: int | None = None, sub: str | None = None) -> Field:
         if sub is None:
             return Field(name, key)
         return Field(f"{name} {_words(sub)}", f"{key}.{sub}")
-    single = key.removesuffix("s")
+    single = _SINGULAR.get(key, key.removesuffix("s"))
     name = f"{_words(single).capitalize()} {n}"
     path = f"{key}[{n}]"
     if sub is None:
@@ -136,8 +140,16 @@ class Painter:
             None if line is None else self.look.colour(line),
         )
 
-    def rule(self, name: str, box: Box, colour: str, arrow: bool = False) -> None:
-        self.canvas.rule(name, box, self.look.colour(colour), arrow)
+    def rule(
+        self, name: str, box: Box, colour: str, arrow: bool = False, dash: bool = False
+    ) -> None:
+        self.canvas.rule(name, box, self.look.colour(colour), arrow, dash)
+
+    def line(
+        self, name: str, points: Sequence[tuple[int, int]], colour: str, width: float
+    ) -> None:
+        """A line through ``points`` in the colour of the ``colour`` token."""
+        self.canvas.polyline(name, points, self.look.colour(colour), width)
 
     def dashed(self, name: str, box: Box, colour: str) -> None:
         self.canvas.dashed(name, box, self.look.colour(colour))

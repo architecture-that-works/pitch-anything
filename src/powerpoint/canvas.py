@@ -5,8 +5,9 @@ PowerPoint never shrinks a text; a text is placed only once it is measured to fi
 
 import copy
 import io
+from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Literal
+from typing import Literal, cast
 
 from pptx import Presentation
 from pptx.dml.color import RGBColor
@@ -15,6 +16,7 @@ from pptx.enum.dml import MSO_LINE_DASH_STYLE
 from pptx.enum.shapes import MSO_CONNECTOR, MSO_SHAPE
 from pptx.enum.text import MSO_ANCHOR, MSO_AUTO_SIZE, PP_ALIGN
 from pptx.oxml.ns import qn
+from pptx.parts.image import Image
 from pptx.shapes.autoshape import Shape
 from pptx.slide import Slide
 from pptx.util import Emu, Pt
@@ -30,9 +32,12 @@ _SHAPES = {
     "rect": MSO_SHAPE.RECTANGLE,
     "rounded": MSO_SHAPE.ROUNDED_RECTANGLE,
     "oval": MSO_SHAPE.OVAL,
+    "up": MSO_SHAPE.UP_ARROW,
+    "down": MSO_SHAPE.DOWN_ARROW,
+    "right": MSO_SHAPE.RIGHT_ARROW,
 }
 Align = Literal["left", "center", "right"]
-Kind = Literal["rect", "rounded", "oval"]
+Kind = Literal["rect", "rounded", "oval", "up", "down", "right"]
 
 
 @dataclass(frozen=True)
@@ -135,8 +140,11 @@ class Canvas:
         outline.line.dash_style = MSO_LINE_DASH_STYLE.DASH
         outline.line.width = Pt(1.5)
 
-    def rule(self, name: str, box: Box, colour: str, arrow: bool = False) -> None:
-        """A straight line named ``name`` from the box's top left to its bottom right."""
+    def rule(
+        self, name: str, box: Box, colour: str, arrow: bool = False, dash: bool = False
+    ) -> None:
+        """A straight line named ``name`` from the box's top left to its bottom right,
+        ending in an arrowhead with ``arrow``, dashed with ``dash``."""
         line = self._slide.shapes.add_connector(
             MSO_CONNECTOR.STRAIGHT,
             Emu(box.x),
@@ -147,9 +155,25 @@ class Canvas:
         line.name = name
         line.line.color.rgb = _rgb(colour)
         line.line.width = Pt(2 if arrow else 1.5)
+        if dash:
+            line.line.dash_style = MSO_LINE_DASH_STYLE.DASH
         if arrow:
             ln = line.line._get_or_add_ln()  # pyright: ignore[reportPrivateUsage]
             ln.append(ln.makeelement(qn("a:tailEnd"), {"type": "triangle"}))
+
+    def polyline(
+        self, name: str, points: Sequence[tuple[int, int]], colour: str, width: float
+    ) -> None:
+        """An open freeform line named ``name`` through ``points`` (EMU), ``width`` points
+        wide and unfilled: a chart's line, still editable point by point."""
+        builder = self._slide.shapes.build_freeform(*points[0], scale=1.0)
+        builder.add_line_segments(points[1:], close=False)
+        line = cast(Shape, builder.convert_to_shape())
+        line.name = name
+        line.shadow.inherit = False
+        line.fill.background()
+        line.line.color.rgb = _rgb(colour)
+        line.line.width = Pt(width)
 
     def picture(self, name: str, data: bytes, box: Box) -> None:
         """The raster picture ``data`` named ``name``, as large as fits the box unstretched,
@@ -171,6 +195,15 @@ class Canvas:
         frame = self._slide.notes_slide.notes_text_frame
         if frame is not None:
             frame.text = text
+
+
+def is_picture(data: bytes) -> bool:
+    """Whether ``data`` is a raster picture a slide can hold."""
+    try:
+        Image.from_blob(data).size  # noqa: B018 - decoding the header is the check
+    except OSError, SyntaxError, ValueError:
+        return False
+    return True
 
 
 class Document:

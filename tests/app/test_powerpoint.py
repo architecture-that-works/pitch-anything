@@ -1,10 +1,10 @@
 """An editable PowerPoint file drawn from a deck (``pitch pptx``, src/powerpoint/, ADR-003): the
-catalog (the library's default deck, every layout at least once) exports in every built-in style,
-and reading the file back finds every title in its title placeholder, every text, every note,
-native shapes with the same names in every style, and colours and fonts only from the style's
-tokens. Text that does not fit, an existing file, an unknown style and a layout without a
-drawing each write nothing and exit 1. No browser and no PowerPoint: the file is read back with
-python-pptx (ADR-012)."""
+catalog (the library's default deck, every layout at least once, each with its drawing) exports
+in every built-in style, and reading the file back finds every title in its title placeholder,
+every text, every note, native shapes with the same names in every style, and colours and fonts
+only from the style's tokens. Text that does not fit, an existing file, an unknown style and a
+layout without a drawing each write nothing and exit 1. No browser and no PowerPoint: the file
+is read back with python-pptx (ADR-012)."""
 
 import io
 import re
@@ -48,17 +48,22 @@ OUT = Path("/decks/deck.pptx")
 NOT_SHOWN = {
     "pattern", "notes", "id", "purpose", "takeaway", "source", "status", "owner",
     "updated", "tags", "profile", "station", "url", "poster", "kind", "along", "current",
-    "flip", "mirror", "after", "span", "step",
+    "flip", "mirror", "after", "span", "step", "variant", "ring", "signal", "mark",
+    "direction", "x",
+}  # fmt: skip
+# The field whose text fills the title placeholder, where it is not ``title``.
+TITLED_BY = {
+    "statement": "text", "quote": "text", "bignum": "label", "question": "question",
+    "hook": "headline", "profile": "name", "decision": "ask",
 }  # fmt: skip
 ARIAL = FONT_METRICS["Arial"]
 
 
 def catalog() -> dict[str, Any]:
-    """The library's default deck, every layout at least once, with the slides of a layout
-    that has no drawing left out: a drawing is optional per layout (ADR-002)."""
+    """The library's default deck, every layout at least once: each needs its drawing."""
     data, findings = resolve_uses(read_deck(FILES, DEFAULT_DECK), load_library(FILES))
     assert findings == []
-    return {**data, "slides": [s for s in data["slides"] if s["pattern"] in DRAWINGS]}
+    return data
 
 
 def export_catalog(style: str) -> Pres:
@@ -72,6 +77,8 @@ def shown(value: Any, key: str = "") -> Iterator[str]:
     """Every text a slide shows: its strings, outside the fields it does not show."""
     if key in NOT_SHOWN:
         return
+    if isinstance(value, dict) and {"kind", "x", "y"} <= value.keys():
+        value = value.get("text")  # a canvas element shows only its text
     if isinstance(value, str):
         yield value
     elif isinstance(value, dict):
@@ -116,7 +123,7 @@ def test_the_catalog_exports_every_title_text_and_note(
     assert SLIDE_WIDTH * 9 == SLIDE_HEIGHT * 16
     assert len(presentation.slides) == len(slides)
     for n, (slide, data) in enumerate(zip(presentation.slides, slides), 1):
-        heading = data.get("title", data.get("text"))
+        heading = data.get(TITLED_BY.get(data["pattern"], "title"))
         if heading is not None:
             assert slide.shapes.title is not None, n
             assert slide.shapes.title.text_frame.text == heading, n
@@ -165,7 +172,11 @@ def test_two_styles_differ_only_in_colours_and_fonts(
 
     assert outline(night) == outline(light)
     names = [s.name for slide in night.slides for s in slide.shapes]
-    assert {"Title", "Kicker", "Card 2 body", "Cell 1 1 text"} <= set(names)
+    assert {
+        "Title", "Kicker", "Card 2 body", "Cell 1 1 text", "Stage 2 name",
+        "Branch 1 leaves", "Metric 1 direction", "Series 1", "Element 2",
+        "Terminal line 1 cmd", "Artifact line 2 out", "Situation label",
+    } <= set(names)  # fmt: skip
     for slide in night.slides:
         own = [s.name for s in slide.shapes]
         assert len(own) == len(set(own)), own
@@ -348,6 +359,43 @@ def test_a_raster_poster_the_deck_supplies_is_the_one_picture() -> None:
     (slide,) = Presentation(io.BytesIO(files.binary[OUT])).slides
     pictures = [s for s in slide.shapes if s.shape_type == MSO_SHAPE_TYPE.PICTURE]
     assert [p.name for p in pictures] == ["Poster"]
+
+
+def test_a_poster_that_is_not_a_picture_is_one_line_naming_it(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    deck = "meta: {title: Demo}\nslides:\n  - pattern: demo\n    title: Watch\n"
+    deck += "    poster: frame.png\n"
+
+    code, files = run(deck, **{"frame.png": b"not a picture"})
+
+    assert code == 1
+    assert files.binary == {}
+    assert (
+        capsys.readouterr()
+        .err.strip()
+        .endswith("slide 1 (demo): 'poster' frame.png is not a picture")
+    )
+
+
+def test_a_trend_draws_each_series_as_a_native_line_through_its_points() -> None:
+    deck = """meta: {title: Trend}
+slides:
+  - pattern: trend
+    title: Up
+    x: [Q1, Q2, Q3]
+    series: [{name: Sales, values: [1, 2, 4]}]
+    target: 3
+"""
+    code, files = run(deck)
+
+    assert code == 0
+    (slide,) = Presentation(io.BytesIO(files.binary[OUT])).slides
+    line: Any = next(s for s in slide.shapes if s.name == "Series 1")
+    assert line.shape_type == MSO_SHAPE_TYPE.FREEFORM
+    assert {"Axis", "Target", "Target label", "X 1", "X 3"} <= {
+        s.name for s in slide.shapes
+    }
 
 
 # Text measurement: pure, conservative.

@@ -12,6 +12,10 @@ MARGIN = 640_080  # 0.7 in
 GAP = 182_880  # 0.2 in
 PAD = 137_160  # 0.15 in, inside a card
 CONTENT = Box(MARGIN, MARGIN, SLIDE_WIDTH - 2 * MARGIN, SLIDE_HEIGHT - 2 * MARGIN)
+# A slide that is one message starts a third of the way down, its text at most this wide.
+LOW = Box(
+    CONTENT.x, SLIDE_HEIGHT // 3, CONTENT.w * 4 // 5, CONTENT.bottom - SLIDE_HEIGHT // 3
+)
 # The colour tokens of the kinds of text.
 KICKER, TITLE, TEXT, MUTED = "--accent-text", "--title", "--text", "--muted"
 
@@ -21,6 +25,12 @@ def value(item: Any, key: str) -> Any:
     if isinstance(item, dict):
         return item.get(key)
     return getattr(item, key, None)
+
+
+def label(where: Field, words: str, colour: str = MUTED) -> Text:
+    """A word or two the layout prints by a field (``If yes``), in a box named ``<field>
+    label``; a finding on it names the field."""
+    return Text(Field(f"{where.name} label", where.path), words, "label", colour)
 
 
 def text(
@@ -92,7 +102,39 @@ def inset(box: Box, pad: int = PAD) -> Box:
     return Box(box.x + pad, box.y + pad, box.w - 2 * pad, box.h - 2 * pad)
 
 
-def card(p: Painter, where: Field, box: Box, items: Sequence[Text | None]) -> None:
-    """A card named for its item, filled and edged in the card tokens, holding ``items``."""
-    p.shape(where.name, box, "--card", "--card-border", "rounded")
+def card(
+    p: Painter,
+    where: Field,
+    box: Box,
+    items: Sequence[Text | None],
+    edge: str = "--card-border",
+) -> None:
+    """A card named for its item, filled in the card token and edged in ``edge``, holding
+    ``items``."""
+    p.shape(where.name, box, "--card", edge, "rounded")
     p.stack(items, inset(box), GAP // 2)
+
+
+def window(p: Painter, term: Any, at: Field, box: Box) -> None:
+    """A terminal window named ``at.name`` filling ``box``: its window name in a bar, then each
+    line, a command after a ``$`` prompt in the accent, an output muted (the ``_terminal``
+    partial). Each line is named ``<at> line <n> cmd`` or ``... out``."""
+    p.shape(at.name, box, "--inset", "--card-border", "rounded")
+    bar = Field(f"{at.name} window", f"{at.path}.window".lstrip("."))
+    used = p.stack(
+        [text(bar, value(term, "window") or "terminal", "label", MUTED)],
+        inset(box),
+        0,
+    )
+    top = box.y + PAD + used + GAP
+    p.rule(f"{at.name} bar", Box(box.x, top - GAP // 2, box.w, 0), "--card-border")
+    lines = []
+    for n, line in enumerate(value(term, "lines"), 1):
+        command = value(line, "cmd")
+        sub = "cmd" if command else "out"
+        where = Field(
+            f"{at.name} line {n} {sub}", f"{at.path}.lines[{n}].{sub}".lstrip(".")
+        )
+        shown = f"$ {command}" if command else value(line, "out")
+        lines.append(text(where, shown, "code", KICKER if command else MUTED))
+    p.stack(lines, Box(box.x + PAD, top, box.w - 2 * PAD, box.bottom - top - PAD), 0)
