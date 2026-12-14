@@ -28,9 +28,13 @@ class Reader(Protocol):
 class Writer(Protocol):
     def write_text(self, path: Path, text: str) -> None: ...
 
+    def create_bytes(self, path: Path, data: bytes) -> None:
+        """Write a new file; raise ``FileExistsError``, writing nothing, if ``path`` exists."""
+        ...
+
 
 class Files(Reader, Writer, Protocol):
-    """Both directions, as the build command needs them."""
+    """Both directions, as the build and export commands need them."""
 
 
 class FileSystem:
@@ -57,3 +61,9 @@ class FileSystem:
     def write_text(self, path: Path, text: str) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")
+
+    def create_bytes(self, path: Path, data: bytes) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        # Exclusive: the existence check and the write are one step.
+        with path.open("xb") as file:
+            file.write(data)

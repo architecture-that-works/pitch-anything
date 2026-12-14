@@ -16,14 +16,15 @@ OUT = Path("/decks/build/deck.html")
 
 
 class FakeFiles:
-    """The given files in memory, reads of media and writes recorded; every other file (the
-    page's own, the layouts, the styles) comes from disk."""
+    """The given files in memory, reads of media and writes (text and binary) recorded; every
+    other file (the page's own, the layouts, the styles) comes from disk."""
 
     def __init__(self, files: Mapping[Path, str | bytes]) -> None:
         self.files = files
         self.sizes: dict[Path, int] = {}
         self.read: list[Path] = []
         self.writes: dict[Path, str] = {}
+        self.binary: dict[Path, bytes] = {}
 
     def read_text(self, path: Path) -> str:
         value = self.files.get(path)
@@ -48,6 +49,11 @@ class FakeFiles:
 
     def write_text(self, path: Path, text: str) -> None:
         self.writes[path] = text
+
+    def create_bytes(self, path: Path, data: bytes) -> None:
+        if self.exists(path) or path in self.binary:
+            raise FileExistsError(path)
+        self.binary[path] = data
 
 
 def build_text(deck_text: str, *flags: str) -> tuple[int, FakeFiles]:

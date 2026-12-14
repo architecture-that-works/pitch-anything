@@ -15,6 +15,7 @@ from typing import cast
 from src.styles.colour import contrast_ratio, luminance, over
 from src.styles.contract import (
     KIND_HUES,
+    OFFICE_FALLBACK,
     OPTIONAL_TOKENS,
     STATUS_HUES,
     TOKENS,
@@ -35,6 +36,9 @@ class ResolvedTokens:
     values: Mapping[str, str | float | Gradient]
 
     def colour(self, token: str) -> str:
+        return cast(str, self.values[token])
+
+    def font(self, token: str) -> str:
         return cast(str, self.values[token])
 
     def opacity(self, token: str) -> float:
@@ -79,6 +83,8 @@ def resolve_tokens(style: Style) -> ResolvedTokens:
     cards = tuple(over(cast(str, card), alpha, stop) for stop in stops)
     for token, hue in STATUS_HUES.items():
         pick(token, kind_edge(hue, t["--text"], (*stops, *cards)))
+    for token, font in OFFICE_FALLBACK.items():
+        pick(token, font)
     return ResolvedTokens({k: values[k] for k in (*TOKENS, *OPTIONAL_TOKENS)})
 
 

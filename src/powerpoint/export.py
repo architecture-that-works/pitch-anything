@@ -1,0 +1,171 @@
+"""A checked deck drawn as an editable PowerPoint file (ADR-003): one 16:9 slide per deck slide,
+drawn natively from the same typed slides and style tokens the HTML page is built from, never
+from the page itself. Each layout's drawing is registered here by layout name; a layout without
+one fails the export. The title field goes in the slide's title placeholder, ``notes`` become
+the speaker notes, and a picture is drawn only where the deck supplies one (a raster poster).
+Pure but for the reads of the pictures, which go through the Reader."""
+
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from src.deck.structure import Deck, DeckError
+from src.files import Reader
+from src.powerpoint.canvas import Document, is_picture
+from src.powerpoint.drawings import (
+    beside,
+    boards,
+    charts,
+    grids,
+    items,
+    layers,
+    story,
+    words,
+)
+from src.powerpoint.look import Look, look_of
+from src.powerpoint.paint import Painter
+from src.styles.tokens import ResolvedTokens
+
+Drawing = Callable[[Any, Painter], None]
+
+# The PowerPoint drawing of each layout, by the layout's name.
+DRAWINGS: dict[str, Drawing] = {
+    "agenda": words.agenda,
+    "bignum": story.bignum,
+    "bricks": boards.bricks,
+    "brief": words.brief,
+    "canvas": grids.canvas,
+    "cards": items.cards,
+    "chapter": words.chapter,
+    "checklist": boards.checklist,
+    "closing": words.closing,
+    "compare": items.compare,
+    "cover": words.cover,
+    "cycle": beside.cycle,
+    "decision": story.decision,
+    "demo": beside.demo,
+    "execsummary": story.execsummary,
+    "hook": story.hook,
+    "issuetree": boards.issuetree,
+    "journey": beside.journey,
+    "layers": layers.layers,
+    "objections": boards.objections,
+    "options": grids.options,
+    "pipeline": boards.pipeline,
+    "profile": story.profile,
+    "question": story.question,
+    "quote": words.quote,
+    "roadmap": grids.roadmap,
+    "scorecard": charts.scorecard,
+    "scr": boards.scr,
+    "split": beside.split,
+    "statement": words.statement,
+    "stats": items.stats,
+    "tabs": items.tabs,
+    "terminal": grids.terminal,
+    "timeline": items.timeline,
+    "trend": charts.trend,
+}
+# The fields that name a picture beside the deck file, and the formats a slide can hold.
+PICTURE_FIELDS = ("poster",)
+_RASTER = (".png", ".jpg", ".jpeg", ".gif", ".bmp")
+
+
+@dataclass(frozen=True)
+class Drawn:
+    """The file's bytes, or None when the deck cannot be drawn: one line per slide whose
+    layout has no drawing, or else per fit finding. ``notices`` name what was drawn in place
+    of a picture the file cannot hold."""
+
+    data: bytes | None
+    findings: list[str]
+    notices: list[str] = field(default_factory=list)
+
+    def summary(self, out: Path, slides: int) -> str:
+        """The line a successful export prints: the path, the slide count and the size."""
+        size = len(self.data or b"")
+        return f"wrote {out} ({slides} slide{'s' * (slides != 1)}, {size_text(size)})"
+
+
+def export(files: Reader, deck_path: Path, deck: Deck, tokens: ResolvedTokens) -> Drawn:
+    """The checked ``deck`` drawn in the style of ``tokens``: refused when a layout has no
+    drawing, its pictures read beside ``deck_path``. DeckError when a picture cannot be
+    read."""
+    missing = undrawn(deck)
+    if missing:
+        return Drawn(None, missing)
+    pictures, notices = read_pictures(files, deck_path, deck)
+    drawn = draw_deck(deck, look_of(tokens), pictures)
+    return Drawn(drawn.data, drawn.findings, notices)
+
+
+def undrawn(deck: Deck) -> list[str]:
+    """One line per slide whose layout has no PowerPoint drawing, naming the layouts that
+    have one."""
+    known = ", ".join(sorted(DRAWINGS))
+    return [
+        f"slide {n} ({slide.pattern}): layout '{slide.pattern}' has no PowerPoint "
+        f"drawing; layouts with one: {known}"
+        for n, slide in enumerate(deck.slides, 1)
+        if slide.pattern not in DRAWINGS
+    ]
+
+
+def read_pictures(
+    files: Reader, deck_path: Path, deck: Deck
+) -> tuple[dict[str, bytes], list[str]]:
+    """The raster pictures the deck's slides name, by the path as written, read beside the
+    deck file; and one notice per picture a slide cannot hold (an SVG), drawn as a frame in
+    its place. A picture that cannot be read, or is not a picture, raises DeckError naming the
+    slide and field."""
+    pictures: dict[str, bytes] = {}
+    notices: list[str] = []
+    for n, slide in enumerate(deck.slides, 1):
+        for key in PICTURE_FIELDS:
+            name = getattr(slide, key, None)
+            if name is None:
+                continue
+            where = f"slide {n} ({slide.pattern})"
+            if Path(name).suffix.lower() not in _RASTER:
+                notices.append(
+                    f"{where}: '{key}' {name} is not a raster picture; drawn as a frame"
+                )
+                continue
+            try:
+                data = files.read_bytes(deck_path.parent / name)
+            except OSError as err:
+                raise DeckError(
+                    f"{deck_path.name}: {where}: '{key}' cannot be read ({err.strerror})"
+                ) from err
+            if not is_picture(data):
+                raise DeckError(
+                    f"{deck_path.name}: {where}: '{key}' {name} is not a picture"
+                )
+            pictures[name] = data
+    return pictures, notices
+
+
+def draw_deck(deck: Deck, look: Look, pictures: Mapping[str, bytes]) -> Drawn:
+    """Every slide of ``deck`` drawn in ``look``; call it once ``undrawn`` is empty. The
+    bytes are None when any text does not fit its box."""
+    document = Document()
+    findings: list[str] = []
+    for n, slide in enumerate(deck.slides, 1):
+        canvas = document.add_slide()
+        canvas.background(look.background)
+        painter = Painter(canvas, look, deck.meta, pictures)
+        DRAWINGS[slide.pattern](slide, painter)
+        if slide.notes:
+            canvas.notes(slide.notes)
+        findings += [f.message(n, slide.pattern) for f in painter.findings]
+    return Drawn(None if findings else document.to_bytes(), findings)
+
+
+def size_text(size: int) -> str:
+    """A file size as a person reads it: bytes, KB or MB."""
+    if size < 1024:
+        return f"{size} bytes"
+    if size < 1024 * 1024:
+        return f"{size / 1024:.0f} KB"
+    return f"{size / 1024 / 1024:.1f} MB"
