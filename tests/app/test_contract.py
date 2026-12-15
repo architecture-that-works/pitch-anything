@@ -20,7 +20,9 @@ LAYOUTS = models(load_layouts(FileSystem()))
 
 # The layout contract: its header, the type table and the definition errors.
 
-HEADER = "<!-- contract\nfields:\n{fields}\n-->\n<p>{{{{ s.title }}}}</p>\n"
+HEADER = (
+    "<!-- contract\nbackdrop: grid\nfields:\n{fields}\n-->\n<p>{{{{ s.title }}}}</p>\n"
+)
 
 
 def contract(*fields: str) -> str:
@@ -37,6 +39,22 @@ def test_split_contract_returns_the_fields_and_the_body_without_the_header() -> 
     ]
     assert declared.budget is None
     assert body == "<p>{{ s.title }}</p>\n"
+
+
+def test_a_contract_names_the_backdrop_its_layout_model_carries() -> None:
+    declared, _ = split_contract("demo", contract("{name: title, type: str, use: u}"))
+
+    model = layout_model(
+        "demo", declared.fields, declared.budget, declared.fit, declared.backdrop
+    )
+
+    assert declared.backdrop == model.backdrop == "grid"
+    assert LAYOUTS["cover"].backdrop == "glow"
+    assert {LAYOUTS[n].backdrop for n in ("quote", "agenda", "execsummary")} == {
+        "beam",
+        "deep",
+        "plain",
+    }
 
 
 def test_a_contract_may_declare_its_own_word_budget_beside_its_fields() -> None:
@@ -124,7 +142,15 @@ BROKEN_CONTRACTS = [
     ("<p>no header</p>", "no contract header"),
     ("<!-- contract\nfields: [unclosed\n-->\n", "not valid YAML"),
     ("<!-- contract\nname: x\n-->\n", "must hold 'fields'"),
-    ("<!-- contract\nfields: []\nname: x\n-->\n", "only 'fields', 'budget', 'fit'"),
+    (
+        "<!-- contract\nfields: []\nname: x\n-->\n",
+        "only 'fields', 'backdrop', 'budget', 'fit'",
+    ),
+    ("<!-- contract\nfields: []\n-->\n", "'backdrop' must be one of grid, glow"),
+    (
+        "<!-- contract\nfields: []\nbackdrop: stars\n-->\n",
+        "demo: contract 'backdrop' must be one of grid, glow, deep, beam, plain",
+    ),
     ("<!-- contract\nfields: []\nfit: [n]\n-->\n", "'fit' must map number fields"),
     ("<!-- contract\nfields: []\nfit: {n: 4}\n-->\n", "names 'n', which is not"),
     (
@@ -379,7 +405,7 @@ def test_a_partial_is_not_a_layout_and_carries_its_own_css() -> None:
 def test_a_folder_without_its_own_template_is_not_a_layout(tmp_path: Path) -> None:
     (tmp_path / "note").mkdir()
     (tmp_path / "note" / "note.html").write_text(
-        '<!-- contract\nfields:\n  - {name: line, type: str, use: "the line"}\n-->\n<p></p>\n',
+        '<!-- contract\nbackdrop: plain\nfields:\n  - {name: line, type: str, use: "the line"}\n-->\n<p></p>\n',
         encoding="utf-8",
     )
     (tmp_path / "__pycache__").mkdir()
@@ -396,7 +422,7 @@ def test_a_layout_file_that_changes_is_read_again_in_the_same_process(
     name: a file that changed gives the changed layout."""
     template = tmp_path / "note" / "note.html"
     template.parent.mkdir()
-    contract = '<!-- contract\nfields:\n  - {name: %s, type: str, use: "the line"}\n-->\n<p></p>\n'
+    contract = '<!-- contract\nbackdrop: grid\nfields:\n  - {name: %s, type: str, use: "the line"}\n-->\n<p></p>\n'
     template.write_text(contract % "line", encoding="utf-8")
     before = load_layouts(FileSystem(), tmp_path)["note"].model
 

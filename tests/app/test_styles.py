@@ -70,7 +70,7 @@ def _without_token(data: dict) -> None:
 
 
 def _extra_token(data: dict) -> None:
-    data["styles"]["neutral-dark"]["--glow"] = "#FFFFFF"
+    data["styles"]["neutral-dark"]["--sparkle"] = "#FFFFFF"
 
 
 def _short_hex(data: dict) -> None:
@@ -124,7 +124,7 @@ def _low_accent(data: dict) -> None:
 
 CASES = [
     (_without_token, ["neutral-dark", "--muted is missing"]),
-    (_extra_token, ["neutral-dark", "--glow is not in the contract"]),
+    (_extra_token, ["neutral-dark", "--sparkle is not in the contract"]),
     (_short_hex, ["neutral-dark", "--accent must be a #rrggbb colour"]),
     (_empty_font, ["neutral-dark", "--font-body must be a font-family stack"]),
     (_css_in_font, ["neutral-dark", "--font-body must be a font-family stack"]),
@@ -136,7 +136,13 @@ CASES = [
     (_unknown_family_key, ["family atw: unknown key sepia"]),
     (_unknown_default, ["default 'nope' is unknown; known styles: atw-chartroom"]),
     (_low_text, ["neutral-light: --muted on --bg is 2.32:1, needs 4.5:1"]),
-    (_low_accent, ["atw-chartroom: --accent on --bg is 2.28:1, needs 3:1"]),
+    (
+        _low_accent,
+        [
+            "atw-chartroom: --accent on --bg with --grid-line, --glow, --deep, --vignette",
+            "--vignette is 1.68:1, needs 3:1",
+        ],
+    ),
 ]
 
 

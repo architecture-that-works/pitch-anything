@@ -23,9 +23,11 @@ styles:
     --bg: "#0B1F3A"
     --surface: "#071528"
     --text: "#F7F5F0"
-    --muted: "#B4BFCE"
+    # --muted and --accent-text were #B4BFCE and #2DD4BF: mixed 7% and 8% toward --text so they
+    # keep 4.5:1 on the slide at the brightest point of the 0.9.1 grid and glow (owner, #78).
+    --muted: "#B9C3D0"
     --accent: "#14B8A6"
-    --accent-text: "#2DD4BF"
+    --accent-text: "#3DD7C3"
     --track: "#273950"
     --font-display: '"Space Grotesk", ui-sans-serif, system-ui, sans-serif'
     --font-body: "Inter, ui-sans-serif, system-ui, sans-serif"
@@ -34,7 +36,23 @@ styles:
     # Architecture that Works design system arrives (ADR-001).
     --positive: "#34D399"
     --warning: "#FBBF24"
-    --danger: "#F87171"
+    --danger: "#F87676" # was #F87171: 4% toward --text for 3:1 under the glow (#78)
+    # A panel is raised from the slide, as in 0.9.1: --bg-raise, edged with its 12% line.
+    --card: "#11294A"
+    --inset: "#11294A"
+    --card-border: "#273950"
+    # The 0.9.1 backdrop (themes/atw-night.css, engine/deck.css): each rgba as an opaque
+    # colour and its opacity; the deeper field is its --bg-deep, the grain a white noise.
+    --grid-line: "#78BEE6"
+    --grid-line-opacity: 0.07
+    --glow: "#14B8A6"
+    --glow-opacity: 0.22
+    --deep: "#071528"
+    --deep-opacity: 1
+    --vignette: "#020812"
+    --vignette-opacity: 0.55
+    --grain: "#FFFFFF"
+    --grain-opacity: 0.07
   atw-chartroom:
     --bg: "#F7F5F0"
     --surface: "#ECE8DF"
@@ -49,6 +67,21 @@ styles:
     --positive: "#15803D" # provisional until the design system arrives (ADR-001)
     --warning: "#B45309"
     --danger: "#B91C1C"
+    # A panel is raised from the slide, as in 0.9.1: --bg-raise, edged with its 12% line.
+    --card: "#FFFDF8"
+    --inset: "#FFFDF8"
+    --card-border: "#DBDBDA"
+    # The 0.9.1 backdrop (themes/atw-chartroom.css, engine/deck.css), as in atw-night.
+    --grid-line: "#0B1F3A"
+    --grid-line-opacity: 0.06
+    --glow: "#14B8A6"
+    --glow-opacity: 0.18
+    --deep: "#ECE8DF"
+    --deep-opacity: 1
+    --vignette: "#786950"
+    --vignette-opacity: 0.16
+    --grain: "#FFFFFF"
+    --grain-opacity: 0.035
   neutral-dark:
     --bg: "#18181B"
     --surface: "#0F0F11"

@@ -163,6 +163,29 @@ def test_a_deck_builds_in_the_packs_light_and_dark_style_from_outside_the_tree(
     ]
 
 
+def test_a_pack_that_sets_no_backdrop_token_draws_no_backdrop_layer(
+    tmp_path: Path,
+) -> None:
+    """The backdrop tokens are optional (#78): a pack that sets none keeps its flat slide
+    background and paints every backdrop layer fully transparent, whatever a layout names."""
+    pack = write_pack(tmp_path / "packs")
+
+    code, _, out = build(tmp_path, "--brand-pack", str(pack))
+
+    assert code == 0
+    page = out.read_text(encoding="utf-8")
+    assert 'data-pattern="cover" data-backdrop="glow"' in page
+    for style, tokens in (("fernhollow-light", LIGHT), ("fernhollow-dark", DARK)):
+        block = re.search(rf':root\[data-style="{style}"\] \{{([^}}]*)\}}', page)
+        assert block is not None
+        bg = tokens["--bg"]
+        assert f"--bg-gradient: linear-gradient(180deg, {bg}, {bg});" in block.group(1)
+        for layer in ("--grid-line", "--glow", "--deep", "--vignette", "--grain"):
+            colour = re.search(rf"{layer}: ([^;]+);", block.group(1))
+            assert colour is not None and colour.group(1).endswith(" / 0)"), layer
+            assert f"{layer}-opacity: 0;" in block.group(1)
+
+
 def test_the_setting_names_a_pack_and_the_option_replaces_it(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

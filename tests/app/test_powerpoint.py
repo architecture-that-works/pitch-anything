@@ -201,6 +201,22 @@ def test_colours_and_fonts_come_only_from_the_style(
     assert fonts == {"Arial", "Courier New"}
 
 
+@pytest.mark.parametrize("style", STYLES.names())
+def test_every_slide_is_filled_with_bg_gradient_and_draws_no_backdrop(
+    exported: dict[str, Pres], style: str
+) -> None:
+    """The page's backdrops (grid, glow, deep, beam, vignette, grain) are not drawn in the
+    export: each slide is filled from --bg-gradient alone, flat in every built-in style."""
+    stops = resolve_tokens(STYLES.get(style)).gradient("--bg-gradient").stops
+
+    for slide in exported[style].slides:
+        xml = slide.part.blob.decode("utf-8")
+        fill = re.search(r"<p:bg>(.*?)</p:bg>", xml)
+        assert fill is not None
+        found = re.findall(r'srgbClr val="([0-9A-F]{6})"', fill.group(1))
+        assert found == [stops[0].lstrip("#").upper()]
+
+
 def test_a_drawing_uses_no_colour_or_font_of_its_own() -> None:
     """Every colour token a sentinel of its own, every font a sentinel name: the file holds
     only those values."""

@@ -21,7 +21,13 @@ from src.styles.contract import (
 )
 from src.styles.contrast import Point, check_contrast, evaluate
 from src.styles.registry import load_styles
-from src.styles.tokens import KIND_TINT, kind_edge, kind_fill, resolve_tokens
+from src.styles.tokens import (
+    KIND_TINT,
+    backdrop_points,
+    kind_edge,
+    kind_fill,
+    resolve_tokens,
+)
 
 GRADIENT = Path(__file__).parent / "fixtures" / "styles" / "gradient.yaml"
 REGISTRY = Path("/styles/styles.yaml")
@@ -81,7 +87,8 @@ SHIPPED = [
 def test_every_default_is_computed_from_the_required_tokens(
     name: str, dark_page: bool
 ) -> None:
-    style = load_styles(FileSystem()).get(name)
+    # The required tokens of a shipped style, with none of its optional ones.
+    style = Style(name, load_styles(FileSystem()).get(name).tokens)
     t = style.tokens
     # The scrim is the darker of page and text, its text the lighter.
     darker, lighter = (
@@ -92,8 +99,8 @@ def test_every_default_is_computed_from_the_required_tokens(
 
     assert list(resolved) == [*TOKENS, *OPTIONAL_TOKENS]
     assert {k: resolved[k] for k in TOKENS} == dict(t)
-    # The status tokens are contract tokens (layouts may read them); the shipped styles set
-    # their own, so their computed defaults are tested on a style that leaves them out.
+    # The status tokens are contract tokens (layouts may read them); their defaults are tested
+    # on their own below.
     assert set(STATUS_HUES) <= set(OPTIONAL_TOKENS)
     computed = [k for k in OPTIONAL_TOKENS if k not in STATUS_HUES]
     assert {k: resolved[k] for k in computed if not k.startswith("--kind")} == {
@@ -114,6 +121,17 @@ def test_every_default_is_computed_from_the_required_tokens(
         "--font-display-fallback": "Arial",
         "--font-body-fallback": "Arial",
         "--font-mono-fallback": "Courier New",
+        # No backdrop layer: each is painted at no opacity.
+        "--grid-line": t["--track"],
+        "--grid-line-opacity": 0.0,
+        "--glow": t["--accent"],
+        "--glow-opacity": 0.0,
+        "--deep": darker,
+        "--deep-opacity": 0.0,
+        "--vignette": darker,
+        "--vignette-opacity": 0.0,
+        "--grain": t["--text"],
+        "--grain-opacity": 0.0,
     }
     for n, hue in enumerate(KIND_HUES, 1):
         assert resolved[f"--kind-{n}"] == kind_edge(hue, t["--text"], (t["--bg"],))
@@ -158,9 +176,14 @@ def test_a_shipped_style_without_status_tokens_gets_defaults_that_read(
     kept = {k: v for k, v in shipped.optional.items() if k not in STATUS_HUES}
     style = Style(name, shipped.tokens, kept)
     resolved = resolve_tokens(style)
-    stops = resolved.gradient("--bg-gradient").stops
+    # Every stop, as it is and at its lightest and darkest backdrop point; and a card there.
+    grounds = [
+        shown
+        for stop in resolved.gradient("--bg-gradient").stops
+        for _, shown in backdrop_points(resolved, stop)
+    ]
     card, alpha = resolved.colour("--card"), resolved.opacity("--card-opacity")
-    backgrounds = (*stops, *(over(card, alpha, stop) for stop in stops))
+    backgrounds = (*grounds, *(over(card, alpha, ground) for ground in grounds))
 
     defaults = [resolved.colour(token) for token in STATUS_HUES]
     assert defaults == [
@@ -332,7 +355,7 @@ def _unknown_gradient_key(data: dict) -> None:
 
 
 BAD = [
-    (_set("--glow", "#FFFFFF"), "token --glow is not in the contract"),
+    (_set("--sparkle", "#FFFFFF"), "token --sparkle is not in the contract"),
     (_set("--card-alpha", 0.5), "token --card-alpha is not in the contract"),
     (_set("--card", "#FFFFFF80"), "token --card must be a #rrggbb colour"),
     (_set("--scrim", 12), "token --scrim must be a #rrggbb colour"),
@@ -378,3 +401,68 @@ def test_a_bad_optional_token_fails_naming_the_style_and_token(
 
     assert str(caught.value).startswith("glow-light: ")
     assert message in str(caught.value)
+
+
+# Backdrops (#78): the layers a style paints behind a slide are judged with the slide. A pair on
+# the slide is judged at every stop as it is and at its lightest and darkest backdrop point.
+
+BACKDROP = {
+    "--grid-line": "#FFFFFF",
+    "--glow": "#60A5FA",
+    "--deep": "#000000",
+    "--vignette": "#000000",
+    "--grain": "#FFFFFF",
+}
+
+
+def _dim_muted(optional: dict) -> Style:
+    """neutral-dark with a --muted that passes on the plain slide with little to spare."""
+    style = load_styles(FileSystem()).get("neutral-dark")
+    return Style("dim", {**style.tokens, "--muted": "#8A8A93"}, optional)
+
+
+def test_a_glow_that_brings_muted_under_4_5_is_one_finding_naming_the_glow() -> None:
+    assert check_contrast(_dim_muted({})) == []
+
+    failures = check_contrast(_dim_muted({"--glow": "#60A5FA", "--glow-opacity": 0.2}))
+
+    assert [str(f) for f in failures] == [
+        "--muted on --bg with --glow is 3.68:1, needs 4.5:1"
+    ]
+    assert failures[0].point == Point("--bg-gradient", None, "#18181B", ("--glow",))
+
+
+def test_a_style_without_backdrop_opacity_is_judged_as_before() -> None:
+    style = glow()
+    unset = {**style.optional, **BACKDROP}
+
+    resolved = resolve_tokens(style)
+
+    assert all(resolved.opacity(f"{layer}-opacity") == 0.0 for layer in BACKDROP)
+    assert evaluate(Style(style.name, style.tokens, unset)) == evaluate(style)
+    assert all(r.point is None or not r.point.layers for r in evaluate(style))
+
+
+def test_the_lightest_and_darkest_points_composite_the_layers_that_lighten_or_darken() -> (
+    None
+):
+    style = glow()
+    painted = {
+        **style.optional,
+        **BACKDROP,
+        **{f"{layer}-opacity": 0.1 for layer in BACKDROP},
+    }
+
+    results = [
+        r
+        for r in evaluate(Style(style.name, style.tokens, painted))
+        if (r.fg, r.bg) == ("--text", "--bg") and r.point and r.point.stop == 2
+    ]
+
+    lightest = over("#FFFFFF", 0.1, over("#FFFFFF", 0.1, DARK))
+    darkest = over("#000000", 0.1, over("#000000", 0.1, over("#60A5FA", 0.1, DARK)))
+    assert [(r.point.layers, r.surface) for r in results if r.point] == [
+        ((), DARK),
+        (("--grid-line", "--grain"), lightest),
+        (("--glow", "--deep", "--vignette"), darkest),
+    ]

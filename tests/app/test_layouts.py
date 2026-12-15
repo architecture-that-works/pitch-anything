@@ -666,6 +666,19 @@ def test_no_layout_or_page_rule_holds_a_raw_colour(path: Path) -> None:
     assert RAW_COLOUR.findall(path.read_text(encoding="utf-8")) == []
 
 
+# The slide element itself: a selector a layout's CSS may never use, since the page alone draws
+# a slide's background and its backdrop (#78).
+SLIDE_ITSELF = re.compile(r"\.slide\b|(?<![\w.-])section\b|\[data-(pattern|backdrop)\b")
+
+
+@pytest.mark.parametrize("name", KNOWN)
+def test_no_layout_sets_a_background_or_backdrop_on_the_slide_itself(name: str) -> None:
+    css = load_layouts(FileSystem())[name].css
+    selectors = re.findall(r"([^{}]+)\{", css)
+
+    assert [s.strip() for s in selectors if SLIDE_ITSELF.search(s)] == []
+
+
 # The tracker tokens the page stylesheet defines once, each from a contract token.
 TRACKER_TOKENS = set(
     re.findall(

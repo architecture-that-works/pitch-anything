@@ -8,14 +8,16 @@ their own. A gradient is always a ``Gradient`` (stops and angle), never a pictur
 can draw it as a native gradient.
 """
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import cast
 
 from src.styles.colour import contrast_ratio, luminance, over
 from src.styles.contract import (
+    BACKDROP_LAYERS,
     KIND_HUES,
     OFFICE_FALLBACK,
+    OPACITY_OF,
     OPTIONAL_TOKENS,
     STATUS_HUES,
     TOKENS,
@@ -73,19 +75,72 @@ def resolve_tokens(style: Style) -> ResolvedTokens:
     pick("--scrim", darker)
     pick("--scrim-text", lighter)
     pick("--scrim-accent", t["--accent"])
+    # The backdrop layers: no opacity, so a style that sets none draws no layer.
+    for token, colour in {
+        "--grid-line": t["--track"],
+        "--glow": t["--accent"],
+        "--deep": darker,
+        "--vignette": darker,
+        "--grain": t["--text"],
+    }.items():
+        pick(token, colour)
+        pick(OPACITY_OF[token], 0.0)
+    # A mark on the slide reads at every stop, at its lightest and darkest backdrop point.
+    layers = _layers(values)
     stops = cast(Gradient, values["--bg-gradient"]).stops
+    grounds = tuple(shown for stop in stops for _, shown in _lit(stop, layers))
     for n, hue in enumerate(KIND_HUES, 1):
-        pick(f"--kind-{n}", kind_edge(hue, t["--text"], stops))
+        pick(f"--kind-{n}", kind_edge(hue, t["--text"], grounds))
         pick(f"--kind-{n}-fill", kind_fill(hue, t["--text"], t["--bg"]))
     # A status mark sits on the slide and on a card, so it must read on both.
     card = values["--card"]
     alpha = cast(float, values["--card-opacity"])
-    cards = tuple(over(cast(str, card), alpha, stop) for stop in stops)
+    cards = tuple(over(cast(str, card), alpha, ground) for ground in grounds)
     for token, hue in STATUS_HUES.items():
-        pick(token, kind_edge(hue, t["--text"], (*stops, *cards)))
+        pick(token, kind_edge(hue, t["--text"], (*grounds, *cards)))
     for token, font in OFFICE_FALLBACK.items():
         pick(token, font)
     return ResolvedTokens({k: values[k] for k in (*TOKENS, *OPTIONAL_TOKENS)})
+
+
+# A backdrop layer that is painted: its token, its colour and its opacity.
+Layer = tuple[str, str, float]
+
+
+def _layers(values: Mapping[str, str | float | Gradient]) -> list[Layer]:
+    """The backdrop layers painted at some opacity, in painting order."""
+    return [
+        (token, cast(str, values[token]), cast(float, values[OPACITY_OF[token]]))
+        for token in BACKDROP_LAYERS
+        if cast(float, values[OPACITY_OF[token]]) > 0
+    ]
+
+
+def backdrop_points(
+    resolved: ResolvedTokens, stop: str
+) -> list[tuple[tuple[str, ...], str]]:
+    """The slide background stop ``stop`` as it is and at its lightest and darkest backdrop
+    point: the layers composited there, and the colour the audience sees."""
+    return _lit(stop, _layers(resolved.values))
+
+
+def _lit(stop: str, layers: Sequence[Layer]) -> list[tuple[tuple[str, ...], str]]:
+    """``stop`` as it is, then with every layer lighter than it, then every layer darker,
+    composited onto it at its opacity in painting order. A point no layer changes is left
+    out, so a style without a backdrop is judged on its stops alone."""
+    shown = [((), stop)]
+    for lighter in (True, False):
+        chosen = [
+            (token, colour, alpha)
+            for token, colour, alpha in layers
+            if colour != stop and (luminance(colour) > luminance(stop)) == lighter
+        ]
+        colour = stop
+        for _, paint, alpha in chosen:
+            colour = over(paint, alpha, colour)
+        if chosen:
+            shown.append((tuple(token for token, _, _ in chosen), colour))
+    return shown
 
 
 def kind_edge(hue: str, text: str, backgrounds: tuple[str, ...]) -> str:
