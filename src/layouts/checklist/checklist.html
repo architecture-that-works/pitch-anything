@@ -25,17 +25,17 @@ fields:
 {% endfor %}  </ul>
 </div>
 <style>
-.checklist { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); align-items: center; gap: 5vw; }
-.checklist-meter { display: flex; flex-direction: column; gap: 0.5em; max-width: 24rem; }
-.checklist-count { display: flex; justify-content: space-between; margin: 0; font: 500 clamp(0.8rem, 1.2vw, 1rem)/1.2 var(--font-mono); font-variant-numeric: tabular-nums; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.checklist { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); align-items: center; gap: calc(5 * var(--u)); }
+.checklist-meter { display: flex; flex-direction: column; gap: 0.5em; max-width: calc(30 * var(--u)); }
+.checklist-count { display: flex; justify-content: space-between; margin: 0; font: 500 var(--t-kicker)/1.2 var(--font-mono); font-variant-numeric: tabular-nums; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
 .checklist-track { display: block; height: 6px; border-radius: 3px; background: var(--track); overflow: hidden; }
 /* Full as built: the page script narrows it to the checks shown so far. */
 .checklist-track i { display: block; height: 100%; width: 100%; background: var(--bar-gradient); }
 .checklist-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 0.9em; }
 .checklist-item { display: flex; align-items: flex-start; gap: 0.9em; }
 /* The tick: a ring with a check drawn from two of its borders, in the positive status token. */
-.checklist-tick { flex: none; position: relative; width: 1.6em; height: 1.6em; border-radius: 50%; border: 2px solid var(--positive); font-size: clamp(0.8rem, 1.3vw, 1.05rem); }
+.checklist-tick { flex: none; position: relative; width: 1.6em; height: 1.6em; border-radius: 50%; border: 2px solid var(--positive); font-size: var(--t-body); }
 .checklist-tick::after { content: ""; position: absolute; left: 50%; top: 45%; width: 0.35em; height: 0.7em; border: solid var(--positive); border-width: 0 0.15em 0.15em 0; transform: translate(-50%, -50%) rotate(45deg); }
-.checklist-text { margin: 0; font: 600 clamp(1rem, 1.7vw, 1.4rem)/1.3 var(--font-display); color: var(--text); }
-.checklist-note { margin: 0.2em 0 0; font-size: clamp(0.85rem, 1.3vw, 1.1rem); line-height: 1.4; color: var(--muted); }
+.checklist-text { margin: 0; font: 600 var(--t-body)/1.3 var(--font-display); color: var(--text); }
+.checklist-note { margin: 0.2em 0 0; font-size: var(--t-body); line-height: 1.4; color: var(--muted); }
 </style>

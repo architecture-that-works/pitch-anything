@@ -406,8 +406,13 @@ Copy a small one to start from, such as `src/layouts/statement/`.
    shared kicker and title (`src/layouts/_heading.html`; a file starting with `_` beside the
    folders is a partial, not a layout).
 3. One `<style>` block with the layout's own CSS. Colour and type come from the style tokens
-   only (`var(--accent)`), never a raw colour (ADR-005). `data-step` on an element makes it a
-   build step, and `data-enter` lets it enter in sequence; the timing lives in the page stylesheet.
+   only (`var(--accent)`), never a raw colour (ADR-005). A slide is a 16:9 box that scales with
+   the window: every font size is a text role, `var(--t-<role>)` for a role of `TEXT_ROLES` in
+   `src/styles/contract.py` (display, title, heading, lede, body, kicker, label, number, code),
+   and every gap, padding and position is a multiple of the slide unit, `calc(2 * var(--u))`, or
+   an `em` of a role. No size is in `rem`, `vw` or `vh`, and none is capped. `data-step` on an
+   element makes it a build step, and `data-enter` lets it enter in sequence; the timing lives
+   in the page stylesheet.
    An element with `data-meter`, holding a `data-meter-fill` and a `data-meter-count`, is a
    meter: the page script fills it and writes `<done> of <total>` as the slide's steps enter,
    and fills every meter before the page prints. Build it full, as the `checklist` layout does,
@@ -450,10 +455,10 @@ data in a fixed viewBox (the `trend` chart and the `scorecard` sparkline), and t
 filter writes a number as written or with a set number of decimals.
 
 Then run the layout tests. They build the example, look for its text on the page, run each
-`BREAKS` row and check that the CSS reads tokens only:
+`BREAKS` row and check that the CSS reads tokens only and sizes text by role only:
 
 ```bash
-uv run pytest tests/app/test_layouts.py tests/app/test_library.py tests/app/test_repo_shape.py
+uv run pytest tests/app/test_layouts.py tests/app/test_type_scale.py tests/app/test_library.py tests/app/test_repo_shape.py
 ```
 
 ## Add a style

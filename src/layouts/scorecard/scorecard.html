@@ -37,8 +37,8 @@ fields:
 {% if s.focus %}  <p class="scorecard-focus"><i>Focus{% if s.focus.metric %} · {{ s.focus.metric }}{% endif %}</i>{{ s.focus.text }}{% if s.focus.owner %}<span class="scorecard-owner">{{ s.focus.owner }}</span>{% endif %}</p>
 {% endif %}</div>
 <style>
-.scorecard-cards { list-style: none; padding: 0; margin: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 1.6vw; }
-.scorecard-card { display: flex; flex-direction: column; gap: 0.35em; padding: 1em 1.2em; border-radius: 6px; border: 1px solid var(--card-border); border-top: 3px solid var(--track); background: var(--card); }
+.scorecard-cards { list-style: none; padding: 0; margin: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: calc(1.6 * var(--u)); }
+.scorecard-card { display: flex; flex-direction: column; gap: 0.25em; padding: 0.7em 0.9em; border-radius: 6px; border: 1px solid var(--card-border); border-top: 3px solid var(--track); background: var(--card); }
 /* Each health state is painted with one status token; its word and the triangle carry it without colour. */
 .scorecard-card[data-health="on-track"] { border-top-color: var(--positive); }
 .scorecard-card[data-health="on-track"] :is(.scorecard-glyph, .scorecard-spark) { color: var(--positive); }
@@ -46,15 +46,15 @@ fields:
 .scorecard-card[data-health="at-risk"] :is(.scorecard-glyph, .scorecard-spark) { color: var(--warning); }
 .scorecard-card[data-health="off-track"] { border-top-color: var(--danger); }
 .scorecard-card[data-health="off-track"] :is(.scorecard-glyph, .scorecard-spark) { color: var(--danger); }
-.scorecard-name { margin: 0; font: 500 clamp(0.75rem, 1.1vw, 0.95rem)/1.25 var(--font-mono); text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
-.scorecard-value { margin: 0; font: 700 clamp(1.8rem, 3.8vw, 3.2rem)/1 var(--font-display); color: var(--text); font-variant-numeric: tabular-nums; }
-.scorecard-delta { margin: 0; font-size: clamp(0.85rem, 1.3vw, 1.1rem); line-height: 1.3; color: var(--text); }
+.scorecard-name { margin: 0; font: 500 var(--t-kicker)/1.25 var(--font-mono); text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.scorecard-value { margin: 0; font: 700 var(--t-title)/1 var(--font-display); color: var(--text); font-variant-numeric: tabular-nums; }
+.scorecard-delta { margin: 0; font-size: var(--t-label); line-height: 1.3; color: var(--text); }
 .scorecard-glyph { font-style: normal; }
 .scorecard-health { font-weight: 600; }
-.scorecard-target { margin: 0; font-size: clamp(0.8rem, 1.2vw, 1rem); color: var(--muted); }
-.scorecard-spark { width: 100%; height: 2.4em; margin-top: auto; overflow: visible; }
+.scorecard-target { margin: 0; font-size: var(--t-label); color: var(--muted); }
+.scorecard-spark { width: 100%; height: 1.6em; margin-top: auto; overflow: visible; }
 .scorecard-spark path { fill: none; stroke: currentColor; stroke-width: 2; vector-effect: non-scaling-stroke; }
-.scorecard-focus { display: flex; flex-direction: column; gap: 0.3em; margin: 1.2em 0 0; padding: 0.9em 1.2em; border-left: 3px solid var(--accent); font-size: clamp(0.95rem, 1.5vw, 1.25rem); line-height: 1.4; color: var(--text); }
-.scorecard-focus i { font: normal 500 clamp(0.75rem, 1.1vw, 0.95rem)/1.2 var(--font-mono); text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
-.scorecard-owner { font: 500 clamp(0.75rem, 1.1vw, 0.95rem)/1.2 var(--font-mono); color: var(--muted); }
+.scorecard-focus { display: flex; flex-direction: column; gap: 0.3em; margin: 0.8em 0 0; padding: 0.5em 1em; border-left: 3px solid var(--accent); font-size: var(--t-body); line-height: 1.4; color: var(--text); }
+.scorecard-focus i { font: normal 500 var(--t-kicker)/1.2 var(--font-mono); text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.scorecard-owner { font: 500 var(--t-label)/1.2 var(--font-mono); color: var(--muted); }
 </style>

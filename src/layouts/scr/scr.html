@@ -34,12 +34,12 @@ fields:
 {% endfor %}  </ol>
 </div>
 <style>
-.scr-row { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3.6vw; }
-.scr-panel { position: relative; display: flex; flex-direction: column; gap: 0.45em; padding: 1.4em; border-radius: 6px; border: 1px solid var(--card-border); background: var(--card); }
-.scr-panel:not(:last-child)::after { content: ""; position: absolute; top: 50%; right: -2.6vw; width: 1.4vw; height: 1.4vw; border: solid var(--accent); border-width: 2px 2px 0 0; transform: translateY(-50%) rotate(45deg); }
-.scr-label { font: 500 clamp(0.75rem, 1.1vw, 0.95rem)/1.2 var(--font-mono); text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin: 0; }
-.scr-panel h3 { font-size: clamp(1.2rem, 2.3vw, 1.9rem); line-height: 1.12; margin: 0; }
-.scr-body { font-size: clamp(0.95rem, 1.5vw, 1.25rem); line-height: 1.45; color: var(--muted); margin: 0; }
+.scr-row { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: calc(3.6 * var(--u)); }
+.scr-panel { position: relative; display: flex; flex-direction: column; gap: 0.4em; padding: 1em 1.1em; border-radius: 6px; border: 1px solid var(--card-border); background: var(--card); }
+.scr-panel:not(:last-child)::after { content: ""; position: absolute; top: 50%; right: calc(-2.6 * var(--u)); width: calc(1.4 * var(--u)); height: calc(1.4 * var(--u)); border: solid var(--accent); border-width: 2px 2px 0 0; transform: translateY(-50%) rotate(45deg); }
+.scr-label { font: 500 var(--t-kicker)/1.2 var(--font-mono); text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin: 0; }
+.scr-panel h3 { font-size: var(--t-lede); line-height: 1.12; margin: 0; }
+.scr-body { font-size: var(--t-body); line-height: 1.45; color: var(--muted); margin: 0; }
 .scr-trigger { border-color: var(--accent); }
 .scr-trigger .scr-label, .scr-action .scr-label { color: var(--accent-text); }
 .scr-action { border: 2px solid var(--accent); }

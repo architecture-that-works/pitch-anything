@@ -8,11 +8,11 @@ fields:
   - {name: label, type: str, required: true, use: "what the number means, in a few words"}
   - {name: context, type: str, use: "one or two lines on why it matters"}
 # The most characters the shown number (prefix, value, suffix) may hold: as many as fit in half
-# the slide's width at the floor size the number steps down to. The deck check enforces it.
+# the slide's width at the smallest role the number steps down to, title. The deck check enforces it.
 fit: {value: 10}
 -->
-{% set value = s.value|number(s.decimals) %}{% set shown = s.value|shown(s.decimals, s.prefix, s.suffix) %}{% set profile = s.profile or deck.meta.profile %}<div class="bignum"{% if profile %} data-profile="{{ profile }}"{% endif %}>
-  <p class="bignum-num" style="--chars: {{ shown|length }}; --fit: {{ s.number_fit["value"] }}" data-count="{{ value }}"{% if s.prefix %} data-prefix="{{ s.prefix }}"{% endif %}{% if s.suffix %} data-suffix="{{ s.suffix }}"{% endif %}>{{ shown }}</p>
+{% set value = s.value|number(s.decimals) %}{% set shown = s.value|shown(s.decimals, s.prefix, s.suffix) %}{% set size = "number" if shown|length <= 5 else "display" if shown|length <= 7 else "title" %}{% set profile = s.profile or deck.meta.profile %}<div class="bignum"{% if profile %} data-profile="{{ profile }}"{% endif %}>
+  <p class="bignum-num" data-size="{{ size }}" data-count="{{ value }}"{% if s.prefix %} data-prefix="{{ s.prefix }}"{% endif %}{% if s.suffix %} data-suffix="{{ s.suffix }}"{% endif %}>{{ shown }}</p>
   <div class="bignum-text">
 {% if s.kicker %}    <p class="kicker">{{ s.kicker }}</p>
 {% endif %}    <p class="bignum-label">{{ s.label }}</p>
@@ -21,11 +21,14 @@ fit: {value: 10}
 </div>
 <style>
 /* The number takes at most half the content, so at most half the slide; the words keep the
-   other half less the gap. Its size steps down with its shown length (--chars): a character
-   is at most 0.62em, so the number stays within 40vw, down to the floor reached at --fit. */
-.bignum { display: grid; grid-template-columns: fit-content(50%) minmax(0, 1fr); align-items: center; gap: 5vw; }
-.bignum-num { font: 700 clamp(5rem, 18vw, 15rem)/0.85 var(--font-display); font-size: max(calc(40vw / (var(--fit) * 0.62)), min(clamp(5rem, 18vw, 15rem), calc(40vw / (var(--chars) * 0.62)))); max-width: 50vw; letter-spacing: -0.05em; color: var(--accent-text); font-variant-numeric: tabular-nums; white-space: nowrap; margin: 0; }
-.bignum-text { display: flex; flex-direction: column; gap: 0.6em; min-width: calc(42vw - 5vw); max-width: 36rem; }
-.bignum-label { font: 700 clamp(1.6rem, 3.4vw, 2.8rem)/1.1 var(--font-display); color: var(--title); margin: 0; }
-.bignum-context { font-size: clamp(1rem, 1.7vw, 1.4rem); line-height: 1.45; color: var(--muted); margin: 0; }
+   other half less the gap. Its role steps down with its shown length (data-size): a character
+   is at most 0.62em, so the number stays within 40 units of the slide's 100 — up to 5
+   characters at number (12), 7 at display (8.2) and the contract's fit, 10, at title (5.4). */
+.bignum { display: grid; grid-template-columns: fit-content(50%) minmax(0, 1fr); align-items: center; gap: calc(5 * var(--u)); }
+.bignum-num { font: 700 var(--t-number)/0.85 var(--font-display); max-width: calc(50 * var(--u)); letter-spacing: -0.05em; color: var(--accent-text); font-variant-numeric: tabular-nums; white-space: nowrap; margin: 0; }
+.bignum-num[data-size="display"] { font-size: var(--t-display); }
+.bignum-num[data-size="title"] { font-size: var(--t-title); }
+.bignum-text { display: flex; flex-direction: column; gap: 0.6em; min-width: calc(37 * var(--u)); max-width: calc(45 * var(--u)); }
+.bignum-label { font: 700 var(--t-heading)/1.1 var(--font-display); color: var(--title); margin: 0; }
+.bignum-context { font-size: var(--t-body); line-height: 1.45; color: var(--muted); margin: 0; }
 </style>

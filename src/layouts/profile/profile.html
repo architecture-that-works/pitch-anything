@@ -27,15 +27,15 @@ fields:
 {% endif %}  </div>
 </div>
 <style>
-.profile { display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; gap: 6vw; }
+.profile { display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; gap: calc(6 * var(--u)); }
 .profile-marked { grid-template-columns: minmax(0, 0.7fr) minmax(0, 1.7fr); }
-.profile .mark { justify-self: center; display: block; width: min(100%, 34vh); aspect-ratio: 1; }
+.profile .mark { justify-self: center; display: block; width: min(100%, calc(19.12 * var(--u))); aspect-ratio: 1; }
 .profile .mark-primary { background: var(--mark-primary) no-repeat center / contain; }
 .profile-text { display: flex; flex-direction: column; gap: 0.5em; }
-.profile-name { font-size: clamp(2.4rem, 6vw, 5rem); line-height: 1; letter-spacing: -0.03em; margin: 0; }
-.profile-role { font: 500 clamp(1.1rem, 2vw, 1.6rem)/1.3 var(--font-display); color: var(--accent-text); margin: 0; }
-.profile-proof { list-style: none; padding: 0; margin: 1em 0 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2.4vw; }
+.profile-name { font-size: var(--t-title); line-height: 1; letter-spacing: -0.03em; margin: 0; }
+.profile-role { font: 500 var(--t-lede)/1.3 var(--font-display); color: var(--accent-text); margin: 0; }
+.profile-proof { list-style: none; padding: 0; margin: 1em 0 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: calc(2.4 * var(--u)); }
 .profile-proof li { display: flex; flex-direction: column; gap: 0.3em; padding-top: 0.8em; border-top: 1px solid var(--card-border); }
-.profile-proof b { font: 700 clamp(1.8rem, 3.6vw, 3rem)/1 var(--font-display); color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.profile-proof span { font-size: clamp(0.85rem, 1.3vw, 1.1rem); line-height: 1.4; color: var(--muted); }
+.profile-proof b { font: 700 var(--t-title)/1 var(--font-display); color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.profile-proof span { font-size: var(--t-body); line-height: 1.4; color: var(--muted); }
 </style>
