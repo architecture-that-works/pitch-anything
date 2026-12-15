@@ -128,7 +128,7 @@ def _lit(stop: str, layers: Sequence[Layer]) -> list[tuple[tuple[str, ...], str]
     """``stop`` as it is, then with every layer lighter than it, then every layer darker,
     composited onto it at its opacity in painting order. A point no layer changes is left
     out, so a style without a backdrop is judged on its stops alone."""
-    shown = [((), stop)]
+    shown: list[tuple[tuple[str, ...], str]] = [((), stop)]
     for lighter in (True, False):
         chosen = [
             (token, colour, alpha)
