@@ -28,12 +28,14 @@ TOKENS: dict[str, str] = {
     "--font-mono": FONT,  # code, kickers and counters
 }
 
-# The backdrop layers, in the order they are painted: the grid's lines, the glow (also painted
-# as the beam), the deeper field, the vignette at the edges and the film grain over them.
+# The backdrop layers, in the order they are painted: the deeper field (a background colour, so
+# CSS paints it under the images), the grid's lines, the glow (also painted as the beam), the
+# vignette at the edges and the film grain over them. An opaque deep field must not hide the
+# layers drawn over it from the contrast check.
 BACKDROP_LAYERS: tuple[str, ...] = (
+    "--deep",
     "--grid-line",
     "--glow",
-    "--deep",
     "--vignette",
     "--grain",
 )

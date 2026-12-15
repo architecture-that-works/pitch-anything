@@ -432,6 +432,22 @@ def test_a_glow_that_brings_muted_under_4_5_is_one_finding_naming_the_glow() -> 
     assert failures[0].point == Point("--bg-gradient", None, "#18181B", ("--glow",))
 
 
+def test_an_opaque_deep_field_does_not_hide_the_glow_painted_over_it() -> None:
+    # On a light slide the deep field and the glow both darken it. The deep field is painted
+    # first, under the glow, so the glow is still judged when the deep field is opaque.
+    style = load_styles(FileSystem()).get("neutral-light")
+    tokens = {**style.tokens, "--muted": "#6B6B73"}
+    deep = {"--deep": "#FAFAFA", "--deep-opacity": 1}
+    assert check_contrast(Style("dim", tokens, deep)) == []
+
+    glow = {**deep, "--glow": "#2563EB", "--glow-opacity": 0.2}
+    failures = check_contrast(Style("dim", tokens, glow))
+
+    assert [str(f) for f in failures] == [
+        "--muted on --bg with --deep, --glow is 3.83:1, needs 4.5:1"
+    ]
+
+
 def test_a_style_without_backdrop_opacity_is_judged_as_before() -> None:
     style = glow()
     unset = {**style.optional, **BACKDROP}
@@ -460,9 +476,9 @@ def test_the_lightest_and_darkest_points_composite_the_layers_that_lighten_or_da
     ]
 
     lightest = over("#FFFFFF", 0.1, over("#FFFFFF", 0.1, DARK))
-    darkest = over("#000000", 0.1, over("#000000", 0.1, over("#60A5FA", 0.1, DARK)))
+    darkest = over("#000000", 0.1, over("#60A5FA", 0.1, over("#000000", 0.1, DARK)))
     assert [(r.point.layers, r.surface) for r in results if r.point] == [
         ((), DARK),
         (("--grid-line", "--grain"), lightest),
-        (("--glow", "--deep", "--vignette"), darkest),
+        (("--deep", "--glow", "--vignette"), darkest),
     ]

@@ -57,15 +57,19 @@ styles:
     --bg: "#F7F5F0"
     --surface: "#ECE8DF"
     --text: "#0B1F3A"
-    --muted: "#3E5170"
-    --accent: "#0F766E" # teal-700, not teal-500: 3:1 as a mark on paper (ADR-008)
-    --accent-text: "#0A675D"
+    # --muted, --accent-text, --accent, --positive and --warning were #3E5170, #0A675D, #0F766E,
+    # #15803D and #B45309: mixed 4%, 21%, 1%, 7% and 7% toward --text so they keep their ratio on
+    # the slide at the darkest point of the 0.9.1 deep field, grid, glow and vignette (owner, #78).
+    --muted: "#3C4F6E"
+    --accent: "#0F756D" # teal-700 (#0F766E), 1% toward --text: 3:1 as a mark (ADR-008)
+    --accent-text: "#0A5856"
+    --scrim-accent: "#0F766E" # the old --accent: it keeps 3:1 on the dark scrim (#78)
     --track: "#DBDBDA"
     --font-display: '"Space Grotesk", ui-sans-serif, system-ui, sans-serif'
     --font-body: "Inter, ui-sans-serif, system-ui, sans-serif"
     --font-mono: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
-    --positive: "#15803D" # provisional until the design system arrives (ADR-001)
-    --warning: "#B45309"
+    --positive: "#14793D" # provisional until the design system arrives (ADR-001)
+    --warning: "#A84F0C"
     --danger: "#B91C1C"
     # A panel is raised from the slide, as in 0.9.1: --bg-raise, edged with its 12% line.
     --card: "#FFFDF8"
