@@ -1,7 +1,8 @@
 """The slide library (src/library/, src/deck/library.py, src/deck/uses.py): default slides a deck
 names with ``use: <kind>/<variant>``, setting only the fields it changes, and the default deck
-that uses every entry once and every layout at least once. A new entry or layout is covered by
-adding its file; nothing here names one."""
+that uses every entry that is not an open slide once and every layout at least once except the
+always-open ``brief``, so it carries no working mark. A new entry or layout is covered by adding
+its file; nothing here names one."""
 
 from collections import Counter
 from pathlib import Path
@@ -16,12 +17,15 @@ from src.cli import main
 from src.deck.layouts import load_layouts
 from src.deck.library import DEFAULT_DECK, LIBRARY_DIR, Entry, load_library
 from src.deck.loader import read_deck
+from src.deck.open_slides import BRIEF
 from src.deck.structure import DefinitionError
 from src.deck.uses import resolve_uses
 from src.files import FileSystem
 
 FIXTURES = Path(__file__).parent / "fixtures" / "library"
 LIBRARY = load_library(FileSystem())
+# A `brief` is always open, so the default deck leaves out every entry of that layout.
+OPEN = {name for name, held in LIBRARY.items() if held.layout == BRIEF}
 USED = Counter(
     slide["use"] for slide in read_deck(FileSystem(), DEFAULT_DECK)["slides"]
 )
@@ -121,21 +125,24 @@ def test_a_slide_without_use_is_left_as_it_is() -> None:
     assert resolve_uses(["a list"], LIBRARY) == (["a list"], [])
 
 
-# The default deck: every entry once, every layout at least once.
+# The default deck: every entry that is not an open slide once, every layout at least once
+# except `brief`.
 
 
-def test_the_default_deck_uses_every_library_entry_exactly_once() -> None:
-    unused = sorted(set(LIBRARY) - set(USED))
+def test_the_default_deck_uses_every_final_library_entry_exactly_once() -> None:
+    unused = sorted(set(LIBRARY) - OPEN - set(USED))
     repeated = sorted(name for name, count in USED.items() if count > 1)
 
     assert unused == [], f"the default deck does not use {', '.join(unused)}"
     assert repeated == [], f"the default deck uses more than once {', '.join(repeated)}"
+    assert "hook/open-brief" in OPEN
+    assert set(USED) & OPEN == set(), "the default deck uses an open slide"
 
 
-def test_the_default_deck_uses_every_layout_at_least_once() -> None:
+def test_the_default_deck_uses_every_layout_but_the_brief_at_least_once() -> None:
     layouts = {LIBRARY[name].layout for name in USED if name in LIBRARY}
 
-    missing = sorted(set(load_layouts(FileSystem())) - layouts)
+    missing = sorted(set(load_layouts(FileSystem())) - layouts - {BRIEF})
 
     assert missing == [], f"no default slide shows layout {', '.join(missing)}"
 
@@ -145,14 +152,23 @@ def test_the_default_deck_names_only_library_slides() -> None:
     assert sum(USED.values()) == len(read_deck(FileSystem(), DEFAULT_DECK)["slides"])
 
 
-def test_the_default_deck_checks_clean_and_only_its_brief_is_open(
+def test_the_default_deck_checks_clean_and_no_slide_is_open(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     assert main(["check", str(DEFAULT_DECK)]) == 0
     assert capsys.readouterr().out == ""
     assert main(["owners", str(DEFAULT_DECK)]) == 0
-    (line,) = capsys.readouterr().out.splitlines()
-    assert "(brief)" in line
+    assert capsys.readouterr().out == "no open slides\n"
+
+
+def test_the_default_deck_builds_with_no_working_mark(tmp_path: Path) -> None:
+    out = tmp_path / "default.html"
+
+    assert main(["build", str(DEFAULT_DECK), "-o", str(out)]) == 0
+
+    page = out.read_text(encoding="utf-8")
+    assert 'data-mark="draft-note"' not in page
+    assert 'data-mark="owner-chip"' not in page
 
 
 def test_the_default_deck_starts_in_atw_dark_with_the_markup_of_atw_light(
@@ -194,6 +210,8 @@ def test_the_library_command_lists_each_entry_by_kind_variant_layout_and_title(
     for kind, variant, layout, title in rows:
         held = LIBRARY[f"{kind}/{variant}"]
         assert (layout, title) == (held.layout, held.title)
+    # The default deck leaves the open brief out; the library still holds it.
+    assert ["hook", "open-brief", BRIEF] in [row[:3] for row in rows]
 
 
 # Loading: a malformed entry names itself and its cause.

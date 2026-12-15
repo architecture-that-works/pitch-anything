@@ -4,7 +4,8 @@ markup in every style (ADR-005) and the chart is in the page text (ADR-012)."""
 
 import re
 
-from src.html.charts import VIEWBOX, chart, number
+from src.deck.numbers import figure, shown_number
+from src.html.charts import VIEWBOX, chart
 
 
 def points(d: str) -> list[tuple[float, float]]:
@@ -55,5 +56,11 @@ def test_the_geometry_holds_no_colour_and_no_resource() -> None:
 
 
 def test_a_number_shows_as_written_or_with_its_decimal_places() -> None:
-    assert [number(72.5), number(12), number(7.0)] == ["72.5", "12", "7"]
-    assert [number(72.5, 0), number(12, 1)] == ["72", "12.0"]
+    assert [figure(72.5), figure(12), figure(7.0)] == ["72.5", "12", "7"]
+    assert [figure(72.5, 0), figure(12, 1)] == ["72", "12.0"]
+
+
+def test_a_shown_number_is_its_prefix_figure_and_suffix() -> None:
+    assert shown_number(2.5, 1, None, " weeks") == "2.5 weeks"
+    assert shown_number(40, None, "€", "k") == "€40k"
+    assert shown_number(3) == "3"

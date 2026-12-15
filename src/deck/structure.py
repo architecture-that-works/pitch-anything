@@ -198,9 +198,11 @@ class SlideBase(BaseModel):
 
     model_config = _STRICT
     # Set on each layout's model from its contract: its cross-field rules (src/deck/rules.py,
-    # checked by src/deck/rule_checks.py) and its own word budget, None when it declares none.
+    # checked by src/deck/rule_checks.py), its own word budget, None when it declares none, and
+    # the most characters each number field's shown number may hold (its contract's `fit`).
     layout_rules: ClassVar[tuple[Any, ...]] = ()
     word_budget: ClassVar[int | None] = None
+    number_fit: ClassVar[dict[str, int]] = {}
 
     pattern: str = Field(description="the layout (src/layouts/<name>/<name>.html)")
     id: Text | None = Field(None, description="stable id for links")

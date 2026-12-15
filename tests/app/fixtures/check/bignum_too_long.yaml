@@ -1,0 +1,8 @@
+# A bignum slide whose shown number is longer than the layout's fit: invented content (ADR-009).
+meta:
+  title: An invented number
+slides:
+  - pattern: bignum
+    value: 12500
+    suffix: " invented units"
+    label: an invented count that cannot fit half the slide

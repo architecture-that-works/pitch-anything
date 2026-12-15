@@ -30,7 +30,7 @@ slides:
 ```
 
 Start from the default deck, `src/library/deck.yaml`: it shows every default slide of the
-library once (see [Start from the library](#start-from-the-library)).
+library once but the open brief (see [Start from the library](#start-from-the-library)).
 
 ```bash
 uv run pitch build talk/deck.yaml            # writes talk/build/deck.html
@@ -102,7 +102,9 @@ slide and the known entries of its kind. A slide without `use:` works as before.
 uv run pitch library          # kind, variant, layout and title of every default slide
 ```
 
-The default deck `src/library/deck.yaml` uses every default slide once. It sets no
+The default deck `src/library/deck.yaml` uses every default slide once, except the open brief
+`hook/open-brief`: a `brief` is always open and would put a draft note on every slide, so add
+`- use: hook/open-brief` to your own deck to see it. The default deck sets no
 `meta.style`, so it starts in Architecture that Works dark; `M` or `?style=atw&mode=light`
 opens it in light. A default slide that names a file, such as the poster of `demo/live-clip`,
 names it beside the default deck: set that field to your own file.
@@ -386,7 +388,11 @@ Copy a small one to start from, such as `src/layouts/statement/`.
 **`<name>.html`** has three parts, in this order (ADR-002):
 
 1. The contract header, `<!-- contract ... -->`: a YAML list of `fields`, each with a `name`, a
-   `type` and a `use` line, and optionally `budget`, the layout's own word budget. The type
+   `type` and a `use` line, and optionally `budget`, the layout's own word budget, and `fit`,
+   the most characters a `number` field shows with its sibling `prefix`, `decimals` and
+   `suffix` (`fit: {value: 10}` in `bignum`): the deck check reports a longer one, so the
+   layout can size the number to fit (`src/deck/numbers.py` defines the shown text; a template
+   prints it with `|shown(decimals, prefix, suffix)`, the figure alone with `|number`). The type
    names are the keys of `TYPES` in `src/deck/structure.py`; what else a field may declare
    (`required`, `values`, `items`, `keys`, `min`, `max`) is read in `src/deck/contract.py`, and
    the rules between fields (`in`, `within`, `grid`, `one_of`, `unique`, `span`, `per`) in

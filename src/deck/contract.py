@@ -40,10 +40,12 @@ _FIELD_KEYS = _KEY_KEYS | {"name", "keys"}
 @dataclass(frozen=True)
 class Contract:
     """What a template's header declares: its fields and, for a dense layout, its own word
-    budget (ADR-004); ``None`` when it declares none."""
+    budget (ADR-004); ``None`` when it declares none. ``fit`` maps a number field to the most
+    characters its shown number (src/deck/numbers.py) may hold, so it fits its layout."""
 
     fields: list[dict[str, Any]]
-    budget: int | None = None
+    budget: int | None
+    fit: dict[str, int]
 
 
 def split_contract(name: str, text: str) -> tuple[Contract, str]:
@@ -57,23 +59,47 @@ def split_contract(name: str, text: str) -> tuple[Contract, str]:
         raise DefinitionError(f"{name}: contract header is not valid YAML") from err
     if not isinstance(header, dict) or "fields" not in header:
         raise DefinitionError(f"{name}: contract header must hold 'fields'")
-    if set(header) - {"fields", "budget"}:
+    if set(header) - {"fields", "budget", "fit"}:
         raise DefinitionError(
-            f"{name}: contract header may hold only 'fields', 'budget'"
+            f"{name}: contract header may hold only 'fields', 'budget', 'fit'"
         )
     fields, budget = header["fields"], header.get("budget")
     if not isinstance(fields, list) or not all(isinstance(f, dict) for f in fields):
         raise DefinitionError(f"{name}: contract 'fields' must be a list of mappings")
     if budget is not None and (type(budget) is not int or budget < 1):
         raise DefinitionError(f"{name}: contract 'budget' must be a word count")
-    return Contract(fields, budget), text[match.end() :]
+    fit = _fit(name, fields, header.get("fit", {}))
+    return Contract(fields, budget, fit), text[match.end() :]
+
+
+def _fit(name: str, fields: list[dict[str, Any]], fit: Any) -> dict[str, int]:
+    """The ``fit`` a header declares: each named field a declared ``number``, each limit a
+    character count."""
+    if not isinstance(fit, dict):
+        raise DefinitionError(
+            f"{name}: contract 'fit' must map number fields to counts"
+        )
+    numbers = {f.get("name") for f in fields if f.get("type") == "number"}
+    for key, limit in fit.items():
+        if key not in numbers:
+            raise DefinitionError(
+                f"{name}: contract 'fit' names '{key}', which is not a number field"
+            )
+        if type(limit) is not int or limit < 1:
+            raise DefinitionError(
+                f"{name}: contract 'fit' of '{key}' must be a character count"
+            )
+    return fit
 
 
 def layout_model(
-    name: str, fields: list[dict[str, Any]], budget: int | None = None
+    name: str,
+    fields: list[dict[str, Any]],
+    budget: int | None = None,
+    fit: dict[str, int] | None = None,
 ) -> type[SlideBase]:
     """The model for slides of layout ``name``: the common fields plus its own, carrying the
-    contract's cross-field rules and its word budget."""
+    contract's cross-field rules, its word budget and the character limits of its numbers."""
     definitions: dict[str, Any] = {}
     for spec in fields:
         field = _field_name(name, spec)
@@ -81,6 +107,7 @@ def layout_model(
     model = create_model(f"{_camel(name)}Slide", __base__=SlideBase, **definitions)
     model.layout_rules = rules.collect(name, fields)
     model.word_budget = budget
+    model.number_fit = fit or {}
     return model
 
 

@@ -5,6 +5,7 @@ marked event). Every line is a native freeform, so its points stay editable."""
 from collections.abc import Sequence
 from typing import Any
 
+from src.deck.numbers import shown_number
 from src.powerpoint.canvas import Box, Kind
 from src.powerpoint.drawings.frame import (
     GAP,
@@ -176,6 +177,9 @@ def _colour(line: Any, count: int) -> str:
 
 
 def _number(slide: Any, number: float) -> str:
-    places = value(slide, "decimals")
-    said = f"{number:.15g}" if places is None else f"{number:.{places}f}"
-    return f"{value(slide, 'prefix') or ''}{said}{value(slide, 'suffix') or ''}"
+    return shown_number(
+        number,
+        value(slide, "decimals"),
+        value(slide, "prefix"),
+        value(slide, "suffix"),
+    )

@@ -4,6 +4,7 @@ decision and execsummary. Each names the field its title placeholder holds: ``qu
 
 from typing import Any
 
+from src.deck.numbers import shown_number
 from src.powerpoint.canvas import Box
 from src.powerpoint.drawings.frame import (
     CONTENT,
@@ -45,11 +46,12 @@ def question(slide: Any, p: Painter) -> None:
 def bignum(slide: Any, p: Painter) -> None:
     """The number, large, beside what it means and why it matters."""
     number, words = columns(Box(CONTENT.x, LOW.y, CONTENT.w, LOW.h), 2, GAP * 2)
-    decimals = value(slide, "decimals")
-    shown = (
-        f"{slide.value:.{decimals}f}" if decimals is not None else f"{slide.value:.15g}"
+    figure = shown_number(
+        slide.value,
+        value(slide, "decimals"),
+        value(slide, "prefix"),
+        value(slide, "suffix"),
     )
-    figure = f"{value(slide, 'prefix') or ''}{shown}{value(slide, 'suffix') or ''}"
     p.stack([text(field_of("value"), figure, "number", KICKER)], number, 0)
     p.stack(
         [

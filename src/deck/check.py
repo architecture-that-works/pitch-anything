@@ -13,6 +13,7 @@ from pydantic_core import ErrorDetails
 from src.deck import rule_checks
 from src.deck.findings import At, Finding
 from src.deck.journey import check_journey
+from src.deck.numbers import shown_number
 from src.deck.structure import LINK, REF, DeckMeta, SlideBase, describe, unwrap
 from src.deck.titles import word_count
 
@@ -66,7 +67,7 @@ def _slide(
 
 def _rules(model: type[SlideBase], slide: Mapping[Any, Any], at: At) -> list[Finding]:
     """What the types cannot say, on a slide whose types passed: the contract's cross-field
-    rules, then its layout's own word budget (ADR-004)."""
+    rules, its layout's own word budget (ADR-004), then each number that must fit."""
     instance = model.model_validate(slide)
     findings = [
         at.finding(p.field, p.code, p.expected, p.extra)
@@ -77,6 +78,18 @@ def _rules(model: type[SlideBase], slide: Mapping[Any, Any], at: At) -> list[Fin
         findings.append(
             at.finding("slide", "over-budget", str(model.word_budget), words)
         )
+    for field, limit in model.number_fit.items():
+        number = getattr(instance, field)
+        if number is None:
+            continue
+        shown = shown_number(
+            number,
+            getattr(instance, "decimals", None),
+            getattr(instance, "prefix", None),
+            getattr(instance, "suffix", None),
+        )
+        if len(shown) > limit:
+            findings.append(at.finding(field, "too-long", str(limit), len(shown)))
     return findings
 
 

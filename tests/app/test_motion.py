@@ -142,11 +142,13 @@ def test_the_opener_numbers_count_up_like_the_stats_and_show_their_final_value(
     shaped, plain, profile = (section(page, n) for n in (1, 2, 3))
 
     assert (
-        '<p class="bignum-num" data-count="3.0" data-prefix="~" data-suffix="x">'
-        "~3.0x</p>"
+        '<p class="bignum-num" style="--chars: 5; --fit: 10" data-count="3.0" '
+        'data-prefix="~" data-suffix="x">~3.0x</p>'
     ) in shaped
     assert 'data-profile="stage-keynote"' in shaped
-    assert '<p class="bignum-num" data-count="2.5">2.5</p>' in plain
+    assert (
+        '<p class="bignum-num" style="--chars: 3; --fit: 10" data-count="2.5">2.5</p>'
+    ) in plain
     assert "data-profile" not in plain
     assert '<b data-count="120" data-suffix="+">120+</b>' in profile
     assert 'data-profile="stage-keynote"' in profile
