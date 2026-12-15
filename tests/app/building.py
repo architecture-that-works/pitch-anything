@@ -42,10 +42,15 @@ class FakeFiles:
         return self.sizes[path] if path in self.sizes else len(self.read_bytes(path))
 
     def list_names(self, folder: Path, suffix: str) -> list[str]:
-        return FileSystem().list_names(folder, suffix)
+        held = {p.name.removesuffix(suffix) for p in self._held(folder, suffix)}
+        return sorted(held | set(_on_disk(FileSystem().list_names, folder, suffix)))
 
     def list_folders(self, folder: Path) -> list[str]:
-        return FileSystem().list_folders(folder)
+        held = {p.parent.name for p in self.files if p.parent.parent == folder}
+        return sorted(held | set(_on_disk(FileSystem().list_folders, folder)))
+
+    def _held(self, folder: Path, suffix: str) -> list[Path]:
+        return [p for p in self.files if p.parent == folder and p.name.endswith(suffix)]
 
     def write_text(self, path: Path, text: str) -> None:
         self.writes[path] = text
@@ -54,6 +59,11 @@ class FakeFiles:
         if self.exists(path) or path in self.binary:
             raise FileExistsError(path)
         self.binary[path] = data
+
+
+def _on_disk(listing: Any, folder: Path, *args: str) -> list[str]:
+    """A folder's listing on disk; a folder that is only in memory lists nothing."""
+    return listing(folder, *args) if folder.is_dir() else []
 
 
 def build_text(deck_text: str, *flags: str) -> tuple[int, FakeFiles]:
