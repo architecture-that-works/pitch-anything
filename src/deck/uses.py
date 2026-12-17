@@ -8,8 +8,10 @@ import difflib
 from collections.abc import Mapping
 from typing import Any
 
+from src.deck.check import check_deck
 from src.deck.findings import At, Finding
 from src.deck.library import NAME, Library
+from src.deck.structure import SlideBase
 
 KEY = "use"
 _FORM = "a library entry as '<kind>/<variant>'"
@@ -35,6 +37,15 @@ def resolve_uses(deck: Any, library: Library) -> tuple[Any, list[Finding]]:
         own = {key: value for key, value in slide.items() if key != KEY}
         slides.append({**copy.deepcopy(library[slide[KEY]].slide), **own})
     return {**deck, "slides": slides}, findings
+
+
+def resolve_and_check(
+    deck: Any, library: Library, layouts: Mapping[str, type[SlideBase]]
+) -> tuple[Any, list[Finding]]:
+    """The deck with its ``use`` slides resolved, and its findings: those of resolving, or
+    else those of the strict check of the resolved deck."""
+    deck, findings = resolve_uses(deck, library)
+    return deck, findings or check_deck(deck, layouts)
 
 
 def _problem(name: Any, at: At, library: Library) -> Finding | None:

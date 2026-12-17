@@ -19,7 +19,14 @@ from src.files import Reader
 from src.html.charts import chart
 from src.html.media import SlideMedia
 from src.styles.colour import rgb_alpha
-from src.styles.contract import MARK_SLOTS, OPACITY_OF, SCRIM, Gradient, StyleRegistry
+from src.styles.contract import (
+    MARK_SLOTS,
+    OPACITY_OF,
+    SCRIM,
+    TEXT_ROLES,
+    Gradient,
+    StyleRegistry,
+)
 from src.styles.tokens import ResolvedTokens, resolve_tokens
 
 _HERE = Path(__file__).parent
@@ -104,12 +111,25 @@ def render(
     )
 
 
+def type_scale_css() -> str:
+    """One ``:root`` block setting ``--t-<role>`` for every role of ``TEXT_ROLES``: its share of
+    the slide unit ``--u`` (src/html/deck.css), never below its floor and with no upper limit."""
+    body = " ".join(
+        f"--t-{name}: max({role.floor}px, calc({role.share:g} * var(--u)));"
+        for name, role in TEXT_ROLES.items()
+    )
+    return f":root {{ {body} }}"
+
+
 def style_css(registry: StyleRegistry) -> str:
     """One ``:root[data-style="<name>"]`` block per style, setting every resolved token and,
     as ``--mark-<slot>``, each mark its family carries (so a mark follows the live switch),
-    after one ``:root`` block setting the page's scrim."""
+    after one ``:root`` block setting the page's scrim and the type scale."""
     scrim = rgb_alpha(SCRIM.backing, SCRIM.alpha)
-    blocks = [f":root {{ --scrim: {scrim}; --scrim-mark: {SCRIM.mark}; }}"]
+    blocks = [
+        f":root {{ --scrim: {scrim}; --scrim-mark: {SCRIM.mark}; }}",
+        type_scale_css(),
+    ]
     for style in registry.styles.values():
         resolved = resolve_tokens(style)
         marks = registry.family_of(style.name)[0].marks

@@ -34,12 +34,12 @@ fields:
   <p class="bricks-legend">Ring · ✓ Adopt: the paved road · ◐ Trial: bounded pilots · ? Assess: sandbox only · ⊘ Hold: no new work</p>
 </div>
 <style>
-.bricks-grid { list-style: none; padding: 0; margin: 0; display: grid; gap: 1.2vw; }
+.bricks-grid { list-style: none; padding: 0; margin: 0; display: grid; gap: calc(1.2 * var(--u)); }
 .bricks-grid.columns-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .bricks-grid.columns-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .bricks-grid.columns-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .brick { display: flex; flex-direction: column; gap: 0.3em; padding: 0.9em 1.1em; border-radius: 6px; border: 1px solid var(--card-border); border-left: 4px solid var(--card-border); background: var(--card); }
-.brick-top { display: flex; justify-content: space-between; gap: 1em; margin: 0; font: 500 clamp(0.7rem, 1vw, 0.85rem)/1.2 var(--font-mono); color: var(--muted); }
+.brick-top { display: flex; justify-content: space-between; gap: 1em; margin: 0; font: 500 var(--t-label)/1.2 var(--font-mono); color: var(--muted); }
 .brick-ring { font-style: normal; color: var(--text); }
 /* The ring: a border colour from the status tokens and a border style, beside the ring's word. */
 .ring-adopt { border-left: 4px solid var(--positive); }
@@ -50,9 +50,9 @@ fields:
 .ring-assess .brick-ring span { color: var(--warning); }
 .ring-hold { border-left: 4px dotted var(--danger); }
 .ring-hold .brick-ring span { color: var(--danger); }
-.brick-name { font: 600 clamp(1rem, 1.6vw, 1.35rem)/1.2 var(--font-display); color: var(--title); }
-.brick-tech { font-size: clamp(0.85rem, 1.3vw, 1.05rem); color: var(--text); }
-.brick-line { font-size: clamp(0.8rem, 1.2vw, 1rem); line-height: 1.35; color: var(--muted); }
-.brick-line em { font: normal 500 0.85em/1 var(--font-mono); text-transform: uppercase; letter-spacing: 0.06em; margin-right: 0.3em; }
-.bricks-legend { margin: 1em 0 0; font: 400 clamp(0.75rem, 1.1vw, 0.9rem)/1.4 var(--font-mono); color: var(--muted); }
+.brick-name { font: 600 var(--t-body)/1.2 var(--font-display); color: var(--title); }
+.brick-tech { font-size: var(--t-body); color: var(--text); }
+.brick-line { font-size: var(--t-label); line-height: 1.35; color: var(--muted); }
+.brick-line em { font: normal 500 var(--t-kicker)/1 var(--font-mono); text-transform: uppercase; letter-spacing: 0.06em; margin-right: 0.3em; }
+.bricks-legend { margin: 1em 0 0; font: 400 var(--t-label)/1.4 var(--font-mono); color: var(--muted); }
 </style>

@@ -25,8 +25,8 @@ one line naming it and exits 1, whatever the command.
 otherwise. ``pitch owners <deck.yaml>`` checks the deck the same way, then prints one line per
 owner with their open slides, or ``no open slides``, and exits 0. ``pitch schema [-o FILE]``
 writes the deck's JSON Schema, built from the same definition, to FILE or to stdout.
-``pitch library`` prints one line per library entry, sorted: kind, variant, layout and title,
-separated by tabs, and exits 0.
+``pitch library`` lists the library and ``pitch library add`` lifts a deck's slide into it
+(src/deck/library_command.py).
 
 ``pitch pptx <deck.yaml> --style <name> -o <out.pptx>`` checks the deck as the build does and
 draws it as an editable 16:9 PowerPoint file in the named built-in style (src/powerpoint/). It
@@ -44,15 +44,14 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from src.deck.check import check_deck
-from src.deck.findings import Finding
+from src.deck import library_command
 from src.deck.layouts import load_layouts, models
 from src.deck.library import Library, load_library
 from src.deck.loader import read_deck, start_style, to_deck
 from src.deck.open_slides import open_slides, owner_lines
 from src.deck.schema import build_deck_schema
 from src.deck.structure import Deck, DeckError, DefinitionError, SlideBase
-from src.deck.uses import resolve_uses
+from src.deck.uses import resolve_and_check
 from src.files import Files, FileSystem
 from src.html.media import resolve_media
 from src.html.render import load_assets, render
@@ -88,9 +87,11 @@ def main(
         if args.command == "preflight":
             return preflight.run(files, args, config or settings)
         return _build(args, files, config or settings, library)
-    if args.command == "library":
-        return _library(library)
+    if args.command == "library" and args.action is None:
+        return library_command.list_entries(library)
     layouts = models(load_layouts(files))
+    if args.command == "library":
+        return library_command.add(args, files, layouts, library)
     if args.command == "check":
         return 0 if _checked(files, args.deck, layouts, library) is not None else 1
     if args.command == "owners":
@@ -139,9 +140,7 @@ def _parser() -> argparse.ArgumentParser:
     owners.add_argument("deck", type=Path, help="the deck's YAML file")
     schema = sub.add_parser("schema", help="write the JSON Schema for decks")
     schema.add_argument("-o", "--out", type=Path, help="output file (default: stdout)")
-    sub.add_parser(
-        "library", help="list the default slides a deck can name with use: kind/variant"
-    )
+    library_command.add_parser(sub)
     pptx = sub.add_parser(
         "pptx", help="draw a deck.yaml as an editable PowerPoint file in one style"
     )
@@ -166,7 +165,7 @@ def _build(
         print(err, file=sys.stderr)
         return 1
     layouts = load_layouts(files)
-    data, findings = _resolved(data, library, models(layouts))
+    data, findings = resolve_and_check(data, library, models(layouts))
     for finding in findings:
         print(f"{args.deck.name}: {finding.message}", file=sys.stderr)
     if findings:
@@ -203,15 +202,6 @@ def _load_registry(files: Files, packs: list[Path]) -> StyleRegistry:
     return load_packs(files, packs, styles) if packs else styles
 
 
-def _resolved(
-    data: Any, library: Library, layouts: Models
-) -> tuple[Any, list[Finding]]:
-    """The deck with its ``use`` slides resolved, and its findings: those of resolving, or
-    else those of the strict check of the resolved deck."""
-    data, findings = resolve_uses(data, library)
-    return data, findings or check_deck(data, layouts)
-
-
 def _checked(
     files: Files, deck: Path, layouts: Models, library: Library
 ) -> dict[str, Any] | None:
@@ -222,7 +212,7 @@ def _checked(
     except DeckError as err:
         print(err)
         return None
-    data, findings = _resolved(data, library, layouts)
+    data, findings = resolve_and_check(data, library, layouts)
     for finding in findings:
         print(finding.message)
     return None if findings else data
@@ -262,7 +252,7 @@ def _pptx(
     if args.style not in styles.styles:
         known = ", ".join(styles.names())
         return _fail([f"style {args.style!r} is unknown; known styles: {known}"])
-    data, findings = _resolved(data, library, layouts)
+    data, findings = resolve_and_check(data, library, layouts)
     lines = [finding.message for finding in findings]
     deck = None if lines else to_deck(data, layouts)
     if deck is not None:
@@ -287,13 +277,6 @@ def _fail(lines: list[str]) -> int:
     for line in lines:
         print(line, file=sys.stderr)
     return 1
-
-
-def _library(library: Library) -> int:
-    for name, entry in sorted(library.items()):
-        kind, variant = name.split("/")
-        print(f"{kind}\t{variant}\t{entry.layout}\t{entry.title}")
-    return 0
 
 
 if __name__ == "__main__":

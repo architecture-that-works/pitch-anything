@@ -37,20 +37,20 @@ fields:
   <p class="options-trade"><i>Trade-off we accept</i>{{ s.trade_off }}</p>
 </div>
 <style>
-.options-grid { width: 100%; border-collapse: collapse; font-size: clamp(0.85rem, 1.35vw, 1.1rem); line-height: 1.35; }
+.options-grid { width: 100%; border-collapse: collapse; font-size: var(--t-body); line-height: 1.35; }
 .options-grid th, .options-grid td { padding: 0.55em 0.8em; text-align: left; vertical-align: top; border-bottom: 1px solid var(--track); color: var(--muted); }
 .options-grid thead th { vertical-align: bottom; color: var(--text); }
-.options-grid thead b { display: block; font: 600 clamp(0.95rem, 1.6vw, 1.3rem)/1.2 var(--font-display); color: var(--title); }
+.options-grid thead b { display: block; font: 600 var(--t-body)/1.2 var(--font-display); color: var(--title); }
 .options-grid thead small { display: block; color: var(--muted); }
 .options-grid tbody th { font-weight: 500; color: var(--text); }
 .options-grid .options-rec { background: var(--card); border-left: 2px solid var(--accent); border-right: 2px solid var(--accent); }
-.options-badge { display: inline-block; margin-top: 0.4em; font: normal 500 0.75em/1 var(--font-mono); text-transform: uppercase; letter-spacing: 0.08em; color: var(--accent-text); }
+.options-badge { display: inline-block; margin-top: 0.4em; font: normal 500 var(--t-kicker)/1 var(--font-mono); text-transform: uppercase; letter-spacing: 0.08em; color: var(--accent-text); }
 .options-mark { display: inline-block; width: 0.8em; height: 0.8em; margin-right: 0.4em; border-radius: 50%; border: 2px solid currentColor; vertical-align: -0.05em; }
 /* Each status has its own shape, so a mark never rests on colour alone: full, half, empty. */
 .options-positive { color: var(--positive); background: var(--positive); }
 .options-warning { color: var(--warning); background: linear-gradient(90deg, var(--warning) 50%, transparent 50%); }
 .options-danger { color: var(--danger); }
 .options-word { color: var(--text); }
-.options-trade { display: flex; flex-direction: column; gap: 0.25em; margin: 1em 0 0; font-size: clamp(0.95rem, 1.5vw, 1.25rem); line-height: 1.4; color: var(--text); }
-.options-trade i { font: normal 500 clamp(0.75rem, 1.1vw, 0.95rem)/1.2 var(--font-mono); text-transform: uppercase; letter-spacing: 0.08em; color: var(--accent-text); }
+.options-trade { display: flex; flex-direction: column; gap: 0.25em; margin: 1em 0 0; font-size: var(--t-body); line-height: 1.4; color: var(--text); }
+.options-trade i { font: normal 500 var(--t-kicker)/1.2 var(--font-mono); text-transform: uppercase; letter-spacing: 0.08em; color: var(--accent-text); }
 </style>

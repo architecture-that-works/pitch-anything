@@ -115,30 +115,39 @@ OFFICE_FALLBACK: dict[str, str] = {
 
 @dataclass(frozen=True)
 class TextRole:
-    """How a kind of text is set when drawn natively (the PowerPoint export): the font token of
-    its role, the size it is set at, the smallest size it may take to fit its box, in points,
-    and whether it is bold."""
+    """How a kind of text is set. Drawn natively (the PowerPoint export): the font token of its
+    role, the size it is set at, the smallest size it may take to fit its box, in points, and
+    whether it is bold. On the page: ``share``, its size in percent of the slide's width, and
+    ``floor``, the fewest pixels it takes in a small window."""
 
     font: str
     size: float
     min: float
     bold: bool = False
+    share: float = field(kw_only=True)
+    floor: int = field(kw_only=True)
 
 
-# The one type scale of a drawn slide, by the role a layout field plays. Text is set at the
-# largest size from ``size`` down to ``min`` that fits; below ``min`` it is a fit finding.
+# The one list of text roles and their sizes, for the page and the drawn slide alike, by the
+# role a layout field plays. Drawn, text is set at the largest size from ``size`` down to ``min``
+# that fits; below ``min`` it is a fit finding. On the page each role is the custom property
+# ``--t-<role>`` (src/html/render.py), its share of the slide with no upper limit; a floor is the
+# role's size on a 640-px-wide slide, never below 10px.
 TEXT_ROLES: dict[str, TextRole] = {
-    "display": TextRole("--font-display", 48, 28, bold=True),  # a statement, a quote
-    "title": TextRole("--font-display", 36, 24, bold=True),
-    "kicker": TextRole("--font-mono", 14, 11),
-    "lede": TextRole("--font-body", 20, 14),  # the line under a title
-    "heading": TextRole(
-        "--font-display", 18, 13, bold=True
-    ),  # a card's or column's name
-    "body": TextRole("--font-body", 15, 11),
-    "label": TextRole("--font-body", 11, 9),  # tags, captions, a grid's small text
-    "number": TextRole("--font-display", 54, 28, bold=True),
-    "code": TextRole("--font-mono", 14, 10),
+    # a statement, a quote
+    "display": TextRole("--font-display", 48, 28, bold=True, share=8.2, floor=53),
+    "title": TextRole("--font-display", 36, 24, bold=True, share=5.4, floor=35),
+    "kicker": TextRole("--font-mono", 14, 11, share=1.25, floor=10),
+    # the line under a title
+    "lede": TextRole("--font-body", 20, 14, share=2.25, floor=15),
+    # a card's or column's name
+    "heading": TextRole("--font-display", 18, 13, bold=True, share=3.5, floor=23),
+    "body": TextRole("--font-body", 15, 11, share=1.75, floor=12),
+    # tags, captions, a grid's small text
+    "label": TextRole("--font-body", 11, 9, share=1.25, floor=10),
+    # a slide's one hero figure; figures in a row or a card take display or title
+    "number": TextRole("--font-display", 54, 28, bold=True, share=12, floor=77),
+    "code": TextRole("--font-mono", 14, 10, share=1.25, floor=10),
 }
 
 # The one definition of the kind hues: the Okabe-Ito colour-blind-safe blue, orange, reddish

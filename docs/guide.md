@@ -7,6 +7,7 @@ lives is in the README, under "Where things are".
 | You want to | Go to |
 |---|---|
 | write a talk | [Write a deck](#write-a-deck) |
+| turn a good slide into a default slide | [Add a default slide](#add-a-default-slide) |
 | start from a PowerPoint draft | [Start from a PowerPoint file](#start-from-a-powerpoint-file) |
 | change how it looks | [Switch styles](#switch-styles) |
 | check a PowerPoint file before you send it | [Check a PowerPoint file before it is sent](#check-a-powerpoint-file-before-it-is-sent) |
@@ -108,6 +109,33 @@ The default deck `src/library/deck.yaml` uses every default slide once, except t
 `meta.style`, so it starts in Architecture that Works dark; `M` or `?style=atw&mode=light`
 opens it in light. A default slide that names a file, such as the poster of `demo/live-clip`,
 names it beside the default deck: set that field to your own file.
+
+### Add a default slide
+
+A default slide is two things: its file, `src/library/<kind>/<variant>.yaml`, with a one-line
+`title`, a one-line `when` and the complete `slide`, and one `- use: <kind>/<variant>` line in
+the default deck `src/library/deck.yaml`. One command writes both from a slide of a deck:
+
+```bash
+uv run pitch library add talk/deck.yaml --slide 3 --as roadmap/three-horizons \
+  --title "Three horizons on one page" --when "To show what comes now, next and later."
+```
+
+`--slide` counts from 1, as the findings of `pitch check` do. The slide is written as the deck
+shows it: a slide that came from `use:` is written out whole, with your own fields in place.
+The `use:` line goes after the last line of its kind in the default deck, or at the end of
+the slides for a new kind; every other line, the comments included, stays as it was.
+
+The command writes nothing and prints why when the entry exists already, when the name is not
+lowercase words joined by hyphens, when the title or when is not one line, when the deck does
+not pass the check (one line per finding), when the deck has no slide of that number, when the
+slide is open (a `brief`, a draft or a review), when it names a local file (a poster or a
+picture; an http(s) clip is fine), or when the default deck with the new slide would not pass
+the check, for example on a `station` that is not in its journey.
+
+A default slide holds invented content only (ADR-009): no real company, person or figure. The
+command cannot tell, so a new entry is read against the rubric in `docs/review.md` before it
+merges.
 
 ## Start from a PowerPoint file
 
@@ -414,8 +442,13 @@ Copy a small one to start from, such as `src/layouts/statement/`.
    shared kicker and title (`src/layouts/_heading.html`; a file starting with `_` beside the
    folders is a partial, not a layout).
 3. One `<style>` block with the layout's own CSS. Colour and type come from the style tokens
-   only (`var(--accent)`), never a raw colour (ADR-005). `data-step` on an element makes it a
-   build step, and `data-enter` lets it enter in sequence; the timing lives in the page stylesheet.
+   only (`var(--accent)`), never a raw colour (ADR-005). A slide is a 16:9 box that scales with
+   the window: every font size is a text role, `var(--t-<role>)` for a role of `TEXT_ROLES` in
+   `src/styles/contract.py` (display, title, heading, lede, body, kicker, label, number, code),
+   and every gap, padding and position is a multiple of the slide unit, `calc(2 * var(--u))`, or
+   an `em` of a role. No size is in `rem`, `vw` or `vh`, and none is capped. `data-step` on an
+   element makes it a build step, and `data-enter` lets it enter in sequence; the timing lives
+   in the page stylesheet.
    An element with `data-meter`, holding a `data-meter-fill` and a `data-meter-count`, is a
    meter: the page script fills it and writes `<done> of <total>` as the slide's steps enter,
    and fills every meter before the page prints. Build it full, as the `checklist` layout does,
@@ -458,10 +491,10 @@ data in a fixed viewBox (the `trend` chart and the `scorecard` sparkline), and t
 filter writes a number as written or with a set number of decimals.
 
 Then run the layout tests. They build the example, look for its text on the page, run each
-`BREAKS` row and check that the CSS reads tokens only:
+`BREAKS` row and check that the CSS reads tokens only and sizes text by role only:
 
 ```bash
-uv run pytest tests/app/test_layouts.py tests/app/test_library.py tests/app/test_repo_shape.py
+uv run pytest tests/app/test_layouts.py tests/app/test_type_scale.py tests/app/test_library.py tests/app/test_repo_shape.py
 ```
 
 ## Add a style

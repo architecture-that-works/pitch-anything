@@ -14,9 +14,9 @@ fields:
 {% endif %}{% if s.byline %}  <p class="byline">{{ s.byline }}</p>
 {% endif %}</div>
 <style>
-.cover { max-width: 60rem; }
-.cover h1 { font-size: clamp(2.5rem, 7vw, 6rem); line-height: 1.05; margin: 0.2em 0; }
+.cover { max-width: calc(75 * var(--u)); }
+.cover h1 { font-size: var(--t-display); line-height: 1.05; margin: 0.2em 0; }
 .cover .lead { color: var(--text); max-width: 30ch; }
-.cover .mark { display: block; width: 12rem; height: 3rem; margin-bottom: 1.5rem; }
+.cover .mark { display: block; width: calc(15 * var(--u)); height: calc(3.75 * var(--u)); margin-bottom: calc(1.88 * var(--u)); }
 .cover .mark-primary { background: var(--mark-primary) no-repeat left center / contain; }
 </style>

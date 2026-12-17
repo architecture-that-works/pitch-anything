@@ -11,6 +11,6 @@ fields:
 {% if s.sub %}  <p class="lead">{{ s.sub }}</p>
 {% endif %}</div>
 <style>
-.question { display: flex; flex-direction: column; gap: 0.6em; max-width: 64rem; }
-.question-text { font-size: clamp(2.4rem, 6.4vw, 5.8rem); line-height: 1.02; letter-spacing: -0.03em; margin: 0; }
+.question { display: flex; flex-direction: column; gap: 0.6em; max-width: calc(80 * var(--u)); }
+.question-text { font-size: var(--t-display); line-height: 1.02; letter-spacing: -0.03em; margin: 0; }
 </style>

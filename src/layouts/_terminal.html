@@ -8,11 +8,11 @@
 {% endif %}{% endfor %}  </div>
 </div>
 <style>
-.term { width: 100%; max-width: 56rem; background: var(--inset); border: 1px solid var(--card-border); border-radius: 8px; overflow: hidden; font: 400 clamp(0.85rem, 1.35vw, 1.15rem)/1.55 var(--font-mono); }
+.term { width: 100%; max-width: calc(70 * var(--u)); background: var(--inset); border: 1px solid var(--card-border); border-radius: 8px; overflow: hidden; font: 400 var(--t-code)/1.55 var(--font-mono); }
 .term-bar { display: flex; align-items: center; gap: 1em; padding: 0.55em 1em; border-bottom: 1px solid var(--card-border); color: var(--muted); }
 .term-dots { display: flex; gap: 0.4em; }
 .term-dots i { width: 0.7em; height: 0.7em; border-radius: 50%; border: 1px solid var(--muted); }
-.term-window { font-size: 0.85em; letter-spacing: 0.04em; }
+.term-window { font-size: var(--t-code); letter-spacing: 0.04em; }
 .term-body { padding: 1em 1.2em; display: flex; flex-direction: column; gap: 0.2em; }
 .term-line { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); }
 .term-prompt { color: var(--accent-text); }

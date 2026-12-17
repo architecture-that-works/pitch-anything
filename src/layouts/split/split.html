@@ -34,14 +34,14 @@ fields:
 {% endif %}{% endif %}  </div>
 {% endif %}</div>
 <style>
-.split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 5vw; align-items: center; }
+.split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: calc(5 * var(--u)); align-items: center; }
 .split.solo { grid-template-columns: minmax(0, 1fr); }
 .split.flip .split-text { order: 2; }
-.split-list { margin: 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: 0.5em; font-size: clamp(1.05rem, 1.8vw, 1.5rem); line-height: 1.4; color: var(--muted); }
+.split-list { margin: 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: 0.5em; font-size: var(--t-body); line-height: 1.4; color: var(--muted); }
 .split-list li::marker { color: var(--accent); }
 .split-visual { display: flex; flex-direction: column; gap: 0.8em; }
-.split-code { background: var(--surface); color: var(--text); border: 1px solid var(--track); border-radius: 6px; padding: 1.4em 1.6em; margin: 0; font: clamp(0.85rem, 1.3vw, 1.15rem)/1.55 var(--font-mono); white-space: pre-wrap; overflow: hidden; }
-.split-image { display: block; max-width: 100%; max-height: 60vh; object-fit: contain; border-radius: 6px; }
-.split-stat { font: 700 clamp(3rem, 10vw, 8rem)/1 var(--font-display); letter-spacing: -0.04em; color: var(--accent-text); margin: 0; font-variant-numeric: tabular-nums; }
-.split-caption { font: 0.95rem var(--font-mono); color: var(--muted); margin: 0; }
+.split-code { background: var(--surface); color: var(--text); border: 1px solid var(--track); border-radius: 6px; padding: 1.4em 1.6em; margin: 0; font: var(--t-code)/1.55 var(--font-mono); white-space: pre-wrap; overflow: hidden; }
+.split-image { display: block; max-width: 100%; max-height: calc(33.75 * var(--u)); object-fit: contain; border-radius: 6px; }
+.split-stat { font: 700 var(--t-number)/1 var(--font-display); letter-spacing: -0.04em; color: var(--accent-text); margin: 0; font-variant-numeric: tabular-nums; }
+.split-caption { font: var(--t-label) var(--font-mono); color: var(--muted); margin: 0; }
 </style>

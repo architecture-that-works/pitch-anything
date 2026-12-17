@@ -12,7 +12,7 @@ fields:
 {% if s.line %}  <p class="lead">{{ s.line }}</p>
 {% endif %}</div>
 <style>
-.chapter { display: flex; flex-direction: column; gap: 0.6em; max-width: 60rem; }
-.chapter h2 { font-size: clamp(2.6rem, 7.5vw, 6.4rem); line-height: 0.98; letter-spacing: -0.035em; margin: 0; }
-.chapter-rule { display: block; width: 6rem; height: 4px; background: var(--accent); border-radius: 6px; }
+.chapter { display: flex; flex-direction: column; gap: 0.6em; max-width: calc(75 * var(--u)); }
+.chapter h2 { font-size: var(--t-display); line-height: 0.98; letter-spacing: -0.035em; margin: 0; }
+.chapter-rule { display: block; width: calc(7.5 * var(--u)); height: 4px; background: var(--accent); border-radius: 6px; }
 </style>
