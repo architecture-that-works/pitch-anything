@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from src.deck.structure import Deck
 
 BRIEF = "brief"
-_OPEN_STATUSES = ("draft", "review")
+OPEN_STATUSES = ("draft", "review")
 NO_OWNER = "(no owner)"
 
 
@@ -34,7 +34,7 @@ def open_slides(deck: Deck) -> list[OpenSlide]:
     for number, slide in enumerate(deck.slides, start=1):
         if slide.pattern == BRIEF:
             reason = BRIEF
-        elif slide.status in _OPEN_STATUSES:
+        elif slide.status in OPEN_STATUSES:
             reason = slide.status
         else:
             continue

@@ -7,6 +7,7 @@ lives is in the README, under "Where things are".
 | You want to | Go to |
 |---|---|
 | write a talk | [Write a deck](#write-a-deck) |
+| turn a good slide into a default slide | [Add a default slide](#add-a-default-slide) |
 | start from a PowerPoint draft | [Start from a PowerPoint file](#start-from-a-powerpoint-file) |
 | change how it looks | [Switch styles](#switch-styles) |
 | check a PowerPoint file before you send it | [Check a PowerPoint file before it is sent](#check-a-powerpoint-file-before-it-is-sent) |
@@ -108,6 +109,33 @@ The default deck `src/library/deck.yaml` uses every default slide once, except t
 `meta.style`, so it starts in Architecture that Works dark; `M` or `?style=atw&mode=light`
 opens it in light. A default slide that names a file, such as the poster of `demo/live-clip`,
 names it beside the default deck: set that field to your own file.
+
+### Add a default slide
+
+A default slide is two things: its file, `src/library/<kind>/<variant>.yaml`, with a one-line
+`title`, a one-line `when` and the complete `slide`, and one `- use: <kind>/<variant>` line in
+the default deck `src/library/deck.yaml`. One command writes both from a slide of a deck:
+
+```bash
+uv run pitch library add talk/deck.yaml --slide 3 --as roadmap/three-horizons \
+  --title "Three horizons on one page" --when "To show what comes now, next and later."
+```
+
+`--slide` counts from 1, as the findings of `pitch check` do. The slide is written as the deck
+shows it: a slide that came from `use:` is written out whole, with your own fields in place.
+The `use:` line goes after the last line of its kind in the default deck, or at the end of
+the slides for a new kind; every other line, the comments included, stays as it was.
+
+The command writes nothing and prints why when the entry exists already, when the name is not
+lowercase words joined by hyphens, when the title or when is not one line, when the deck does
+not pass the check (one line per finding), when the deck has no slide of that number, when the
+slide is open (a `brief`, a draft or a review), when it names a local file (a poster or a
+picture; an http(s) clip is fine), or when the default deck with the new slide would not pass
+the check, for example on a `station` that is not in its journey.
+
+A default slide holds invented content only (ADR-009): no real company, person or figure. The
+command cannot tell, so a new entry is read against the rubric in `docs/review.md` before it
+merges.
 
 ## Start from a PowerPoint file
 
