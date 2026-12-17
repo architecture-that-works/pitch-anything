@@ -19,20 +19,37 @@
   --tracker-upcoming-outline: var(--muted);
   --tracker-label: var(--muted);
 }
+/* The slide unit: 1% of the width of the largest 16:9 slide the window holds. It is the only
+   rule on the page that reads the window; every size on a slide is a multiple of it or a text
+   role, --t-<role>, which the page sets from TEXT_ROLES (src/styles/contract.py). */
+:root {
+  --u: calc(min(100vw, 100vh * 16 / 9) / 100);
+}
 *, *::before, *::after { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
 body {
   background: var(--surface);
   color: var(--text);
   font-family: var(--font-body);
+  /* Text with no role of its own is body text, so it and every em gap scale with the slide. */
+  font-size: var(--t-body);
   overflow: hidden;
 }
 h1, h2, h3 { font-family: var(--font-display); color: var(--title); }
-#deck { height: 100vh; }
+/* Every slide is one 16:9 box, as large as the window holds, centred on the surface. */
+#deck {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--surface);
+}
 .slide {
   display: none;
-  height: 100vh;
-  padding: 8vh 8vw;
+  flex: none;
+  width: calc(100 * var(--u));
+  height: calc(56.25 * var(--u));
+  padding: calc(4.5 * var(--u)) calc(8 * var(--u));
   flex-direction: column;
   justify-content: center;
   background: var(--bg-gradient);
@@ -60,14 +77,14 @@ h1, h2, h3 { font-family: var(--font-display); color: var(--title); }
   transition: width var(--motion-step) var(--motion-ease);
 }
 .kicker {
-  font: 500 clamp(0.85rem, 1.4vw, 1.1rem)/1.3 var(--font-mono);
+  font: 500 var(--t-kicker)/1.3 var(--font-mono);
   text-transform: uppercase;
   letter-spacing: 0.12em;
   color: var(--accent-text);
   margin: 0;
 }
 .lead {
-  font-size: clamp(1.2rem, 2.4vw, 2rem);
+  font-size: var(--t-lede);
   line-height: 1.35;
   color: var(--muted);
   max-width: 40ch;
@@ -87,37 +104,46 @@ h1, h2, h3 { font-family: var(--font-display); color: var(--title); }
   background: var(--bar-gradient);
   transition: width var(--motion-step) var(--motion-ease);
 }
-.hud-count {
+/* A frame the size and place of the slide box, for what the page shows outside a slide. */
+.frame {
   position: fixed;
-  right: 1.5rem;
-  bottom: 1rem;
-  font: 0.9rem var(--font-mono);
+  inset: 0;
+  margin: auto;
+  width: calc(100 * var(--u));
+  height: calc(56.25 * var(--u));
+  pointer-events: none;
+}
+.hud-count {
+  position: absolute;
+  right: calc(1.9 * var(--u));
+  bottom: calc(1.25 * var(--u));
+  font: var(--t-label) var(--font-mono);
   font-variant-numeric: tabular-nums;
   color: var(--muted);
 }
-/* The journey tracker: page furniture on every slide with a station, centred at the foot so it
-   clears the slide count and the draft note. Its three states differ by fill and by outline,
-   never by colour alone: upcoming has no fill at all. */
+/* The journey tracker: page furniture on every slide with a station, centred at the foot of the
+   slide so it clears the slide count and the draft note. Its three states differ by fill and by
+   outline, never by colour alone: upcoming has no fill at all. */
 .tracker {
-  position: fixed;
+  position: absolute;
   left: 50%;
-  bottom: 1rem;
+  bottom: calc(1.25 * var(--u));
   transform: translateX(-50%);
   display: flex;
   align-items: center;
-  gap: 0.35rem;
-  font: 0.8rem var(--font-mono);
+  gap: 0.35em;
+  font: var(--t-label) var(--font-mono);
   color: var(--tracker-label);
 }
 .tracker__station {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 0.7rem;
-  min-height: 0.7rem;
+  min-width: 0.85em;
+  min-height: 0.85em;
 }
 .tracker--line .tracker__station { border-radius: 50%; }
-.tracker--nested .tracker__station { border-radius: 0.2rem; padding: 0.2rem; }
+.tracker--nested .tracker__station { border-radius: 0.25em; padding: 0.25em; }
 .tracker__station--passed {
   background: var(--tracker-passed-fill);
   border: 1px solid var(--tracker-passed-fill);
@@ -137,17 +163,17 @@ h1, h2, h3 { font-family: var(--font-display); color: var(--title); }
   clip-path: inset(50%);
   white-space: nowrap;
 }
-.tracker__label { margin-left: 0.4rem; }
+.tracker__label { margin-left: 0.5em; }
 /* Working marks: shown only while a deck is in the making, never in a final build. */
 .slide { position: relative; }
 .owner-chip {
   position: absolute;
-  top: 1.5rem;
-  right: 1.5rem;
+  top: calc(1.9 * var(--u));
+  right: calc(1.9 * var(--u));
   padding: 0.2em 0.8em;
   border: 1px dashed var(--muted);
   border-radius: 999px;
-  font: 500 0.85rem/1.4 var(--font-mono);
+  font: 500 var(--t-label)/1.4 var(--font-mono);
   text-transform: uppercase;
   letter-spacing: 0.08em;
   color: var(--muted);
@@ -155,10 +181,10 @@ h1, h2, h3 { font-family: var(--font-display); color: var(--title); }
 }
 .draft-note {
   position: absolute;
-  left: 1.5rem;
-  bottom: 1rem;
+  left: calc(1.9 * var(--u));
+  bottom: calc(1.25 * var(--u));
   margin: 0;
-  font: 0.9rem var(--font-mono);
+  font: var(--t-label) var(--font-mono);
   color: var(--muted);
 }
 /* The final state: under reduced motion and in print every slide shows whole, at once. */

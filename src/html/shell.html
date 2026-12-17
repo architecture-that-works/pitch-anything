@@ -25,7 +25,7 @@
 {% endif %}{% if open %}<p class="draft-note" data-mark="draft-note">Working draft — {{ open|length }} open slide{{ "s" if open|length != 1 else "" }}</p>
 {% endif %}</section>
 {% endfor %}</main>
-<span id="hud-count" class="hud-count" aria-live="polite">1 / {{ deck.slides|length }}</span>
+<div class="frame"><span id="hud-count" class="hud-count" aria-live="polite">1 / {{ deck.slides|length }}</span></div>
 <script type="application/json" id="deck-styles">{{ switch_data }}</script>
 <script>
 {{ js }}

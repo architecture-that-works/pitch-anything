@@ -23,7 +23,13 @@ from src.deck.library import DEFAULT_DECK, LIBRARY_DIR, load_library
 from src.deck.loader import read_deck, to_deck
 from src.deck.uses import resolve_uses
 from src.files import FileSystem
-from src.styles.contract import MARK_SLOTS, OPTIONAL_TOKENS, SCRIM_TOKENS, TOKENS
+from src.styles.contract import (
+    MARK_SLOTS,
+    OPTIONAL_TOKENS,
+    SCRIM_TOKENS,
+    TEXT_ROLES,
+    TOKENS,
+)
 from src.styles.registry import load_styles
 
 PAGE_CSS = LAYOUTS_DIR.parent / "html" / "deck.css"
@@ -46,6 +52,8 @@ HIDDEN_KEYS = {"pattern", "notes"}
 # a link target, an index, a file.
 NOT_SHOWN = {
     "agenda": {"current"},
+    # The places the number is shown with, as in trend.
+    "bignum": {"decimals"},
     # A brick's ring is shown as its word (Adopt), not as the raw value.
     "bricks": {"ring"},
     "canvas": {"kind", "x", "y", "w", "h", "shape", "fill", "stroke", "role"},
@@ -687,6 +695,8 @@ def test_every_token_a_layout_reads_is_a_contract_or_tracker_token(path: Path) -
     motion = {*re.findall(r"(--motion-[\w-]+):", "".join(roots)), "--enter-index"}
     # A mark slot is a property the page sets from the family's mark, never a file name.
     marks = {f"--mark-{slot}" for slot in MARK_SLOTS}
+    # The slide unit and the text roles every size on a slide is set from.
+    scale = {"--u", *(f"--t-{role}" for role in TEXT_ROLES)}
 
     allowed = {
         *TOKENS,
@@ -695,6 +705,7 @@ def test_every_token_a_layout_reads_is_a_contract_or_tracker_token(path: Path) -
         *TRACKER_TOKENS,
         *motion,
         *marks,
+        *scale,
         *own,
     }
     assert used <= allowed

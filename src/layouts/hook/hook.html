@@ -46,18 +46,18 @@ fields:
   </div>
 {% endif %}</div>
 <style>
-.hook { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; gap: 5vw; }
+.hook { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; gap: calc(5 * var(--u)); }
 .hook-side { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
-.hook-artifact { gap: 3vh; }
+.hook-artifact { gap: calc(1.69 * var(--u)); }
 .hook-term { width: 100%; }
 .hook-text { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 0.6em; }
-.hook-headline { font-size: clamp(2.2rem, 5.6vw, 5rem); line-height: 1.02; letter-spacing: -0.03em; max-width: 18ch; margin: 0; }
-.hook-full-bleed .hook-text { max-width: min(62%, 60rem); }
-.hook-full-bleed .hook-headline { font-size: clamp(3rem, 8vw, 7.5rem); line-height: 0.98; letter-spacing: -0.04em; }
-.hook-full-bleed .mark { position: absolute; right: 0; top: 50%; width: min(40%, 60vh); aspect-ratio: 1; translate: 0 -50%; opacity: 0.2; }
+.hook-headline { font-size: var(--t-title); line-height: 1.02; letter-spacing: -0.03em; max-width: 18ch; margin: 0; }
+.hook-full-bleed .hook-text { max-width: min(62%, calc(75 * var(--u))); }
+.hook-full-bleed .hook-headline { font-size: var(--t-display); line-height: 0.98; letter-spacing: -0.04em; }
+.hook-full-bleed .mark { position: absolute; right: 0; top: 50%; width: min(40%, calc(33.75 * var(--u))); aspect-ratio: 1; translate: 0 -50%; opacity: 0.2; }
 .hook-full-bleed .mark-primary { background: var(--mark-primary) no-repeat center / contain; }
 .hook-metric { display: flex; flex-direction: column; gap: 0.5em; padding-left: 1.6em; border-left: 3px solid var(--accent); }
-.hook-value { font: 700 clamp(3rem, 9vw, 7.5rem)/0.9 var(--font-display); letter-spacing: -0.04em; color: var(--accent-text); margin: 0; }
-.hook-label { font: 600 clamp(1.1rem, 2vw, 1.7rem)/1.25 var(--font-display); color: var(--text); margin: 0; }
-.hook-compare { font-size: clamp(0.95rem, 1.5vw, 1.25rem); line-height: 1.4; color: var(--muted); margin: 0; }
+.hook-value { font: 700 var(--t-number)/0.9 var(--font-display); letter-spacing: -0.04em; color: var(--accent-text); margin: 0; }
+.hook-label { font: 600 var(--t-lede)/1.25 var(--font-display); color: var(--text); margin: 0; }
+.hook-compare { font-size: var(--t-body); line-height: 1.4; color: var(--muted); margin: 0; }
 </style>

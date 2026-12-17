@@ -53,11 +53,11 @@ fields:
 </div>
 <style>
 .trend-figure { margin: 0; display: flex; flex-direction: column; gap: 0.6em; }
-.trend-legend { display: flex; flex-wrap: wrap; gap: 0.4em 1.6em; margin: 0; font: 500 clamp(0.8rem, 1.2vw, 1rem)/1.2 var(--font-mono); color: var(--muted); }
+.trend-legend { display: flex; flex-wrap: wrap; gap: 0.4em 1.6em; margin: 0; font: 500 var(--t-label)/1.2 var(--font-mono); color: var(--muted); }
 .trend-key i { display: inline-block; width: 1.4em; margin-right: 0.5em; vertical-align: middle; border-top: 3px solid var(--muted); }
 .trend-key.focal { color: var(--text); }
 .trend-key.focal i { border-top-color: var(--accent); }
-.trend-plot { position: relative; height: 42vh; }
+.trend-plot { position: relative; height: calc(23.62 * var(--u)); }
 .trend-svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .trend-svg line, .trend-svg path { fill: none; vector-effect: non-scaling-stroke; }
 .trend-axis { stroke: var(--track); stroke-width: 2; }
@@ -65,11 +65,11 @@ fields:
 .trend-event { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 2 4; }
 .trend-line { stroke: var(--muted); stroke-width: 2.5; stroke-linejoin: round; }
 .trend-line.focal { stroke: var(--accent); stroke-width: 4; }
-.trend-note { position: absolute; font: 500 clamp(0.75rem, 1.1vw, 0.95rem)/1.2 var(--font-mono); color: var(--muted); white-space: nowrap; }
+.trend-note { position: absolute; font: 500 var(--t-label)/1.2 var(--font-mono); color: var(--muted); white-space: nowrap; }
 .trend-target-label { right: 0; transform: translateY(-0.3em); }
 .trend-event-label { top: 0; transform: translateX(0.5em); }
 /* Each label is centred on its point: zero-width boxes spread from the first point to the last. */
-.trend-x { display: flex; justify-content: space-between; margin: 0; font: 500 clamp(0.75rem, 1.1vw, 0.95rem)/1.2 var(--font-mono); color: var(--muted); }
+.trend-x { display: flex; justify-content: space-between; margin: 0; font: 500 var(--t-label)/1.2 var(--font-mono); color: var(--muted); }
 .trend-x span { flex: 0 0 0; display: flex; justify-content: center; white-space: nowrap; }
 /* The values as a table for a screen reader: the chart itself is a picture. */
 .trend-table { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

@@ -24,20 +24,20 @@ fields:
 {% endfor %}  </div>
 </div>
 <style>
-.roadmap-grid { display: grid; gap: 0.6em 1.4vw; }
+.roadmap-grid { display: grid; gap: 0.6em calc(1.4 * var(--u)); }
 .roadmap-grid.lanes-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .roadmap-grid.lanes-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .roadmap-grid.lanes-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.roadmap-grid.streams.lanes-2 { grid-template-columns: minmax(6rem, 0.6fr) repeat(2, minmax(0, 1fr)); }
-.roadmap-grid.streams.lanes-3 { grid-template-columns: minmax(6rem, 0.6fr) repeat(3, minmax(0, 1fr)); }
-.roadmap-grid.streams.lanes-4 { grid-template-columns: minmax(6rem, 0.6fr) repeat(4, minmax(0, 1fr)); }
-.roadmap-lane { margin: 0; padding-bottom: 0.4em; border-bottom: 2px solid var(--track); font: 500 clamp(0.8rem, 1.2vw, 1rem)/1.2 var(--font-mono); text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.roadmap-grid.streams.lanes-2 { grid-template-columns: minmax(calc(7.5 * var(--u)), 0.6fr) repeat(2, minmax(0, 1fr)); }
+.roadmap-grid.streams.lanes-3 { grid-template-columns: minmax(calc(7.5 * var(--u)), 0.6fr) repeat(3, minmax(0, 1fr)); }
+.roadmap-grid.streams.lanes-4 { grid-template-columns: minmax(calc(7.5 * var(--u)), 0.6fr) repeat(4, minmax(0, 1fr)); }
+.roadmap-lane { margin: 0; padding-bottom: 0.4em; border-bottom: 2px solid var(--track); font: 500 var(--t-kicker)/1.2 var(--font-mono); text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
 .roadmap-lane.now { border-bottom-color: var(--accent); color: var(--accent-text); }
-.roadmap-stream { margin: 0; align-self: center; font: 600 clamp(0.9rem, 1.4vw, 1.15rem)/1.2 var(--font-display); color: var(--text); }
+.roadmap-stream { margin: 0; align-self: center; font: 600 var(--t-body)/1.2 var(--font-display); color: var(--text); }
 .roadmap-cell { display: flex; flex-direction: column; gap: 0.4em; }
 .roadmap-item { padding: 0.5em 0.7em; border-radius: 6px; border: 1px solid var(--card-border); background: var(--card); }
-.roadmap-item p { margin: 0; font-size: clamp(0.85rem, 1.3vw, 1.1rem); line-height: 1.3; color: var(--text); }
-.roadmap-item small { display: block; margin-top: 0.2em; font-size: clamp(0.75rem, 1.1vw, 0.9rem); color: var(--muted); }
+.roadmap-item p { margin: 0; font-size: var(--t-body); line-height: 1.3; color: var(--text); }
+.roadmap-item small { display: block; margin-top: 0.2em; font-size: var(--t-label); color: var(--muted); }
 .roadmap-item.milestone { border: 2px solid var(--accent); }
 .roadmap-item.milestone span { color: var(--accent-text); }
 </style>
