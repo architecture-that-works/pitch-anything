@@ -28,9 +28,21 @@ TOKENS: dict[str, str] = {
     "--font-mono": FONT,  # code, kickers and counters
 }
 
+# The backdrop layers, in the order they are painted: the deeper field (a background colour, so
+# CSS paints it under the images), the grid's lines, the glow (also painted as the beam), the
+# vignette at the edges and the film grain over them. An opaque deep field must not hide the
+# layers drawn over it from the contrast check.
+BACKDROP_LAYERS: tuple[str, ...] = (
+    "--deep",
+    "--grid-line",
+    "--glow",
+    "--vignette",
+    "--grain",
+)
+
 # Optional tokens: a style may set any of them, and src/styles/tokens.py (resolve_tokens) computes
 # the ones it leaves out from the required tokens, so a style that sets none looks as before.
-# Every colour is an opaque #rrggbb; translucency is carried only by the two opacity numbers.
+# Every colour is an opaque #rrggbb; translucency is carried only by the opacity numbers.
 OPTIONAL_TOKENS: dict[str, str] = {
     "--bg-gradient": GRADIENT,  # the slide background
     "--card": COLOR,  # a card on the slide, painted at --card-opacity
@@ -60,9 +72,21 @@ OPTIONAL_TOKENS: dict[str, str] = {
     "--font-display-fallback": OFFICE_FONT,
     "--font-body-fallback": OFFICE_FONT,
     "--font-mono-fallback": OFFICE_FONT,
+    # The backdrop layers src/html/deck.css draws over --bg-gradient behind a slide, by the
+    # backdrop its layout names (src/deck/contract.py, BACKDROPS). Each opacity is 0 unless a
+    # style sets it, so a style that sets none draws no layer.
+    **{
+        token: kind
+        for layer in BACKDROP_LAYERS
+        for token, kind in ((layer, COLOR), (f"{layer}-opacity", OPACITY))
+    },
 }
 # Each translucent surface and the opacity token it is painted at.
-OPACITY_OF: dict[str, str] = {"--card": "--card-opacity", "--inset": "--inset-opacity"}
+OPACITY_OF: dict[str, str] = {
+    "--card": "--card-opacity",
+    "--inset": "--inset-opacity",
+    **{layer: f"{layer}-opacity" for layer in BACKDROP_LAYERS},
+}
 
 
 @dataclass(frozen=True)
@@ -139,8 +163,10 @@ STATUS_HUES: dict[str, str] = {
 }
 
 # (foreground, surface, required ratio): WCAG 1.4.3 for text, ADR-008 for accent marks and
-# tracker states. A pair on --bg, --card or --inset is judged at every --bg-gradient stop, with
-# the card and inset composited at their opacity; a pair on --bar-gradient at every bar stop.
+# tracker states. A pair on --bg, --card or --inset is judged at every --bg-gradient stop, at
+# its lightest and its darkest backdrop point (the BACKDROP_LAYERS that lighten, or darken, the
+# stop composited at their opacity), with the card and inset composited on top at theirs; a
+# pair on --bar-gradient at every bar stop.
 CONTRAST_PAIRS: tuple[tuple[str, str, float], ...] = (
     ("--text", "--bg", 4.5),
     ("--muted", "--bg", 4.5),

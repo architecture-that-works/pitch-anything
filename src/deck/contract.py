@@ -20,6 +20,11 @@ from src.deck.structure import (
     SlideBase,
 )
 
+# The backdrops the page draws behind a slide (src/html/deck.css), one of which every layout
+# names in its contract header.
+BACKDROPS: tuple[str, ...] = ("grid", "glow", "deep", "beam", "plain")
+_HEADER_KEYS = ("fields", "backdrop", "budget", "fit")
+
 _HEADER = re.compile(r"\A<!-- contract\n(?P<yaml>.*?)\n-->\n", re.DOTALL)
 # Type forms built at load time from a contract's data, so typed as Any for the checker.
 _LITERAL: Any = Literal
@@ -39,13 +44,15 @@ _FIELD_KEYS = _KEY_KEYS | {"name", "keys"}
 
 @dataclass(frozen=True)
 class Contract:
-    """What a template's header declares: its fields and, for a dense layout, its own word
-    budget (ADR-004); ``None`` when it declares none. ``fit`` maps a number field to the most
-    characters its shown number (src/deck/numbers.py) may hold, so it fits its layout."""
+    """What a template's header declares: its fields, the backdrop the page draws behind its
+    slides (one of BACKDROPS) and, for a dense layout, its own word budget (ADR-004); ``None``
+    when it declares none. ``fit`` maps a number field to the most characters its shown number
+    (src/deck/numbers.py) may hold, so it fits its layout."""
 
     fields: list[dict[str, Any]]
     budget: int | None
     fit: dict[str, int]
+    backdrop: str
 
 
 def split_contract(name: str, text: str) -> tuple[Contract, str]:
@@ -59,9 +66,10 @@ def split_contract(name: str, text: str) -> tuple[Contract, str]:
         raise DefinitionError(f"{name}: contract header is not valid YAML") from err
     if not isinstance(header, dict) or "fields" not in header:
         raise DefinitionError(f"{name}: contract header must hold 'fields'")
-    if set(header) - {"fields", "budget", "fit"}:
+    if set(header) - set(_HEADER_KEYS):
         raise DefinitionError(
-            f"{name}: contract header may hold only 'fields', 'budget', 'fit'"
+            f"{name}: contract header may hold only "
+            + ", ".join(f"'{key}'" for key in _HEADER_KEYS)
         )
     fields, budget = header["fields"], header.get("budget")
     if not isinstance(fields, list) or not all(isinstance(f, dict) for f in fields):
@@ -69,7 +77,11 @@ def split_contract(name: str, text: str) -> tuple[Contract, str]:
     if budget is not None and (type(budget) is not int or budget < 1):
         raise DefinitionError(f"{name}: contract 'budget' must be a word count")
     fit = _fit(name, fields, header.get("fit", {}))
-    return Contract(fields, budget, fit), text[match.end() :]
+    if header.get("backdrop") not in BACKDROPS:
+        raise DefinitionError(
+            f"{name}: contract 'backdrop' must be one of " + ", ".join(BACKDROPS)
+        )
+    return Contract(fields, budget, fit, header["backdrop"]), text[match.end() :]
 
 
 def _fit(name: str, fields: list[dict[str, Any]], fit: Any) -> dict[str, int]:
@@ -97,9 +109,11 @@ def layout_model(
     fields: list[dict[str, Any]],
     budget: int | None = None,
     fit: dict[str, int] | None = None,
+    backdrop: str = SlideBase.backdrop,
 ) -> type[SlideBase]:
     """The model for slides of layout ``name``: the common fields plus its own, carrying the
-    contract's cross-field rules, its word budget and the character limits of its numbers."""
+    contract's cross-field rules, its word budget, the character limits of its numbers and
+    its backdrop."""
     definitions: dict[str, Any] = {}
     for spec in fields:
         field = _field_name(name, spec)
@@ -108,6 +122,7 @@ def layout_model(
     model.layout_rules = rules.collect(name, fields)
     model.word_budget = budget
     model.number_fit = fit or {}
+    model.backdrop = backdrop
     return model
 
 

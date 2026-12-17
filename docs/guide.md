@@ -214,6 +214,10 @@ each style's Office font (`--font-display-fallback`, `--font-body-fallback`,
 style's own fonts. A raster poster or `split` image (PNG, JPEG, GIF) becomes a picture. Any other
 format (SVG, WebP) is drawn as a frame in its place and named in a notice.
 
+The slide is filled from `--bg-gradient` alone, a flat colour in every built-in style. The
+backdrop the page draws behind a slide (the grid, the glow, the deeper field, the beam, the
+vignette and the grain) is not drawn in the file.
+
 The command never overwrites a file. It writes nothing and exits 1 when the output exists, the
 style is unknown, the deck has findings, a layout has no PowerPoint drawing, or a text does not
 fit its box at its smallest size (`slide 3 (cards): field 'cards[2].body' does not fit its box
@@ -415,8 +419,9 @@ Copy a small one to start from, such as `src/layouts/statement/`.
 
 **`<name>.html`** has three parts, in this order (ADR-002):
 
-1. The contract header, `<!-- contract ... -->`: a YAML list of `fields`, each with a `name`, a
-   `type` and a `use` line, and optionally `budget`, the layout's own word budget, and `fit`,
+1. The contract header, `<!-- contract ... -->`: the `backdrop` the page draws behind the
+   layout's slides, a YAML list of `fields`, each with a `name`, a `type` and a `use` line,
+   and optionally `budget`, the layout's own word budget, and `fit`,
    the most characters a `number` field shows with its sibling `prefix`, `decimals` and
    `suffix` (`fit: {value: 10}` in `bignum`): the deck check reports a longer one, so the
    layout can size the number to fit (`src/deck/numbers.py` defines the shown text; a template
@@ -427,8 +432,11 @@ Copy a small one to start from, such as `src/layouts/statement/`.
    `src/deck/rules.py`, checked in `src/deck/rule_checks.py`. A list holds text
    (`items: str`), whole numbers (`items: int`), numbers (`items: number`) or records (`items`
    a key table); `per: x` on a list asks for one item per item of the list field `x`, as a
-   trend's values follow its axis. A malformed contract stops every build with an error
-   naming the layout.
+   trend's values follow its axis. `backdrop` is required and is one of `BACKDROPS` in
+   `src/deck/contract.py`: `grid` (a fine grid), `glow` (the grid with a soft glow), `deep`
+   (a deeper field), `beam` (a beam of light) or `plain` (nothing); the page stylesheet draws
+   it from the style's backdrop tokens, so the layout's own CSS never sets a background on the
+   slide. A malformed contract stops every build with an error naming the layout.
 2. The markup, a Jinja template. It reads the slide as `s`, the deck as `deck`, a demo slide's
    media as `m` and the brand mark slots as `marks`. `{% include "_heading" %}` draws the
    shared kicker and title (`src/layouts/_heading.html`; a file starting with `_` beside the
@@ -498,8 +506,24 @@ styles under `styles`.
 - Every style sets every token in `TOKENS` and may set any in `OPTIONAL_TOKENS`
   (`src/styles/contract.py`). A token left out of the optional ones is computed from the
   required ones (`src/styles/tokens.py`).
+- The backdrop a layout names (see [Add a layout](#add-a-layout)) is painted from five optional
+  pairs of tokens, each an opaque `#rrggbb` colour and an opacity from 0 to 1. Every opacity is
+  0 unless the style sets it, so a style or brand pack that sets none draws no backdrop.
+
+  | Tokens | What they draw |
+  |---|---|
+  | `--grid-line`, `--grid-line-opacity` | the lines of the grid (`grid` and `glow`) |
+  | `--glow`, `--glow-opacity` | the soft glow (`glow`) and the beam of light (`beam`) |
+  | `--deep`, `--deep-opacity` | the deeper field (`deep`) |
+  | `--vignette`, `--vignette-opacity` | the darkened edges, over every backdrop but `plain` |
+  | `--grain`, `--grain-opacity` | the film grain, over every backdrop but `plain` |
+
+  The Architecture that Works styles set all five; the neutral styles set none and stay flat.
 - Every style passes the contrast pairs in `CONTRAST_PAIRS` (`src/styles/contract.py`), or the
-  registry does not load and every build fails naming the style, the pair and the ratio.
+  registry does not load and every build fails naming the style, the pair and the ratio. A pair
+  on the slide, a card or an inset is judged at each `--bg-gradient` stop as it is and at its
+  lightest and darkest backdrop point, with the layers composited there named in the message
+  (`--muted on --bg with --glow is 3.68:1, needs 4.5:1`).
 - Nothing else changes: the build carries the new family, and `S` reaches it.
 
 ```bash

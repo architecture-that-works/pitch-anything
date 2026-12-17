@@ -55,8 +55,9 @@ def test_the_shipped_registry_holds_the_first_two_families_and_every_style_passe
 
 
 def test_the_atw_light_accent_is_teal_700() -> None:
+    # teal-700 (#0F766E) mixed 1% toward --text, to keep 3:1 under the backdrop (#78).
     assert (
-        load_styles(FileSystem()).get("atw-chartroom").tokens["--accent"] == "#0F766E"
+        load_styles(FileSystem()).get("atw-chartroom").tokens["--accent"] == "#0F756D"
     )
 
 
@@ -70,7 +71,7 @@ def _without_token(data: dict) -> None:
 
 
 def _extra_token(data: dict) -> None:
-    data["styles"]["neutral-dark"]["--glow"] = "#FFFFFF"
+    data["styles"]["neutral-dark"]["--sparkle"] = "#FFFFFF"
 
 
 def _short_hex(data: dict) -> None:
@@ -124,7 +125,7 @@ def _low_accent(data: dict) -> None:
 
 CASES = [
     (_without_token, ["neutral-dark", "--muted is missing"]),
-    (_extra_token, ["neutral-dark", "--glow is not in the contract"]),
+    (_extra_token, ["neutral-dark", "--sparkle is not in the contract"]),
     (_short_hex, ["neutral-dark", "--accent must be a #rrggbb colour"]),
     (_empty_font, ["neutral-dark", "--font-body must be a font-family stack"]),
     (_css_in_font, ["neutral-dark", "--font-body must be a font-family stack"]),
@@ -136,7 +137,13 @@ CASES = [
     (_unknown_family_key, ["family atw: unknown key sepia"]),
     (_unknown_default, ["default 'nope' is unknown; known styles: atw-chartroom"]),
     (_low_text, ["neutral-light: --muted on --bg is 2.32:1, needs 4.5:1"]),
-    (_low_accent, ["atw-chartroom: --accent on --bg is 2.28:1, needs 3:1"]),
+    (
+        _low_accent,
+        [
+            "atw-chartroom: --accent on --bg with --deep, --grid-line, --glow, --vignette",
+            "--vignette is 1.36:1, needs 3:1",
+        ],
+    ),
 ]
 
 
@@ -167,10 +174,12 @@ def test_a_failing_pair_names_both_tokens_and_both_ratios() -> None:
 def test_accent_text_on_the_surface_and_the_card_must_pass_as_text() -> None:
     # The card tag sets --accent-text on the card, which defaults to --surface; the old
     # chartroom teal was 4.27:1 there.
-    tokens = dict(load_styles(FileSystem()).get("atw-chartroom").tokens)
-    tokens["--accent-text"] = "#0B7A6E"
+    style = load_styles(FileSystem()).get("atw-chartroom")
+    tokens = {**style.tokens, "--accent-text": "#0B7A6E"}
 
-    failures = check_contrast(Style("old-teal", tokens))
+    scrim = {"--scrim-accent": style.optional["--scrim-accent"]}
+
+    failures = check_contrast(Style("old-teal", tokens, scrim))
 
     assert [(f.fg, f.bg, f.required) for f in failures] == [
         ("--accent-text", "--surface", 4.5),

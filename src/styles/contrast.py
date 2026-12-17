@@ -1,24 +1,28 @@
 """The contrast check (ADR-008): WCAG 2.x relative luminance on the resolved tokens. A pair on
-the slide background is judged at every stop of ``--bg-gradient``, with a translucent card or
-inset composited source-over onto that stop (the inset onto the card first); a pair on
-``--bar-gradient`` at every bar stop. Points between stops are not sampled. Pure."""
+the slide background is judged at every stop of ``--bg-gradient``, as it is and at its lightest
+and darkest backdrop point (the backdrop layers lighter, or darker, than the stop composited
+source-over onto it), with a translucent card or inset composited source-over on top (the inset
+onto the card first); a pair on ``--bar-gradient`` at every bar stop. Points between stops and
+the pixels of the grain are not sampled. Pure."""
 
 from dataclasses import dataclass
 
 from src.styles.colour import contrast_ratio, over
 from src.styles.contract import CONTRAST_PAIRS, Style
-from src.styles.tokens import ResolvedTokens, resolve_tokens
+from src.styles.tokens import ResolvedTokens, backdrop_points, resolve_tokens
 
 _ON_BACKGROUND = ("--bg", "--card", "--inset")
 
 
 @dataclass(frozen=True)
 class Point:
-    """Where on a gradient a pair was judged: the stop number (from 1) and its colour."""
+    """Where on a gradient a pair was judged: the stop number (from 1; None on a gradient of
+    one colour) and its colour, and the backdrop layers composited onto that stop there."""
 
     gradient: str
-    stop: int
+    stop: int | None
     colour: str
+    layers: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -31,13 +35,15 @@ class ContrastFailure:
 
     def __str__(self) -> str:
         where = self.bg
-        if self.point is not None:
-            p = self.point
+        p = self.point
+        if p is not None and p.stop is not None:
             at = f"{p.gradient} stop {p.stop} ({p.colour})"
             if self.bg == "--bg" or self.bg == p.gradient:
                 where = at
             else:
                 where = f"{self.bg} over {at}"
+        if p is not None and p.layers:
+            where += " with " + ", ".join(p.layers)
         return f"{self.fg} on {where} is {self.ratio:.2f}:1, needs {self.required:g}:1"
 
 
@@ -62,12 +68,15 @@ def _backdrops(r: ResolvedTokens, surface: str) -> list[tuple[Point | None, str]
     flat = len(set(stops)) == 1
     points = []
     for number, stop in enumerate(stops[:1] if flat else stops, start=1):
-        shown = stop
-        if surface in ("--card", "--inset"):
-            shown = over(r.colour("--card"), r.opacity("--card-opacity"), shown)
-        if surface == "--inset":
-            shown = over(r.colour("--inset"), r.opacity("--inset-opacity"), shown)
-        points.append((None if flat else Point(name, number, stop), shown))
+        lit = backdrop_points(r, stop) if surface in _ON_BACKGROUND else [((), stop)]
+        for layers, shown in lit:
+            if surface in ("--card", "--inset"):
+                shown = over(r.colour("--card"), r.opacity("--card-opacity"), shown)
+            if surface == "--inset":
+                shown = over(r.colour("--inset"), r.opacity("--inset-opacity"), shown)
+            at = None if flat else number
+            point = None if at is None and not layers else Point(name, at, stop, layers)
+            points.append((point, shown))
     return points
 
 
