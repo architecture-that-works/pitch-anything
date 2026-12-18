@@ -1,11 +1,12 @@
 """The drawings of the layouts that chart numbers: scorecard (a card per measure, with how it
 moved and a small line of its last values) and trend (lines over time, a dashed target and a
-marked event). Every line is a native freeform, so its points stay editable."""
+marked event, each line's name and last value at its end). Every line is a native freeform, so
+its points stay editable."""
 
 from collections.abc import Sequence
 from typing import Any
 
-from src.deck.numbers import shown_number
+from src.deck.numbers import end_label, names_fit, shown_number
 from src.powerpoint.canvas import Box, Kind
 from src.powerpoint.drawings.frame import (
     GAP,
@@ -113,23 +114,36 @@ def _measure(p: Painter, n: int, metric: Any, box: Box) -> None:
 
 def trend(slide: Any, p: Painter) -> None:
     """Each series as a line over the points of ``x``, the focal one (or the only one) in the
-    accent; the target as a dashed line; the event as a line down the plot; the first and the
-    last point of ``x`` under it."""
+    accent, with its name and last value at its end; the target as a dashed line; the event as
+    a line down the plot; the first and the last point of ``x`` under it. When the end labels
+    do not fit, a legend row above the plot names the lines instead."""
     rest = heading(p, slide)
     series = value(slide, "series")
-    legend = Box(rest.x, rest.y, rest.w, _LABEL)
-    for n, (line, box) in enumerate(zip(series, columns(legend, 6)), 1):
-        colour = _colour(line, len(series))
-        p.stack(
-            [text(field_of("series", n, "name"), line.name, "label", colour)], box, 0
-        )
-    plot = Box(rest.x, legend.bottom + GAP, rest.w,
-               rest.h - 2 * _LABEL - 2 * GAP)  # fmt: skip
     target = value(slide, "target")
     every = [v for line in series for v in line.values]
     every += [] if target is None else [target.value]
     hi = max(every)
     lo = 0 if value(slide, "zero") is not False and min(every) >= 0 else min(every)
+    # The plot keeps a row above it, for the legend or the target's label near its top.
+    top = rest.y + _LABEL + GAP
+    height = rest.h - 2 * _LABEL - 2 * GAP
+    gutter = rest.w // 4
+    plot = Box(rest.x, top, rest.w - gutter - GAP, height)
+    lasts = [points(line.values, lo, hi, plot)[-1][1] for line in series]
+    ends = _ends(slide, p, lasts, Box(plot.right + GAP, top, gutter, height))
+    if ends is None:
+        plot = Box(rest.x, top, rest.w, height)
+        legend = Box(rest.x, rest.y, rest.w, _LABEL)
+        for n, (line, box) in enumerate(zip(series, columns(legend, 6)), 1):
+            colour = _colour(line, len(series))
+            p.stack(
+                [text(field_of("series", n, "name"), line.name, "label", colour)],
+                box,
+                0,
+            )
+    else:
+        for item, box in ends:
+            p.text(item, box)
     xs = slide.x
     p.rule("Axis", Box(plot.x, plot.bottom, plot.w, 0), "--track")
     if target is not None:
@@ -155,8 +169,7 @@ def trend(slide: Any, p: Painter) -> None:
                       "left" if left > x else "right")],
                 Box(left, plot.y, room, _LABEL), 0)  # fmt: skip
     for n, line in enumerate(series, 1):
-        reach = Box(plot.x, plot.y, _width(plot, xs, line), plot.h)
-        drawn = points(line.values[: len(xs)], lo, hi, reach)
+        drawn = points(line.values, lo, hi, plot)
         p.line(field_of("series", n).name, drawn, _colour(line, len(series)), 3)
     foot = Box(plot.x, plot.bottom + GAP, plot.w, _LABEL)
     half = foot.w // 2
@@ -166,10 +179,37 @@ def trend(slide: Any, p: Painter) -> None:
             Box(foot.x + half, foot.y, foot.w - half, foot.h), 0)  # fmt: skip
 
 
-def _width(plot: Box, xs: list[str], line: Any) -> int:
-    """How far across the plot a series reaches: a series shorter than ``x`` stops early."""
-    shown = min(len(line.values), len(xs))
-    return round(plot.w * (shown - 1) / max(len(xs) - 1, 1))
+def _ends(
+    slide: Any, p: Painter, lasts: list[int], gutter: Box
+) -> list[tuple[Text, Box]] | None:
+    """Each line's end label in ``gutter``, one label high and centred on the y of its last
+    point (``lasts``), moved apart so none overlap; ``None`` when they do not all fit: a
+    centre outside the gutter's height, a name past ``END_NAME_MAX`` or a text too big for
+    its box, measured before anything is placed so the labels never add a fit finding."""
+    series = value(slide, "series")
+    if not names_fit([line.name for line in series]):
+        return None
+    order = sorted(range(len(series)), key=lambda i: lasts[i])
+    centres = [lasts[i] for i in order]
+    for k in range(1, len(centres)):
+        centres[k] = max(centres[k], centres[k - 1] + _LABEL)
+    if centres[-1] > gutter.bottom:
+        centres[-1] = gutter.bottom
+        for k in range(len(centres) - 2, -1, -1):
+            centres[k] = min(centres[k], centres[k + 1] - _LABEL)
+    if centres[0] < gutter.y:
+        return None
+    placed: list[tuple[Text, Box]] = [None] * len(series)  # type: ignore[list-item]
+    for k, i in enumerate(order):
+        line = series[i]
+        colour = "--accent-text" if _colour(line, len(series)) == "--accent" else MUTED
+        said = end_label(line.name, _number(slide, line.values[-1]))
+        item = Text(field_of("series", i + 1, "name"), said, "label", colour)
+        box = Box(gutter.x, centres[k] - _LABEL // 2, gutter.w, _LABEL)
+        if not p.fits(item, box):
+            return None
+        placed[i] = (item, box)
+    return placed
 
 
 def _colour(line: Any, count: int) -> str:
