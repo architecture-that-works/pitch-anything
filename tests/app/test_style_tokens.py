@@ -117,6 +117,7 @@ def test_every_default_is_computed_from_the_required_tokens(
         "--inset": t["--surface"],
         "--inset-opacity": 1.0,
         "--bar-gradient": Gradient((t["--accent"], t["--accent"]), 180.0),
+        "--accent-fill": kind_fill(t["--accent"], t["--text"], t["--bg"]),
         "--title": t["--text"],
         "--tracker-passed": t["--muted"],
         "--tracker-current": t["--accent"],
