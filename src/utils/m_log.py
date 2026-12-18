@@ -7,7 +7,7 @@ Provides:
 - f_log_calls()     : Decorator for function entry/exit timing
 - f_log_execution() : Program-level execution timer
 
-Logging profiles (set LOG_PROFILE in .env):
+Logging profiles (set log_profile in pitch.yaml or pitch.local.yaml):
 - PRD   : Stage markers + warnings/errors only
 - TEST  : All INFO-level messages
 - DEBUG : Full execution detail with module names
@@ -124,7 +124,7 @@ def setup_logging(profile: str | None = None) -> None:
     Parameters
     ----------
     profile : str, optional
-        Override LOG_PROFILE from .env. One of "PRD", "TEST", "DEBUG".
+        Override the log_profile setting. One of "PRD", "TEST", "DEBUG".
     """
     global _is_configured
     if _is_configured:

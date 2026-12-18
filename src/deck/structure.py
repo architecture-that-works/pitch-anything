@@ -184,12 +184,17 @@ class DeckMeta(BaseModel):
     profile: Profile | None = Field(None, description="delivery mode")
     style: Text | None = Field(
         None,
-        description="the starting style, a style name from src/styles/styles.yaml "
-        "(default: the registry's default)",
+        description="the starting style, a style name from src/styles/styles.yaml or a "
+        "loaded brand pack (default: the start_style setting, else the registry's default)",
     )
     journey: Journey | None = Field(
         None,
         description="the talk's stations and picture, for the overview and tracker",
+    )
+    footer: Text | Literal[False] | None = Field(
+        None,
+        description="the signature line at the foot of content slides, in every style: "
+        "it replaces a brand pack's line; false hides the line on every slide",
     )
 
 
@@ -200,11 +205,14 @@ class SlideBase(BaseModel):
     # Set on each layout's model from its contract: its cross-field rules (src/deck/rules.py,
     # checked by src/deck/rule_checks.py), its own word budget, None when it declares none, and
     # the most characters each number field's shown number may hold (its contract's `fit`),
-    # and the backdrop the page draws behind it (its contract's `backdrop`; none until set).
+    # and the backdrop the page draws behind it (its contract's `backdrop`; none until set),
+    # and whether the page draws the signature line at its foot (false in its contract's
+    # `footer`: the cover, the hook and the closing slide).
     layout_rules: ClassVar[tuple[Any, ...]] = ()
     word_budget: ClassVar[int | None] = None
     number_fit: ClassVar[dict[str, int]] = {}
     backdrop: ClassVar[str] = "plain"
+    draws_footer: ClassVar[bool] = True
 
     pattern: str = Field(description="the layout (src/layouts/<name>/<name>.html)")
     id: Text | None = Field(None, description="stable id for links")
@@ -229,6 +237,9 @@ class SlideBase(BaseModel):
     )
     station: Text | None = Field(
         None, description="the journey station this slide belongs to (meta.journey)"
+    )
+    footer: Literal[False] | None = Field(
+        None, description="false hides the signature line on this slide"
     )
 
 

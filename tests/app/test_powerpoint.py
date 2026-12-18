@@ -18,8 +18,10 @@ from PIL import Image
 from pptx import Presentation
 from pptx.enum.shapes import MSO_SHAPE_TYPE
 from pptx.presentation import Presentation as Pres
+from test_brand_packs import DARK, write_pack
 
 from src.cli import main
+from src.config import Settings
 from src.deck.layouts import load_layouts, models
 from src.deck.library import DEFAULT_DECK, load_library
 from src.deck.loader import read_deck, to_deck
@@ -559,3 +561,53 @@ def test_a_file_saved_during_the_export_is_not_overwritten(
     assert capsys.readouterr().err.strip() == (
         f"{OUT}: already exists; pptx never overwrites a file"
     )
+
+
+# Without --style the export follows the build's order: meta.style, then the start_style
+# setting, then the registry's default; the setting may name a brand pack's style.
+
+
+def accent_of(data: bytes) -> str:
+    """The colour of the cover's kicker: the style's --accent-text."""
+    (slide,) = Presentation(io.BytesIO(data)).slides
+    kicker: Any = next(s for s in slide.shapes if s.name == "Kicker")
+    return f"#{kicker.text_frame.paragraphs[0].runs[0].font.color.rgb}"
+
+
+def test_without_style_the_start_style_setting_names_the_style() -> None:
+    fake = FakeFiles({DECK: COVER})
+    args = ["pptx", str(DECK), "-o", str(OUT)]
+
+    assert main(args, fake, Settings(start_style="atw-chartroom")) == 0
+    look = look_of(resolve_tokens(STYLES.get("atw-chartroom")))
+    assert accent_of(fake.binary[OUT]) == look.colour("--accent-text").upper()
+
+
+def test_without_style_or_setting_the_registry_default_is_drawn() -> None:
+    fake = FakeFiles({DECK: COVER})
+
+    assert main(["pptx", str(DECK), "-o", str(OUT)], fake, Settings()) == 0
+    look = look_of(resolve_tokens(STYLES.get(STYLES.default)))
+    assert accent_of(fake.binary[OUT]) == look.colour("--accent-text").upper()
+
+
+def test_an_unknown_start_style_writes_nothing_even_with_a_style(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    fake = FakeFiles({DECK: COVER})
+    args = ["pptx", str(DECK), "--style", "neutral-light", "-o", str(OUT)]
+
+    assert main(args, fake, Settings(start_style="nope")) == 1
+    assert fake.binary == {}
+    assert capsys.readouterr().err.strip() == (
+        f"start_style 'nope' is unknown; known styles: {', '.join(STYLES.names())}"
+    )
+
+
+def test_the_setting_may_name_a_style_of_a_brand_pack(tmp_path: Path) -> None:
+    pack = write_pack(tmp_path / "packs")
+    fake = FakeFiles({DECK: COVER})
+    config = Settings(brand_packs=[pack], start_style="fernhollow-dark")
+
+    assert main(["pptx", str(DECK), "-o", str(OUT)], fake, config) == 0
+    assert accent_of(fake.binary[OUT]) == DARK["--accent-text"].upper()

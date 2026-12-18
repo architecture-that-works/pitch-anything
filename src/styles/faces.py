@@ -13,16 +13,17 @@ from typing import Any, Protocol
 
 from src.styles.contract import (
     FONT,
-    FONT_MAX_KB,
-    FONT_MIME,
-    FONT_SIGNATURE,
-    FONT_SUFFIX,
     TOKENS,
     FontFace,
     Style,
     StyleError,
 )
 
+# The one font file format a family may inline, and its size limit.
+FONT_SUFFIX = ".woff2"
+FONT_MIME = "font/woff2"
+FONT_SIGNATURE = b"wOF2"
+FONT_MAX_KB = 128
 FONT_TOKENS: tuple[str, ...] = tuple(t for t, kind in TOKENS.items() if kind == FONT)
 _FACE_KEYS = {"file", "weight"}
 _RANGE = re.compile(r"\d+ \d+")

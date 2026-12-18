@@ -1,0 +1,25 @@
+# pitch-anything's settings: the shipped defaults, read once by src/config.py (Settings).
+# Do not put your own values here. Set them in pitch.local.yaml beside this file: it is
+# git-ignored, and any key it sets replaces the value below. `.env` holds only environment
+# variables and secrets (see .env.example).
+
+# Brand pack folders, outside this repository (docs/guide.md § Load a brand pack): a list of
+# paths, absolute or relative to the folder you run `pitch` from. `pitch build --brand-pack`
+# replaces it for one build; `pitch pptx` reads it too.
+brand_packs: []
+
+# The style a deck starts in when it sets no `meta.style`: a built-in style (neutral-light,
+# atw-night, ...) or a style of a loaded brand pack. Unset (null), a deck starts in the
+# registry's default, or in the first brand pack's light style when packs are loaded.
+start_style: null
+
+# The largest .pptx `pitch preflight` passes without a warning, in MB; set it to the limit of
+# the channel you send through (mail, a share).
+pptx_size_limit_mb: 20
+
+# Logging of the sample server (src/utils/m_log.py): the profile (PRD, TEST or DEBUG), the
+# width of a separator line and of a log line, and the folder the log file is written to.
+log_profile: PRD
+log_separator_width: 80
+log_line_width: 120
+log_dir: logs

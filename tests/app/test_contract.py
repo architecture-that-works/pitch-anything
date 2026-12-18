@@ -57,6 +57,20 @@ def test_a_contract_names_the_backdrop_its_layout_model_carries() -> None:
     }
 
 
+def test_a_contract_declares_that_its_slides_carry_no_signature_line() -> None:
+    plain, _ = split_contract("demo", contract("{name: title, type: str, use: u}"))
+    quiet, _ = split_contract(
+        "demo", "<!-- contract\nbackdrop: glow\nfooter: false\nfields: []\n-->\n"
+    )
+
+    assert plain.footer is True and quiet.footer is False
+    assert {n for n, m in LAYOUTS.items() if not m.draws_footer} == {
+        "cover",
+        "hook",
+        "closing",
+    }
+
+
 def test_a_contract_may_declare_its_own_word_budget_beside_its_fields() -> None:
     text = contract("{name: title, type: str, use: u}").replace(
         "<!-- contract\n", "<!-- contract\nbudget: 3\n"
@@ -147,6 +161,10 @@ BROKEN_CONTRACTS = [
         "only 'fields', 'backdrop', 'budget', 'fit'",
     ),
     ("<!-- contract\nfields: []\n-->\n", "'backdrop' must be one of grid, glow"),
+    (
+        "<!-- contract\nfields: []\nbackdrop: glow\nfooter: true\n-->\n",
+        "demo: contract 'footer' may only be false",
+    ),
     (
         "<!-- contract\nfields: []\nbackdrop: stars\n-->\n",
         "demo: contract 'backdrop' must be one of grid, glow, deep, beam, plain",

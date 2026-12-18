@@ -16,7 +16,8 @@
 <main id="deck">
 {% for s in deck.slides %}{% set n = loop.index %}{% set m = media.get(n) %}<section class="slide" id="slide-{{ n }}" data-pattern="{{ s.pattern }}" data-backdrop="{{ s.backdrop }}"{% if s.title is defined and s.title %} data-title="{{ s.title|plain }}"{% endif %} aria-label="Slide {{ n }} of {{ deck.slides|length }}">
 {% include s.pattern %}
-{% if s.station %}{% set j = deck.meta.journey %}<nav class="tracker tracker--{{ j.picture }}" data-tracker="journey" aria-label="Where we are">
+{% if s.draws_footer and s.footer is none %}{% for line in signatures %}<p class="signature"{% if line.family %} data-family="{{ line.family }}"{% endif %}>{{ line.text }}</p>
+{% endfor %}{% endif %}{% if s.station %}{% set j = deck.meta.journey %}<nav class="tracker tracker--{{ j.picture }}" data-tracker="journey" aria-label="Where we are">
 {% for st, state in j.states(s.station) %}<span class="tracker__station tracker__station--{{ state }}" data-station="{{ st.name }}" data-state="{{ state }}"{% if state == "current" %} aria-current="step"{% endif %}><span class="tracker__name">{{ st.name }}</span>{% if j.picture == "line" %}</span>
 {% endif %}{% endfor %}{% if j.picture == "nested" %}{% for st in j.stations %}</span>{% endfor %}
 {% endif %}<span class="tracker__label" aria-hidden="true">{{ s.station }}</span>

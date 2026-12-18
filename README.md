@@ -50,12 +50,12 @@ is not edited here.
 | What a layout looks like | build its example: `uv run pitch build src/layouts/cards/example.yaml -o build/cards.html` |
 | A colour, a font, a style family (the dark-mode accent is `--accent` of the family's dark style) | `src/styles/styles.yaml` |
 | Which tokens a style must set, and which colour pairs must contrast | `src/styles/contract.py`; the contrast check itself is `src/styles/contrast.py` |
-| Brand packs: a client's look from a folder outside this repository | `src/styles/packs.py`; which packs a build loads is `--brand-pack` or `BRAND_PACKS` in `.env` |
+| Brand packs: a client's look from a folder outside this repository | `src/styles/packs.py`; which packs a build loads is `--brand-pack` or `brand_packs` in `pitch.local.yaml` |
 | The HTML page: its skeleton, stylesheet and script (keys, style switch, motion, tracker) | `src/html/shell.html`, `src/html/deck.css`, `src/html/deck.js` |
 | Turning a checked deck into that page; inlining posters and clips | `src/html/render.py`, `src/html/media.py` |
 | The default slides a deck uses by name (`<kind>/<variant>.yaml`) and the default deck that shows each once | `src/library/`; the code that loads and resolves them is `src/deck/library.py`, `src/deck/uses.py` |
 | Your own decks | anywhere, inside or outside the repository. A build writes `build/deck.html` beside the deck unless `-o` names a file; git ignores every `build/` folder |
-| Settings read from `.env` | `src/config.py` |
+| Settings: the shipped `pitch.yaml`, your own `pitch.local.yaml` (git-ignored) over it, and environment variables and secrets in `.env` | `src/config.py` |
 | The tests, by what the application does, and the decks they use | `tests/app/`, `tests/app/fixtures/`; a layout's own test sits in its folder |
 | How to write a deck, switch styles, load a brand pack, add a layout or a style | [`docs/guide.md`](docs/guide.md) |
 | What makes a slide and a story work, and how to review a deck | [`docs/design-principles.md`](docs/design-principles.md), [`docs/storytelling.md`](docs/storytelling.md), [`docs/review.md`](docs/review.md) |

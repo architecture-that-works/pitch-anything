@@ -12,6 +12,7 @@ lives is in the README, under "Where things are".
 | change how it looks | [Switch styles](#switch-styles) |
 | check a PowerPoint file before you send it | [Check a PowerPoint file before it is sent](#check-a-powerpoint-file-before-it-is-sent) |
 | present in a client's look | [Load a brand pack](#load-a-brand-pack) |
+| start every deck in your own look, mark and signature line | [Make your own style the default](#make-your-own-style-the-default) |
 | add a kind of slide | [Add a layout](#add-a-layout) |
 | add a look of your own | [Add a style](#add-a-style) |
 
@@ -192,8 +193,17 @@ file, and `pitch pptx` draws a `split` image visual as a picture with its captio
 
 ## Switch styles
 
-A built deck carries every built-in style. `meta.style` in the deck names the one it starts
-in; left out, it starts in the registry's default.
+A built deck carries every built-in style. It starts in the first of these that is set:
+
+1. `meta.style` in the deck;
+2. the `start_style` setting, in `pitch.local.yaml` (see
+   [Make your own style the default](#make-your-own-style-the-default));
+3. the registry's `default` in `src/styles/styles.yaml`, or, with a brand pack loaded, the
+   first pack family's light style.
+
+A `start_style` that names no style the build carries stops every build and every `pitch pptx`
+run with one line, `start_style 'sepia' is unknown; known styles: …`, even when the deck sets
+`meta.style`.
 
 On the page:
 
@@ -211,7 +221,9 @@ uv run pitch pptx deck.yaml --style atw-chartroom -o workshop.pptx
 ```
 
 This writes one 16:9 PowerPoint file in the style you name, so co-editors can change the slides
-by hand. Each title sits in the slide's title placeholder, every text is a live text box, every
+by hand. Without `--style` it uses the style the build starts in (`meta.style`, then
+`start_style`, then the default; see [Switch styles](#switch-styles)), and a style of a pack in
+`brand_packs` may be named. The marks and the signature line are not drawn in the file yet. Each title sits in the slide's title placeholder, every text is a live text box, every
 shape is a native shape, and `notes` become the speaker notes. A shape is named after its field
 (`Title`, `Kicker`, `Card 2 body`), and the names are the same in every style. The file names
 each style's Office font (`--font-display-fallback`, `--font-body-fallback`,
@@ -255,7 +267,7 @@ storyline:
 
 | Rule | What it finds |
 |---|---|
-| `file-too-large` | the file is larger than `PPTX_SIZE_LIMIT_MB` in `.env` (default 20); set it to the limit of the channel you send through |
+| `file-too-large` | the file is larger than `pptx_size_limit_mb` in `pitch.yaml` (default 20); set it in `pitch.local.yaml` to the limit of the channel you send through |
 | `file-locked` | PowerPoint's lock file `~$<name>` is beside the file: it is open, and maybe not saved |
 | `title-missing` | the slide has no title |
 | `title-repeated` | a later slide repeats an earlier slide's title |
@@ -275,10 +287,11 @@ topic and makes no point.
 ## Load a brand pack
 
 A brand pack gives a deck the look of an organisation you present for: its colours in light
-and dark, its marks and, later, its PowerPoint template. The pack is a folder **outside this
-repository**. The build reads it in place and never copies it (ADR-001). Nothing of a real
-organisation is ever written into this repository (ADR-009). That covers its colours, its logo
-and its name, in tests, fixtures and documents alike.
+and dark, or a built-in family it dresses, its marks, its signature line and, later, its
+PowerPoint template. The pack is a folder **outside this repository**. The build reads it in
+place and never copies it (ADR-001). Nothing of a real organisation is ever written into this
+repository (ADR-009). That covers its colours, its logo, its line and its name, in tests,
+fixtures and documents alike.
 
 The example below is an invented brand, *Fernhollow Studio*. The tests write the same pack
 into a temporary folder at run time (`write_pack` in `tests/app/test_brand_packs.py`).
@@ -297,14 +310,14 @@ into a temporary folder at run time (`write_pack` in `tests/app/test_brand_packs
 
 ```yaml
 name: fernhollow-studio          # required: the pack's id, named in every error line
-families:                        # required: at least one family
+families:                        # its own families; this or `dresses` is required
   fernhollow:
     label: Fernhollow Studio
     light: fernhollow-light
     dark: fernhollow-dark
     fonts:                       # optional: font token -> one WOFF2 file in the pack
       --font-display: { file: fernhollow-sans.woff2, weight: "500 700" }
-styles:                          # required: every style of those families
+styles:                          # required with families: every style of those families
   fernhollow-light:
     --bg: "#FFFFFF"
     --surface: "#F4F6F2"
@@ -329,6 +342,7 @@ styles:                          # required: every style of those families
     --font-mono: "ui-monospace, Menlo, Consolas, monospace"
 marks:                           # optional: slot -> file in the pack, SVG or PNG
   primary: mark.svg
+footer: Fernhollow Studio · fernhollow.example   # optional: the signature line, one line
 pptx_template: template.pptx     # optional: checked to exist; see below
 ```
 
@@ -339,9 +353,27 @@ The manifest is checked strictly. Any other key is an error.
 every token in `TOKENS` is required, and a style may also set any token in `OPTIONAL_TOKENS`.
 Every family has a `light` and a `dark` variant (ADR-005).
 
-Family ids and style names use lowercase letters, digits and hyphens. A pack only adds
-families. A family id or style name that is already used by a built-in family or by an earlier
-pack fails the build, and the error names both sources.
+Family ids and style names use lowercase letters, digits and hyphens. A family id or style name
+that is already used by a built-in family or by an earlier pack fails the build, and the error
+names both sources.
+
+### Dress a built-in family
+
+A pack that likes a built-in family's colours does not repeat them. It names the family with
+`dresses` and adds only its marks and its signature line:
+
+```yaml
+name: brightwater-notes
+dresses: neutral                 # one built-in family; its label and colours stay as they are
+marks:
+  primary: logo.svg
+footer: Brightwater Notes · brightwater.example
+```
+
+The dressed family takes the pack's place in the switch and shows there once. A pack may dress
+one family and also define families of its own. Each of these fails with one line naming the
+pack: dressing a name that is not a built-in family, two packs dressing the same family (the
+line names both), and a pack defining a family with the name of the one it dresses.
 
 ### The checks
 
@@ -379,15 +411,43 @@ fernhollow-studio: fonts.--font-display: the light and dark styles start the sta
 
 ### Marks
 
-A layout places a mark through a named slot, `primary` or `secondary`, and never names a file.
-The cover layout places the primary mark.
+A layout places a mark through a named slot and never names a file. The slots are `MARK_SLOTS`
+in `src/styles/contract.py`:
+
+- `primary`: the logo. The cover draws it small above the title when the pack has no emblem;
+  the full-bleed hook and the profile draw it too.
+- `secondary`: a second logo.
+- `emblem`: a square mark. The cover draws it large beside the title, in place of the logo, and
+  the closing slide draws it beside its heading. `mark: false` on a cover or closing slide
+  hides the mark it draws.
+
+A slot names one file for both light and dark, or one file per mode, so a light logo does not
+vanish on a light style:
+
+```yaml
+marks:
+  primary: {light: logo-on-light.svg, dark: logo-on-dark.svg}
+  emblem: emblem.svg
+```
 
 Mark files are inlined as `data:` URIs, so the built HTML stays one offline file (ADR-003).
-Only SVG and PNG files are accepted. Any other format fails, naming the pack and the slot. A
-slot with no mark renders nothing.
+Only SVG and PNG files are accepted, and every file must lie inside the pack folder. Any other
+file fails, naming the pack and the slot (`marks.primary.dark: logo.svg: not found`). A slot
+with no mark renders nothing, and in a style whose family lacks a slot another family has, that
+slot's marks are hidden.
 
-In a layout, `{% if marks.primary %}` tells whether a family on the page has that mark. The CSS
-property `--mark-primary` paints it for the current style.
+In a layout, `{% if marks.emblem %}` tells whether a family on the page has that mark. The CSS
+property `--mark-emblem` paints it for the current style and mode.
+
+### The signature line
+
+A pack's `footer` is the line drawn at the foot of every content slide while one of the pack's
+families is on (`S` away to another family hides it). The cover, the hook and the closing slide
+never carry it: their contracts say `footer: false`. In a deck:
+
+- `meta.footer: <text>` replaces the pack's line, in every style, and shows without a pack too;
+- `meta.footer: false` hides the line on every slide;
+- `footer: false` on one slide hides it there.
 
 ### Fonts
 
@@ -411,7 +471,7 @@ names after it while the page loads. The family's light and dark styles must sta
 with the same name.
 
 A file must exist, be a WOFF2 file (the `.woff2` suffix and the WOFF2 signature) and be at most
-**128 KB** (`FONT_MAX_KB` in `src/styles/contract.py`). A family that names no file shows the
+**128 KB** (`FONT_MAX_KB` in `src/styles/faces.py`). A family that names no file shows the
 fonts its stacks name where they are installed, and system fonts elsewhere. No built-in family
 names a font file yet, so the built-in styles show system fonts where their brand font is not
 installed.
@@ -431,11 +491,14 @@ is a later issue.
 
 Name one or more pack folders in either of two ways:
 
-- **The setting.** Set `BRAND_PACKS` in `.env` or the environment, as JSON. This is read
-  through `src/config.py`:
+- **The setting.** List them under `brand_packs` in `pitch.local.yaml`, beside `pitch.yaml` at
+  the root of the repository. That file is git-ignored, so your paths never enter the
+  repository; any key it sets replaces the value in `pitch.yaml`. Both are read through
+  `src/config.py`, by `pitch build` and `pitch pptx` alike:
 
-  ```bash
-  BRAND_PACKS='["/home/me/brands/fernhollow"]'
+  ```yaml
+  brand_packs:
+    - /home/me/brands/fernhollow
   ```
 
 - **The build option.** The `--brand-pack` option is repeatable. When you give it, it replaces
@@ -450,11 +513,77 @@ A relative path is read from the current working directory.
 A folder that does not exist, or that has no `pack.yaml`, fails the build with one line naming
 the path.
 
-When a pack is named, the built file carries **only the packs' families**. The live switch
-(`S` for the family, `M` for light and dark) moves between those families only. The deck
-starts in the first pack family's light style. A `meta.style` in the deck must therefore name
-one of the pack's styles. With no pack named, the build carries the built-in families. The page
-carries the [fonts](#fonts) of exactly those families.
+When a pack is named, the built file carries **the packs' families, then the plain built-in
+family** (`plain: neutral` in `src/styles/styles.yaml`), so `S` still reaches the plain look and
+`M` switches light and dark. No other built-in family travels with a pack. The page carries the
+[fonts](#fonts) of exactly the families it carries. The deck starts in the first pack family's
+light style unless `meta.style` or `start_style` names another. For a deck handed to a client,
+`--packs-only` leaves the plain family out:
+
+```bash
+uv run pitch build talk/deck.yaml --packs-only
+```
+
+With no pack named, the build carries the built-in families.
+
+## Make your own style the default
+
+One change on your machine makes every deck you build start in your own look, with your mark
+and your signature line, and keeps the plain look one `S` away. The walkthrough uses an invented
+brand, *Brightwater Notes*: use your own name, files and line, and keep them outside this
+repository (ADR-001, ADR-009).
+
+1. **Make the pack folder**, anywhere outside the repository:
+
+   ```text
+   ~/brands/brightwater/
+   ├── pack.yaml
+   ├── logo-light.svg     # the logo for light styles: dark ink
+   ├── logo-dark.svg      # the logo for dark styles: light ink
+   └── emblem.svg         # a square mark, drawn large on the cover and on the closing slide
+   ```
+
+2. **Write `pack.yaml`.** Dress the plain family to keep its colours, and add your marks and
+   your line:
+
+   ```yaml
+   name: brightwater-notes
+   dresses: neutral
+   marks:
+     primary: {light: logo-light.svg, dark: logo-dark.svg}
+     emblem: emblem.svg
+   footer: Brightwater Notes · brightwater.example
+   ```
+
+   To use your own colours instead, give `families` and `styles` as in
+   [The manifest](#the-manifest-packyaml) and leave `dresses` out.
+
+3. **Name the pack and the start style** in `pitch.local.yaml` at the root of the repository
+   (create it; git ignores it):
+
+   ```yaml
+   brand_packs:
+     - /home/me/brands/brightwater
+   start_style: neutral-light
+   ```
+
+   `start_style` may name any style the build carries: one of your pack's, or the plain
+   family's.
+
+4. **Build** as always. Nothing is needed per deck or per command:
+
+   ```bash
+   uv run pitch build talk/deck.yaml
+   uv run pitch pptx talk/deck.yaml -o talk.pptx
+   ```
+
+   The deck starts in your start style unless its `meta.style` names another. The cover shows
+   your emblem beside the title, the closing slide beside its heading, and every content slide
+   your line at its foot. `M` swaps the light and dark logo; `S` moves to the plain family.
+
+To leave a slide plain, set `mark: false` on a cover or closing slide, or `footer: false` on a
+content slide; `meta.footer` changes or hides the line for one deck. To go back to the shipped
+look, delete `pitch.local.yaml`.
 
 ## Add a layout
 

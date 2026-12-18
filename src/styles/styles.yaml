@@ -10,6 +10,9 @@
 # inlined into the page (src/styles/faces.py); no built-in family names one yet, so a screen
 # without the brand font shows system fonts. Neutral names system fonts only.
 default: atw-night
+# The plain family: the one built-in family a page built with a brand pack still carries, so `S`
+# reaches the plain look beside the pack's own (src/styles/packs.py, load_registry).
+plain: neutral
 
 families:
   atw:

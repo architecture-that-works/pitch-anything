@@ -23,7 +23,7 @@ from src.deck.structure import (
 # The backdrops the page draws behind a slide (src/html/deck.css), one of which every layout
 # names in its contract header.
 BACKDROPS: tuple[str, ...] = ("grid", "glow", "deep", "beam", "plain")
-_HEADER_KEYS = ("fields", "backdrop", "budget", "fit")
+_HEADER_KEYS = ("fields", "backdrop", "budget", "fit", "footer")
 
 _HEADER = re.compile(r"\A<!-- contract\n(?P<yaml>.*?)\n-->\n", re.DOTALL)
 # Type forms built at load time from a contract's data, so typed as Any for the checker.
@@ -47,12 +47,14 @@ class Contract:
     """What a template's header declares: its fields, the backdrop the page draws behind its
     slides (one of BACKDROPS) and, for a dense layout, its own word budget (ADR-004); ``None``
     when it declares none. ``fit`` maps a number field to the most characters its shown number
-    (src/deck/numbers.py) may hold, so it fits its layout."""
+    (src/deck/numbers.py) may hold, so it fits its layout. ``footer`` is false for a layout
+    whose slides never carry the signature line (the header's ``footer: false``)."""
 
     fields: list[dict[str, Any]]
     budget: int | None
     fit: dict[str, int]
     backdrop: str
+    footer: bool = True
 
 
 def split_contract(name: str, text: str) -> tuple[Contract, str]:
@@ -81,7 +83,12 @@ def split_contract(name: str, text: str) -> tuple[Contract, str]:
         raise DefinitionError(
             f"{name}: contract 'backdrop' must be one of " + ", ".join(BACKDROPS)
         )
-    return Contract(fields, budget, fit, header["backdrop"]), text[match.end() :]
+    if header.get("footer", False) is not False:
+        raise DefinitionError(
+            f"{name}: contract 'footer' may only be false (the slide draws no signature line)"
+        )
+    contract = Contract(fields, budget, fit, header["backdrop"], "footer" not in header)
+    return contract, text[match.end() :]
 
 
 def _fit(name: str, fields: list[dict[str, Any]], fit: Any) -> dict[str, int]:
@@ -123,6 +130,16 @@ def layout_model(
     model.word_budget = budget
     model.number_fit = fit or {}
     model.backdrop = backdrop
+    return model
+
+
+def contract_model(name: str, contract: Contract) -> type[SlideBase]:
+    """The model for slides of layout ``name`` from all its ``contract`` declares, whether its
+    slides carry the signature line included."""
+    model = layout_model(
+        name, contract.fields, contract.budget, contract.fit, contract.backdrop
+    )
+    model.draws_footer = contract.footer
     return model
 
 

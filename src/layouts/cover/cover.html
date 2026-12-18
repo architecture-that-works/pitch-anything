@@ -1,17 +1,22 @@
 <!-- contract
 backdrop: glow
+footer: false
 fields:
   - {name: kicker, type: str, use: "a short line above the title"}
   - {name: title, type: str, required: true, use: "the deck's opening title"}
   - {name: subtitle, type: str, use: "one line under the title"}
   - {name: byline, type: str, use: "who presents"}
+  - {name: mark, type: bool, use: "false hides the brand mark: the emblem beside the title, or the logo above it"}
 -->
-<div class="cover">
-{% if marks.primary %}  <span class="mark mark-primary" data-entrance="zoom" aria-hidden="true"></span>
+{% set shows = s.mark is not false %}{% set emblem = shows and marks.emblem %}<div class="cover{% if emblem %} cover--emblem{% endif %}">
+{% if emblem %}<div class="cover__text">
+{% elif shows and marks.primary %}  <span class="mark mark-primary" data-entrance="zoom" aria-hidden="true"></span>
 {% endif %}{% if s.kicker %}  <p class="kicker">{{ s.kicker }}</p>
 {% endif %}  <h1 data-entrance="blur">{{ s.title|emphasis }}</h1>
 {% if s.subtitle %}  <p class="lead">{{ s.subtitle }}</p>
 {% endif %}{% if s.byline %}  <p class="byline">{{ s.byline }}</p>
+{% endif %}{% if emblem %}</div>
+  <span class="mark mark-emblem" data-entrance="zoom" aria-hidden="true"></span>
 {% endif %}</div>
 <style>
 .cover { max-width: calc(75 * var(--u)); }
@@ -19,4 +24,8 @@ fields:
 .cover .lead { color: var(--text); max-width: 30ch; }
 .cover .mark { display: block; width: calc(15 * var(--u)); height: calc(3.75 * var(--u)); margin-bottom: calc(1.88 * var(--u)); }
 .cover .mark-primary { background: var(--mark-primary) no-repeat left center / contain; }
+/* With a brand emblem: the text, and the emblem large and square beside the title. */
+.cover--emblem { max-width: none; display: flex; align-items: center; gap: calc(5 * var(--u)); }
+.cover__text { flex: 1 1 0; min-width: 0; max-width: calc(60 * var(--u)); }
+.cover .mark-emblem { flex: none; width: calc(28 * var(--u)); height: calc(28 * var(--u)); margin: 0; background: var(--mark-emblem) no-repeat center / contain; }
 </style>
