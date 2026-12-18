@@ -49,6 +49,7 @@ OPTIONAL_TOKENS: dict[str, str] = {
     "--inset": COLOR,  # a surface inside a card, for a number; at --inset-opacity
     "--inset-opacity": OPACITY,
     "--bar-gradient": GRADIENT,  # the one highlighted bar a slide rests on
+    "--accent-fill": COLOR,  # a tint of the accent behind a lit box
     "--title": COLOR,
     "--tracker-passed": COLOR,  # progress tracker states
     "--tracker-current": COLOR,
@@ -160,8 +161,8 @@ STATUS_HUES: dict[str, str] = {
     "--danger": "#D55E00",
 }
 
-# (foreground, surface, required ratio): WCAG 1.4.3 for text, ADR-008 for accent marks and
-# tracker states. A pair on --bg, --card or --inset is judged at every --bg-gradient stop, at
+# (foreground, surface, required ratio): WCAG 1.4.3 for text, ADR-008 for accent, status and
+# tracker marks. A pair on --bg, --card or --inset is judged at every --bg-gradient stop, at
 # its lightest and its darkest backdrop point (the BACKDROP_LAYERS that lighten, or darken, the
 # stop composited at their opacity), with the card and inset composited on top at theirs; a
 # pair on --bar-gradient at every bar stop.
@@ -179,8 +180,11 @@ CONTRAST_PAIRS: tuple[tuple[str, str, float], ...] = (
     ("--text", "--inset", 4.5),
     ("--title", "--bg", 4.5),
     ("--title", "--card", 4.5),  # the card's own title
-    # text on the bar: the contract has no on-accent token
+    # text on the bar and on an accent fill (the chosen tab pill): the contract has no
+    # on-accent token, so paper text sits on the accent (ADR-008)
     ("--bg", "--bar-gradient", 4.5),
+    ("--bg", "--accent", 4.5),
+    ("--text", "--accent-fill", 4.5),  # text in a lit box, as compare's right side
     ("--scrim-text", "--scrim", 4.5),
     ("--scrim-accent", "--scrim", 3.0),
     ("--tracker-passed", "--bg", 3.0),
@@ -194,11 +198,7 @@ CONTRAST_PAIRS: tuple[tuple[str, str, float], ...] = (
             (f"--kind-{n}", "--bg", 3.0),  # a kind's edge and legend swatch
         )
     ),
-    *(
-        pair
-        for token in STATUS_HUES
-        for pair in ((token, "--bg", 3.0), (token, "--card", 3.0))  # a status mark
-    ),
+    *((token, on, 3.0) for token in STATUS_HUES for on in ("--bg", "--card")),
 )
 
 

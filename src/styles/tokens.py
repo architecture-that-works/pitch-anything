@@ -67,6 +67,7 @@ def resolve_tokens(style: Style) -> ResolvedTokens:
     pick("--inset", values["--card"])
     pick("--inset-opacity", 1.0)
     pick("--bar-gradient", Gradient((t["--accent"], t["--accent"]), 180.0))
+    pick("--accent-fill", kind_fill(t["--accent"], t["--text"], t["--bg"]))
     pick("--title", t["--text"])
     pick("--tracker-passed", t["--muted"])
     pick("--tracker-current", t["--accent"])
