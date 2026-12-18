@@ -675,7 +675,9 @@ Behaviour only this layout has gets a test file of its own, `tests/app/test_<nam
 that a template calls, such as a geometry helper, is a function of the renderer in
 `src/html/`, not a file in the folder. `src/html/charts.py` holds the ones there are:
 `chart(lines, count, zero, target, event)` turns the values of one or more lines into SVG path
-data in a fixed viewBox (the `trend` chart and the `scorecard` sparkline), and the `number`
+data in a fixed viewBox (the `scorecard` sparkline); `trend_chart(lines, count, zero, target,
+event)` does the same for a trend's named lines and adds its value axis (three to five round
+ticks the scale widens to) and where each line's end label sits, with whether they fit; and the `number`
 filter writes a number as written or with a set number of decimals.
 
 Then run the layout tests. They build the example, look for its text on the page, run each

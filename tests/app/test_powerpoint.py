@@ -478,6 +478,55 @@ slides:
     assert min(shapes[f"Node {n}"].left for n in range(1, 5)) >= ring.x
 
 
+def colour_of(shape: Any) -> str:
+    return f"#{shape.text_frame.paragraphs[0].runs[0].font.color.rgb}"
+
+
+def test_the_trend_example_names_each_line_at_its_end_as_live_text() -> None:
+    example = Path(__file__).resolve().parents[2] / "src/layouts/trend/example.yaml"
+    code, files = run(example.read_text(encoding="utf-8"))
+
+    assert code == 0
+    (slide,) = Presentation(io.BytesIO(files.binary[OUT])).slides
+    shapes: dict[str, Any] = {s.name: s for s in slide.shapes}
+    look = look_of(resolve_tokens(STYLES.get("neutral-light")))
+    first, second = shapes["Series 1 name"], shapes["Series 2 name"]
+    assert first.has_text_frame and first.shape_type == MSO_SHAPE_TYPE.TEXT_BOX
+    assert text_of(first) == "Self-service requests · 72.5%"
+    assert colour_of(first) == look.colour("--accent-text").upper()
+    assert text_of(second) == "Manual tickets · 27.5%"
+    assert colour_of(second) == look.colour("--muted").upper()
+    # Each label sits right of the plot, by the end of its line: the higher line's higher.
+    line = shapes["Series 1"]
+    assert first.left >= line.left + line.width
+    assert first.top < second.top
+    assert shapes["Axis"].width < SLIDE_WIDTH * 0.7  # the plot leaves room for them
+    assert [s.name for s in slide.shapes].count("Series 1 name") == 1
+    assert {"Target label", "Event label"} <= shapes.keys()
+
+
+def test_a_trend_with_a_name_past_the_limit_draws_the_legend_instead() -> None:
+    deck = """meta: {title: Trend}
+slides:
+  - pattern: trend
+    title: Up
+    x: [Q1, Q2, Q3]
+    series:
+      - {name: Sales, values: [1, 2, 4], focal: true}
+      - {name: Returns counted across every region, values: [3, 2, 1]}
+"""
+    code, files = run(deck)
+
+    assert code == 0
+    (slide,) = Presentation(io.BytesIO(files.binary[OUT])).slides
+    shapes: dict[str, Any] = {s.name: s for s in slide.shapes}
+    assert text_of(shapes["Series 1 name"]) == "Sales"
+    assert text_of(shapes["Series 2 name"]) == "Returns counted across every region"
+    # The legend row sits above the plot, which keeps its full width.
+    assert shapes["Series 1 name"].top < shapes["Series 1"].top
+    assert shapes["Axis"].width > SLIDE_WIDTH * 0.8
+
+
 # Text measurement: pure, conservative.
 
 
