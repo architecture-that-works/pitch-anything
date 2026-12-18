@@ -3,6 +3,7 @@ and the contrast check. A bad style fails here, so the build and the tests share
 
 import re
 from dataclasses import replace
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -21,28 +22,35 @@ from src.styles.contract import (
     Style,
     StyleError,
     StyleRegistry,
-    TextReader,
 )
 from src.styles.contrast import check_contrast
+from src.styles.faces import FontLoader, PackReader, TextReader, load_fonts
 
 STYLES_PATH = Path(__file__).parent / "styles.yaml"
 _TOP_KEYS = ("default", "families", "styles")
 # Optional: the plain family, which travels beside a brand pack's families (src/styles/packs.py).
 _PLAIN = "plain"
 _FAMILY_KEYS = ("label", *MODES)
+_FAMILY_OPTIONAL = ("fonts",)
 _HEX = re.compile(r"#[0-9A-Fa-f]{6}")
 _NAME = re.compile(r"[a-z0-9][a-z0-9-]*")
 # A font stack is inlined into CSS: nothing that could end the declaration or the block.
 _FONT = re.compile(r"[^;{}<>\\]+")
 
 
-def load_styles(reader: TextReader, path: Path = STYLES_PATH) -> StyleRegistry:
-    """The checked registry at ``path``, or StyleError naming what fails. Its optional
-    ``plain`` key names the family that travels beside a brand pack's families."""
+def load_styles(reader: PackReader, path: Path = STYLES_PATH) -> StyleRegistry:
+    """The checked registry at ``path``, or StyleError naming what fails. A family's font
+    files are read beside it. Its optional ``plain`` key names the family that travels beside
+    a brand pack's families."""
     data = read_yaml(reader, path)
     plain = data.pop(_PLAIN, None) if isinstance(data, dict) else None
     _check_keys(data, _TOP_KEYS, "the style registry")
-    registry = parse_registry(data["families"], data["styles"], data["default"])
+    registry = parse_registry(
+        data["families"],
+        data["styles"],
+        partial(load_fonts, reader, path.parent),
+        data["default"],
+    )
     if plain is not None and plain not in {f.name for f in registry.families}:
         known = ", ".join(f.name for f in registry.families)
         raise StyleError(f"plain {plain!r} is not a family; families: {known}")
@@ -58,14 +66,20 @@ def read_yaml(reader: TextReader, path: Path) -> Any:
 
 
 def parse_registry(
-    families: Any, styles: Any, default: str | None = None, by_variant: bool = False
+    families: Any,
+    styles: Any,
+    fonts: FontLoader,
+    default: str | None = None,
+    by_variant: bool = False,
 ) -> StyleRegistry:
     """The checked registry of ``families`` and ``styles`` in the shape of styles.yaml, the
-    one check every style passes. It starts in ``default``, or the first family's light style.
-    A finding names the style, or with ``by_variant`` its ``<family>/<variant>`` as a brand
-    pack's findings do; every contrast failure is one line."""
+    one check every style passes, each family's ``fonts`` read by ``fonts``. It starts in
+    ``default``, or the first family's light style. A finding names the style, or with
+    ``by_variant`` its ``<family>/<variant>`` as a brand pack's findings do; every contrast
+    failure and every font problem is one line."""
+    families = _mapping(families, "families")
     styles = _mapping(styles, "styles")
-    checked = _families(_mapping(families, "families"), styles)
+    checked = _families(families, styles)
     label = {
         getattr(f, mode): f"{f.name}/{mode}" if by_variant else getattr(f, mode)
         for f in checked
@@ -89,9 +103,15 @@ def parse_registry(
         for style in registry.styles.values()
         for failure in check_contrast(style)
     ]
+    with_fonts = []
+    for family in checked:
+        light, dark = registry.get(family.light), registry.get(family.dark)
+        faces, problems = fonts(families[family.name].get("fonts"), light, dark)
+        lines += problems
+        with_fonts.append(replace(family, fonts=faces))
     if lines:
         raise StyleError("\n".join(lines))
-    return registry
+    return replace(registry, families=tuple(with_fonts))
 
 
 def _mapping(data: Any, where: str) -> dict[Any, Any]:
@@ -100,10 +120,12 @@ def _mapping(data: Any, where: str) -> dict[Any, Any]:
     return data
 
 
-def _check_keys(data: Any, keys: tuple[str, ...], where: str) -> None:
+def _check_keys(
+    data: Any, keys: tuple[str, ...], where: str, optional: tuple[str, ...] = ()
+) -> None:
     if not isinstance(data, dict):
         raise StyleError(f"{where} must be a mapping")
-    unknown = sorted(str(k) for k in data if k not in keys)
+    unknown = sorted(str(k) for k in data if k not in keys and k not in optional)
     if unknown:
         raise StyleError(f"{where}: unknown key {unknown[0]}")
     for key in keys:
@@ -119,7 +141,7 @@ def _families(data: dict[Any, Any], styles: dict[Any, Any]) -> tuple[Family, ...
         for mode in MODES:
             if isinstance(body, dict) and body.get(mode) in (None, ""):
                 raise StyleError(f"{name}/{mode}: missing variant")
-        _check_keys(body, _FAMILY_KEYS, f"family {name}")
+        _check_keys(body, _FAMILY_KEYS, f"family {name}", _FAMILY_OPTIONAL)
         for mode in MODES:
             style = body[mode]
             if not isinstance(style, str) or style not in styles:

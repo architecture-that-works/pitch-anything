@@ -1,16 +1,19 @@
 """Brand packs (ADR-001, ADR-009): a folder outside the repository, named by path and never
 copied, holding an organisation's families in the styles.yaml shape, or the one built-in family
 it dresses (``dresses``), its marks, its signature line (``footer``) and optionally a PowerPoint
-template. A pack's families pass the one check built-in families pass; a dressed family keeps
-its built-in label and colours. Every finding is one line starting with the pack's name. Each
-mark is a named slot's file, or one file per mode, inlined as a ``data:`` URI so the built page
-stays one offline file (ADR-003); SVG and PNG only. Every read goes through the reader."""
+template. A pack's families pass the one check built-in families pass, their font files
+included (src/styles/faces.py); a dressed family keeps its built-in label, colours and fonts.
+Every finding is one line starting with the pack's name. Each mark is a named slot's file, or
+one file per mode, and each font a family names a WOFF2 file, inlined as a ``data:`` URI so the
+built page stays one offline file (ADR-003); marks are SVG and PNG only. Every read goes
+through the reader."""
 
 import base64
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
+from functools import partial
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any
 
 from src.styles.contract import (
     BUILT_IN,
@@ -21,8 +24,8 @@ from src.styles.contract import (
     Style,
     StyleError,
     StyleRegistry,
-    TextReader,
 )
+from src.styles.faces import BytesReader, PackReader, in_pack, load_fonts
 from src.styles.registry import load_styles, parse_registry, read_yaml
 
 MANIFEST = "pack.yaml"
@@ -30,16 +33,6 @@ _KEYS = ("name", "families", "styles", "dresses", "marks", "footer", "pptx_templ
 _PNG = b"\x89PNG\r\n\x1a\n"
 
 Marks = dict[str, dict[Mode, str]]
-
-
-class BytesReader(Protocol):
-    def read_bytes(self, path: Path) -> bytes: ...
-
-    def exists(self, path: Path) -> bool: ...
-
-
-class PackReader(TextReader, BytesReader, Protocol):
-    """Text for the manifest, bytes for the marks."""
 
 
 @dataclass(frozen=True)
@@ -112,8 +105,7 @@ def load_packs(
         family = built_in[plain]
         families.append(family)
         styles.update({n: builtin.get(n) for n in (family.light, family.dark)})
-    shown = plain if any(f.name == plain for f in families) else None
-    return StyleRegistry(tuple(families), styles, families[0].light, shown)
+    return StyleRegistry(tuple(families), styles, families[0].light)
 
 
 def _dress(pack: Pack, built_in: dict[str, Family], dressed: dict[str, str]) -> Family:
@@ -163,7 +155,7 @@ def _parse(reader: PackReader, folder: Path, data: dict[Any, Any], name: str) ->
     dresses = data.get("dresses")
     if dresses is not None and (not isinstance(dresses, str) or not dresses):
         raise StyleError("dresses: must name one built-in family")
-    families, styles = _own(data, dresses)
+    families, styles = _own(reader, folder, data, dresses)
     marks = load_marks(reader, folder, data.get("marks"))
     footer = data.get("footer")
     if footer is not None and not _one_line(footer):
@@ -186,7 +178,7 @@ def _parse(reader: PackReader, folder: Path, data: dict[Any, Any], name: str) ->
 
 
 def _own(
-    data: dict[Any, Any], dresses: str | None
+    reader: PackReader, folder: Path, data: dict[Any, Any], dresses: str | None
 ) -> tuple[tuple[Family, ...], Mapping[str, Style]]:
     """The families and styles a pack defines itself, checked; none when it only dresses."""
     has = {key: data.get(key) not in (None, "") for key in ("families", "styles")}
@@ -197,7 +189,12 @@ def _own(
         raise StyleError(f"{MANIFEST}: {missing} is required")
     if not has["families"]:
         return (), {}
-    registry = parse_registry(data["families"], data["styles"], by_variant=True)
+    registry = parse_registry(
+        data["families"],
+        data["styles"],
+        partial(load_fonts, reader, folder),
+        by_variant=True,
+    )
     if any(f.name == dresses for f in registry.families):
         raise StyleError(
             f"family {dresses}: is the family the pack dresses; dress it or define it"
@@ -246,15 +243,6 @@ def _mark(reader: BytesReader, folder: Path, name: Any, where: str) -> str:
     if not reader.exists(path):
         raise StyleError(f"{where}: {name}: not found")
     return _data_uri(reader.read_bytes(path), path.suffix.lower(), where)
-
-
-def in_pack(folder: Path, name: str, where: str) -> Path:
-    """``folder / name``, refused when it resolves outside the pack folder (an absolute
-    name or ``..``), so a pack can never inline a file from elsewhere on disk."""
-    path = folder / name
-    if not path.resolve().is_relative_to(folder.resolve()):
-        raise StyleError(f"{where}: {name}: is outside the pack folder")
-    return path
 
 
 def _data_uri(data: bytes, suffix: str, where: str) -> str:

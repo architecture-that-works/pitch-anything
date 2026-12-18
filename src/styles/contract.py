@@ -3,16 +3,14 @@ contrast pairs it must pass, the typed registry and its error. Brand knows nothi
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from pathlib import Path
-from typing import Literal, Protocol
+from typing import Literal
 
 COLOR = "color"
 FONT = "fontFamily"
 GRADIENT = "gradient"  # {stops: two or more #rrggbb, angle: degrees 0-360}
 OPACITY = "opacity"  # a number from 0 to 1
-OFFICE_FONT = (
-    "officeFont"  # a font Office has on Windows and macOS: a key of FONT_METRICS
-)
+# A font Office has on Windows and macOS: a key of FONT_METRICS.
+OFFICE_FONT = "officeFont"
 
 # Every token is required: the CSS custom property the page reads, and its type.
 TOKENS: dict[str, str] = {
@@ -181,11 +179,8 @@ CONTRAST_PAIRS: tuple[tuple[str, str, float], ...] = (
     ("--text", "--inset", 4.5),
     ("--title", "--bg", 4.5),
     ("--title", "--card", 4.5),  # the card's own title
-    (
-        "--bg",
-        "--bar-gradient",
-        4.5,
-    ),  # text on the bar: the contract has no on-accent token
+    # text on the bar: the contract has no on-accent token
+    ("--bg", "--bar-gradient", 4.5),
     ("--scrim-text", "--scrim", 4.5),
     ("--scrim-accent", "--scrim", 3.0),
     ("--tracker-passed", "--bg", 3.0),
@@ -238,10 +233,6 @@ class StyleError(Exception):
     the family and the missing variant."""
 
 
-class TextReader(Protocol):
-    def read_text(self, path: Path) -> str: ...
-
-
 @dataclass(frozen=True)
 class Gradient:
     """A linear gradient: two or more opaque stops, evenly spaced, at ``angle`` degrees."""
@@ -261,10 +252,19 @@ class Style:
 
 
 @dataclass(frozen=True)
+class FontFace:
+    """An inlined ``@font-face``: its name, CSS font-weight and WOFF2 ``data:`` URI."""
+
+    name: str
+    weight: str
+    uri: str
+
+
+@dataclass(frozen=True)
 class Family:
-    """A family's light and dark style, where it comes from (``built-in`` or a brand pack's
-    name), its marks: slot -> mode -> a ``data:`` URI, inlined so the page stays one file, and
-    the signature line its pack draws at the foot of content slides."""
+    """A family's light and dark style, its source (``built-in`` or a brand pack's name), its
+    marks (slot -> mode -> ``data:`` URI) and fonts (token -> FontFace), inlined so the page is
+    one file, and the signature line its pack draws at the foot of content slides."""
 
     name: str
     label: str
@@ -272,6 +272,7 @@ class Family:
     dark: str
     source: str = BUILT_IN
     marks: Mapping[str, Mapping[Mode, str]] = field(default_factory=dict)
+    fonts: Mapping[str, FontFace] = field(default_factory=dict)
     footer: str | None = None
 
 

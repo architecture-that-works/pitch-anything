@@ -5,7 +5,10 @@
 #
 # The Architecture that Works values below stand in for its design system (ADR-001) until the
 # by-reference adapter exists; that adapter fills this same shape (style name -> token values).
-# Fonts name the brand font first and fall back to system fonts; no web fonts are loaded.
+# Fonts name the brand font first and fall back to system fonts; nothing is ever linked from a
+# font service. A family may name one WOFF2 file per font token under `fonts:` (beside this file),
+# inlined into the page (src/styles/faces.py); no built-in family names one yet, so a screen
+# without the brand font shows system fonts. Neutral names system fonts only.
 default: atw-night
 # The plain family: the one built-in family a page built with a brand pack still carries, so `S`
 # reaches the plain look beside the pack's own (src/styles/packs.py, load_registry).
@@ -34,7 +37,7 @@ styles:
     --track: "#273950"
     --font-display: '"Space Grotesk", ui-sans-serif, system-ui, sans-serif'
     --font-body: "Inter, ui-sans-serif, system-ui, sans-serif"
-    --font-mono: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
+    --font-mono: '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'
     # Status marks: 3:1 on the slide and the card (ADR-008). Provisional stand-ins until the
     # Architecture that Works design system arrives (ADR-001).
     --positive: "#34D399"
@@ -70,7 +73,7 @@ styles:
     --track: "#DBDBDA"
     --font-display: '"Space Grotesk", ui-sans-serif, system-ui, sans-serif'
     --font-body: "Inter, ui-sans-serif, system-ui, sans-serif"
-    --font-mono: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
+    --font-mono: '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'
     --positive: "#14793D" # provisional until the design system arrives (ADR-001)
     --warning: "#A84F0C"
     --danger: "#B91C1C"
@@ -97,8 +100,8 @@ styles:
     --accent: "#60A5FA"
     --accent-text: "#93C5FD"
     --track: "#2E2E31"
-    --font-display: "Inter, ui-sans-serif, system-ui, sans-serif"
-    --font-body: "Inter, ui-sans-serif, system-ui, sans-serif"
+    --font-display: "ui-sans-serif, system-ui, sans-serif"
+    --font-body: "ui-sans-serif, system-ui, sans-serif"
     --font-mono: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
     --positive: "#4ADE80"
     --warning: "#FBBF24"
@@ -111,8 +114,8 @@ styles:
     --accent: "#2563EB"
     --accent-text: "#1D4ED8"
     --track: "#E7E8E9"
-    --font-display: "Inter, ui-sans-serif, system-ui, sans-serif"
-    --font-body: "Inter, ui-sans-serif, system-ui, sans-serif"
+    --font-display: "ui-sans-serif, system-ui, sans-serif"
+    --font-body: "ui-sans-serif, system-ui, sans-serif"
     --font-mono: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
     --positive: "#15803D"
     --warning: "#B45309"

@@ -46,6 +46,12 @@ class FakeReader:
         assert path == REGISTRY
         return self.text
 
+    def read_bytes(self, path: Path) -> bytes:
+        raise FileNotFoundError(path)
+
+    def exists(self, path: Path) -> bool:
+        return False
+
 
 def fixture_data() -> dict:
     return yaml.safe_load(GRADIENT.read_text(encoding="utf-8"))

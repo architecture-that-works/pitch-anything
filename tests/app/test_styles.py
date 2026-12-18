@@ -17,12 +17,21 @@ REGISTRY = Path("/styles/styles.yaml")
 
 
 class FakeReader:
-    def __init__(self, text: str) -> None:
+    """The registry's text, and the files beside it by name."""
+
+    def __init__(self, text: str, files: dict[str, bytes] | None = None) -> None:
         self.text = text
+        self.files = {REGISTRY.parent / n: data for n, data in (files or {}).items()}
 
     def read_text(self, path: Path) -> str:
         assert path == REGISTRY
         return self.text
+
+    def read_bytes(self, path: Path) -> bytes:
+        return self.files[path]
+
+    def exists(self, path: Path) -> bool:
+        return path in self.files
 
 
 def shipped() -> dict:
@@ -210,3 +219,63 @@ def test_the_page_sets_the_scrim_from_its_one_definition() -> None:
     assert css.splitlines()[0] == (
         ":root { --scrim: rgb(0 0 0 / 0.6); --scrim-mark: #FFFFFF; }"
     )
+
+
+# Fonts (src/styles/faces.py): no built-in family carries a font file yet, so every built-in
+# style shows system fonts where its brand font is not installed (#90).
+
+
+def test_no_shipped_family_carries_a_font_file_and_neutral_names_system_fonts() -> None:
+    registry = load_styles(FileSystem())
+
+    assert all(family.fonts == {} for family in registry.families)
+    for name in ("neutral-light", "neutral-dark"):
+        tokens = registry.get(name).tokens
+        assert tokens["--font-display"].startswith("ui-sans-serif")
+        assert tokens["--font-body"].startswith("ui-sans-serif")
+        assert tokens["--font-mono"].startswith("ui-monospace")
+
+
+def test_both_atw_styles_name_jetbrains_mono_first_and_fall_back_to_system_mono() -> (
+    None
+):
+    registry = load_styles(FileSystem())
+
+    for name in ("atw-night", "atw-chartroom"):
+        mono = registry.get(name).tokens["--font-mono"]
+        assert mono.startswith('"JetBrains Mono", ui-monospace')
+        assert mono.endswith("monospace")
+
+
+def test_a_built_in_family_naming_a_font_file_beside_the_registry_inlines_it() -> None:
+    data = shipped()
+    data["families"]["atw"]["fonts"] = {
+        "--font-body": {"file": "fonts/inter.woff2", "weight": "400 600"}
+    }
+    reader = FakeReader(
+        yaml.safe_dump(data, sort_keys=False), {"fonts/inter.woff2": b"wOF2body"}
+    )
+
+    registry = load_styles(reader, REGISTRY)
+
+    face = registry.families[0].fonts["--font-body"]
+    assert (face.name, face.weight) == ("Inter", "400 600")
+    assert face.uri.startswith("data:font/woff2;base64,")
+    assert registry.families[1].fonts == {}
+    css = style_css(registry)
+    assert css.splitlines()[0].startswith(
+        '@font-face { font-family: "Inter"; src: url('
+    )
+    assert css.count("@font-face") == 1
+
+
+def test_a_built_in_font_file_that_is_missing_fails_naming_the_token() -> None:
+    data = shipped()
+    data["families"]["atw"]["fonts"] = {
+        "--font-mono": {"file": "mono.woff2", "weight": 400}
+    }
+
+    with pytest.raises(StyleError) as caught:
+        load(data)
+
+    assert str(caught.value) == "fonts.--font-mono: mono.woff2: not found"
