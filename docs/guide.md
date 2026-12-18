@@ -64,6 +64,11 @@ Two YAML traps:
 - **A bare number or a bare yes is not text.** `title: 1.10` shows as 1.1 on the slide, with no
   finding, and `body: Yes` fails the check. Quote such a value: `title: "1.10"`.
 
+A slide's `title`, and the `text` of a `statement` or a `quote`, may set a word in the accent
+colour with `*word*` or strong with `**word**`, as in `text: Motion that *means* something.`
+The page and the PowerPoint export show the word without its asterisks; an asterisk with no
+partner, as in `5 * 3`, shows as written. No other field reads them.
+
 While a deck is in the making, a slide with `status: draft` or `status: review`, and every
 `brief` slide, is an open slide: the page shows who owns it and a draft note.
 `uv run pitch owners talk/deck.yaml` lists the open slides per owner, and

@@ -6,9 +6,9 @@ fields:
   - {name: role, type: str, use: "their role, or where and when it was said"}
 -->
 <figure class="quote">
-  <span class="quote-mark" aria-hidden="true">&ldquo;</span>
+  <span class="quote-mark" data-entrance="zoom" aria-hidden="true">&ldquo;</span>
   <div class="quote-body">
-    <blockquote>{{ s.text }}</blockquote>
+    <blockquote>{{ s.text|emphasis }}</blockquote>
 {% if s.cite or s.role %}    <figcaption>{% if s.cite %}<span class="quote-cite">{{ s.cite }}</span>{% endif %}{% if s.role %}<span class="quote-role">{{ s.role }}</span>{% endif %}</figcaption>
 {% endif %}  </div>
 </figure>

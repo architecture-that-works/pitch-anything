@@ -82,7 +82,7 @@ def test_each_slide_is_a_section_with_its_number_and_title() -> None:
         'data-title="Opening act" aria-label="Slide 1 of 2">'
     ) in page
     assert 'id="slide-2"' in page and 'aria-label="Slide 2 of 2"' in page
-    assert "<h1>Opening act</h1>" in page
+    assert '<h1 data-entrance="blur">Opening act</h1>' in page
 
 
 def test_optional_cover_fields_render_only_when_present() -> None:

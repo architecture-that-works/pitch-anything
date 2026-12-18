@@ -21,7 +21,7 @@ fields:
   - {name: by, type: str, use: "when the decision is needed"}
 -->
 {% set SIGNAL = {"positive": ("✓", "On track"), "warning": ("▲", "At risk"), "danger": ("✕", "Blocked")} %}<div class="execsum">
-  <h2 class="execsum-title">{{ s.title }}</h2>
+  <h2 class="execsum-title">{{ s.title|emphasis }}</h2>
 {% if s.situation or s.complication %}  <div class="execsum-context">
 {% if s.situation %}    <p><i>Situation</i>{{ s.situation }}</p>
 {% endif %}{% if s.complication %}    <p class="execsum-complication"><i><span aria-hidden="true">▲ </span>Complication</i>{{ s.complication }}</p>

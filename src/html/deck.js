@@ -65,6 +65,8 @@
     getComputedStyle(document.documentElement).getPropertyValue('--motion-count').trim());
   document.querySelectorAll('[data-enter]')
     .forEach((el) => el.style.setProperty('--enter-index', el.dataset.enter));
+  document.querySelectorAll('[data-type]')
+    .forEach((el) => el.style.setProperty('--type-index', el.dataset.type));
   // The built text is each number's final value; a count always ends on it.
   const finals = new Map();
   document.querySelectorAll('[data-count]').forEach((el) => finals.set(el, el.textContent));

@@ -5,6 +5,7 @@ EMU; colours are token names and sizes are text roles."""
 from collections.abc import Sequence
 from typing import Any
 
+from src.deck.emphasis import emphasis, plain
 from src.powerpoint.canvas import SLIDE_HEIGHT, SLIDE_WIDTH, Align, Box
 from src.powerpoint.paint import Field, Painter, Text, field_of
 
@@ -53,12 +54,21 @@ def field_text(
     return text(field_of(key), value(item, key), role, colour, align)
 
 
+# The fields that may hold emphasis: a title, and the text of a statement or a quote.
+_EMPHASIS = {"title", "text"}
+
+
 def title(slide: Any, key: str = "title", role: str = "title") -> Text | None:
-    """The field that fills the slide's title placeholder."""
+    """The field that fills the slide's title placeholder; a title or a statement's or
+    quote's text with its emphasis as spans, measured on its plain text."""
     content = value(slide, key)
     if content is None:
         return None
-    return Text(field_of(key), str(content), role, TITLE, title=True)
+    words = str(content)
+    if key not in _EMPHASIS:
+        return Text(field_of(key), words, role, TITLE, title=True)
+    spans = tuple(emphasis(words))
+    return Text(field_of(key), plain(words), role, TITLE, title=True, spans=spans)
 
 
 def heading(p: Painter, slide: Any, box: Box = CONTENT, lede: str = "body") -> Box:
