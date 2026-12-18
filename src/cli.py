@@ -2,14 +2,22 @@
 the only module that joins the deck (src/deck/), the styles (src/styles/) and the HTML output
 (src/html/).
 
-``pitch build <deck.yaml> [-o <out.html>] [--final] [--brand-pack <folder>]...`` loads the style
-registry and the deck, checks the deck strictly against its structure definition, inlines its
-pictures and clips, renders it and writes one self-contained HTML file carrying every style. With
-brand packs named (``--brand-pack``, repeatable, or else the ``brand_packs`` setting) the file
-carries only the packs' families. A clip too large to inline or online is linked instead, and
+The settings (src/config.py: pitch.yaml, then the user's own pitch.local.yaml) name the brand
+packs every command loads and the style a deck starts in; build, pptx and preflight read them.
+
+``pitch build <deck.yaml> [-o <out.html>] [--final] [--brand-pack <folder>]... [--packs-only]``
+loads the style registry and the deck, checks the deck strictly against its structure
+definition, inlines its pictures and clips, renders it and writes one self-contained HTML file
+carrying every style. With brand packs named (``--brand-pack``, repeatable, or else the
+``brand_packs`` setting) the file carries the packs' families and the built-in plain family,
+which ``--packs-only`` leaves out (src/styles/packs.py, load_registry). The page starts in
+``meta.style``, else the ``start_style`` setting, else the registry's default; a setting that
+names no loaded style stops every build and pptx run. A clip too large to inline or online is
+linked instead, and
 the build prints one line per linked clip naming the slide and what must be present when it is
 shown. A style registry or pack error prints one line per finding; a deck that cannot be read,
-an unknown ``meta.style`` or a poster or clip that cannot be read prints one line naming what
+an unknown ``meta.style`` or ``start_style`` setting or a poster or clip that cannot be read
+prints one line naming what
 fails; a deck with findings prints one line per finding, prefixed with the deck file, to stderr.
 Either way it writes nothing and exits 1. While a deck is in the making, each open slide
 (src/deck/open_slides.py) carries an owner chip and every slide a draft note. ``--final`` refuses
@@ -28,13 +36,9 @@ writes the deck's JSON Schema, built from the same definition, to FILE or to std
 ``pitch library`` lists the library and ``pitch library add`` lifts a deck's slide into it
 (src/deck/library_command.py).
 
-``pitch pptx <deck.yaml> --style <name> -o <out.pptx>`` checks the deck as the build does and
-draws it as an editable 16:9 PowerPoint file in the named built-in style (src/powerpoint/). It
-prints one line with the path, the slide count and the file size, and exits 0. An existing
-output file, an unknown style, a deck that cannot be read or has findings, a layout without a
-PowerPoint drawing or a text that does not fit its box prints one line each to stderr, writes
-nothing and exits 1. ``pitch preflight <file.pptx>`` checks a PowerPoint file before it is sent
-and writes nothing (src/preflight/command.py).
+``pitch pptx <deck.yaml> [--style <name>] -o <out.pptx>`` draws the checked deck as an editable
+PowerPoint file (src/powerpoint/command.py). ``pitch preflight <file.pptx>`` checks a PowerPoint
+file before it is sent and writes nothing (src/preflight/command.py).
 """
 
 import argparse
@@ -55,12 +59,10 @@ from src.deck.uses import resolve_and_check
 from src.files import Files, FileSystem
 from src.html.media import resolve_media
 from src.html.render import load_assets, render
-from src.powerpoint.export import export
+from src.powerpoint import command as pptx
 from src.preflight import command as preflight
-from src.styles.contract import StyleError, StyleRegistry
-from src.styles.packs import load_packs
-from src.styles.registry import load_styles
-from src.styles.tokens import resolve_tokens
+from src.styles.contract import StyleError
+from src.styles.packs import load_registry
 
 if TYPE_CHECKING:
     from src.config import Settings
@@ -80,13 +82,10 @@ def main(
     except DefinitionError as err:
         print(err, file=sys.stderr)
         return 1
-    if args.command in ("build", "preflight"):
-        # Only these verbs read the settings (.env): the other verbs run without them.
-        from src.config import settings
-
-        if args.command == "preflight":
-            return preflight.run(files, args, config or settings)
-        return _build(args, files, config or settings, library)
+    if args.command == "preflight":
+        return preflight.run(files, args, _settings(config))
+    if args.command == "build":
+        return _build(args, files, _settings(config), library)
     if args.command == "library" and args.action is None:
         return library_command.list_entries(library)
     layouts = models(load_layouts(files))
@@ -97,8 +96,18 @@ def main(
     if args.command == "owners":
         return _owners(files, args.deck, layouts, library)
     if args.command == "pptx":
-        return _pptx(args, files, layouts, library)
+        return pptx.run(args, files, _settings(config), layouts, library)
     return _schema(files, args.out, layouts, library)
+
+
+def _settings(config: Settings | None) -> Settings:
+    """``config``, or the settings read from pitch.yaml. Only build, pptx and preflight read
+    them: the other verbs run without them."""
+    if config is not None:
+        return config
+    from src.config import settings
+
+    return settings
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -134,6 +143,11 @@ def _parser() -> argparse.ArgumentParser:
         metavar="PATH",
         help="a brand pack folder, repeatable; replaces the brand_packs setting",
     )
+    build.add_argument(
+        "--packs-only",
+        action="store_true",
+        help="carry only the brand packs' families, without the built-in plain family",
+    )
     check = sub.add_parser("check", help="check a deck.yaml strictly")
     check.add_argument("deck", type=Path, help="the deck's YAML file")
     owners = sub.add_parser("owners", help="list a deck's open slides per owner")
@@ -141,14 +155,7 @@ def _parser() -> argparse.ArgumentParser:
     schema = sub.add_parser("schema", help="write the JSON Schema for decks")
     schema.add_argument("-o", "--out", type=Path, help="output file (default: stdout)")
     library_command.add_parser(sub)
-    pptx = sub.add_parser(
-        "pptx", help="draw a deck.yaml as an editable PowerPoint file in one style"
-    )
-    pptx.add_argument("deck", type=Path, help="the deck's YAML file")
-    pptx.add_argument("--style", required=True, help="a built-in style's name")
-    pptx.add_argument(
-        "-o", "--out", type=Path, required=True, help="the new .pptx; never overwritten"
-    )
+    pptx.add_parser(sub)
     preflight.add_parser(sub)
     return parser
 
@@ -157,9 +164,9 @@ def _build(
     args: argparse.Namespace, files: Files, config: Settings, library: Library
 ) -> int:
     out: Path = args.out or args.deck.parent / "build" / "deck.html"
-    packs = [Path.cwd() / p for p in args.brand_packs or config.brand_packs]
     try:
-        styles = _load_registry(files, packs)
+        packs = args.brand_packs or config.brand_packs
+        styles = load_registry(files, packs, args.packs_only)
         data = read_deck(files, args.deck)
     except (StyleError, DeckError) as err:
         print(err, file=sys.stderr)
@@ -172,7 +179,7 @@ def _build(
         return 1
     deck = to_deck(data, models(layouts))
     try:
-        start = start_style(deck, styles, args.deck)
+        start = start_style(deck, styles, args.deck, config.start_style)
         media = resolve_media(files, args.deck, out, deck)
     except DeckError as err:
         print(err, file=sys.stderr)
@@ -194,12 +201,6 @@ def _still_open(deck: Deck, name: str) -> bool:
     for slide in still_open:
         print(f"{name}: {slide.label}: {slide.reason}", file=sys.stderr)
     return bool(still_open)
-
-
-def _load_registry(files: Files, packs: list[Path]) -> StyleRegistry:
-    """The built-in styles, or only the named packs' families when any pack is named."""
-    styles = load_styles(files)
-    return load_packs(files, packs, styles) if packs else styles
 
 
 def _checked(
@@ -234,49 +235,6 @@ def _schema(files: Files, out: Path | None, layouts: Models, library: Library) -
     else:
         files.write_text(out, text)
     return 0
-
-
-_EXISTS = "{}: already exists; pptx never overwrites a file"
-
-
-def _pptx(
-    args: argparse.Namespace, files: Files, layouts: Models, library: Library
-) -> int:
-    try:
-        styles = load_styles(files)
-        data = read_deck(files, args.deck)
-    except (StyleError, DeckError) as err:
-        return _fail([str(err)])
-    if files.exists(args.out):  # fail fast; the write itself refuses too
-        return _fail([_EXISTS.format(args.out)])
-    if args.style not in styles.styles:
-        known = ", ".join(styles.names())
-        return _fail([f"style {args.style!r} is unknown; known styles: {known}"])
-    data, findings = resolve_and_check(data, library, layouts)
-    lines = [finding.message for finding in findings]
-    deck = None if lines else to_deck(data, layouts)
-    if deck is not None:
-        try:
-            drawn = export(
-                files, args.deck, deck, resolve_tokens(styles.get(args.style))
-            )
-        except DeckError as err:
-            return _fail([str(err)])
-        if drawn.data is not None:
-            try:
-                files.create_bytes(args.out, drawn.data)
-            except FileExistsError:
-                return _fail([_EXISTS.format(args.out)])
-            print(drawn.summary(args.out, len(deck.slides)), *drawn.notices, sep="\n")
-            return 0
-        lines = drawn.findings
-    return _fail([f"{args.deck.name}: {line}" for line in lines])
-
-
-def _fail(lines: list[str]) -> int:
-    for line in lines:
-        print(line, file=sys.stderr)
-    return 1
 
 
 if __name__ == "__main__":

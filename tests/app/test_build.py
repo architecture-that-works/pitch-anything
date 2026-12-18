@@ -13,6 +13,7 @@ import yaml
 from building import DECK, OUT, FakeFiles, build_text
 
 from src.cli import main
+from src.config import Settings
 from src.deck import build as first_build
 from src.deck.layouts import load_layouts
 from src.files import FileSystem
@@ -367,6 +368,48 @@ def test_a_bad_style_registry_fails_the_build_and_writes_nothing(
     assert main(["build", str(DECK)], files) == 1
     assert files.writes == {}
     assert capsys.readouterr().err == "neutral-light: token --muted is missing\n"
+
+
+# The start style setting (src/config.py; the order is src/deck/loader.py, start_style).
+
+
+def build_with(deck_text: str, config: Settings) -> tuple[int, FakeFiles]:
+    files = FakeFiles({DECK: deck_text})
+    return main(["build", str(DECK)], files, config), files
+
+
+def test_the_start_style_setting_starts_a_deck_that_names_no_style() -> None:
+    code, files = build_with(TWO_COVERS, Settings(start_style="neutral-light"))
+
+    assert code == 0
+    assert '<html lang="en" data-style="neutral-light">' in files.writes[OUT]
+    # meta.style still comes first.
+    _, files = build_with(
+        COVER.format(style="neutral-dark"), Settings(start_style="neutral-light")
+    )
+    assert '<html lang="en" data-style="neutral-dark">' in files.writes[OUT]
+
+
+def test_without_the_setting_a_deck_starts_in_the_registry_default() -> None:
+    code, files = build_with(TWO_COVERS, Settings())
+
+    assert code == 0
+    assert f'<html lang="en" data-style="{STYLES.default}">' in files.writes[OUT]
+
+
+@pytest.mark.parametrize(
+    "deck", [TWO_COVERS, COVER.format(style="neutral-dark")], ids=["no", "own style"]
+)
+def test_an_unknown_start_style_fails_with_one_line_and_writes_nothing(
+    deck: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    code, files = build_with(deck, Settings(start_style="nope"))
+
+    assert code == 1
+    assert files.writes == {}
+    assert capsys.readouterr().err == (
+        f"start_style 'nope' is unknown; known styles: {STYLE_NAMES}\n"
+    )
 
 
 GRADIENT_STYLES = Path(__file__).parent / "fixtures" / "styles" / "gradient.yaml"

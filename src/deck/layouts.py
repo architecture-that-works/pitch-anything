@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
 
-from src.deck.contract import layout_model, split_contract
+from src.deck.contract import contract_model, split_contract
 from src.deck.structure import SlideBase
 from src.files import Reader
 
@@ -58,9 +58,7 @@ def _layout(name: str, text: str) -> Layout:
     costs, so each text is worked out once per process."""
     declared, rest = split_contract(name, text)
     template = split_style(rest)
-    model = layout_model(
-        name, declared.fields, declared.budget, declared.fit, declared.backdrop
-    )
+    model = contract_model(name, declared)
     return Layout(body=template.body, css=template.css, model=model)
 
 

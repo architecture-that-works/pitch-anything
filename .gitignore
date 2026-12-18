@@ -5,6 +5,8 @@ __pycache__/
 
 # Environment
 .env
+# Your own pitch settings, over the committed pitch.yaml (brand pack paths stay off the repository)
+pitch.local.yaml
 .env.*
 !.env.example
 *.key

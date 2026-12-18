@@ -51,13 +51,27 @@ def to_deck(data: Mapping[str, Any], layouts: Mapping[str, type[SlideBase]]) -> 
     )
 
 
-def start_style(deck: Deck, styles: StyleRegistry, path: Path) -> str:
-    """The style the page starts in: ``meta.style``, or the registry's default when absent.
-    An unknown name raises DeckError naming the deck file and the known style names."""
-    style = styles.default if deck.meta.style is None else deck.meta.style
+def start_style(
+    deck: Deck, styles: StyleRegistry, path: Path, setting: str | None = None
+) -> str:
+    """The style the page starts in, the one order every command follows: ``meta.style``, else
+    the ``start_style`` setting, else the registry's default. The setting is checked whether
+    or not the deck names a style; an unknown setting or ``meta.style`` raises DeckError
+    naming it and the known style names."""
+    check_setting(styles, setting)
+    style = deck.meta.style
+    if style is None:
+        style = setting or styles.default
     if style not in styles.styles:
         known = ", ".join(styles.names())
         raise DeckError(
             f"{path.name}: meta.style {style!r} is unknown; known styles: {known}"
         )
     return style
+
+
+def check_setting(styles: StyleRegistry, setting: str | None) -> None:
+    """DeckError when the ``start_style`` setting names no style of ``styles``."""
+    if setting is not None and setting not in styles.styles:
+        known = ", ".join(styles.names())
+        raise DeckError(f"start_style {setting!r} is unknown; known styles: {known}")

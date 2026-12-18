@@ -2,6 +2,7 @@
 and the contrast check. A bad style fails here, so the build and the tests share one check."""
 
 import re
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -26,6 +27,8 @@ from src.styles.contrast import check_contrast
 
 STYLES_PATH = Path(__file__).parent / "styles.yaml"
 _TOP_KEYS = ("default", "families", "styles")
+# Optional: the plain family, which travels beside a brand pack's families (src/styles/packs.py).
+_PLAIN = "plain"
 _FAMILY_KEYS = ("label", *MODES)
 _HEX = re.compile(r"#[0-9A-Fa-f]{6}")
 _NAME = re.compile(r"[a-z0-9][a-z0-9-]*")
@@ -34,10 +37,16 @@ _FONT = re.compile(r"[^;{}<>\\]+")
 
 
 def load_styles(reader: TextReader, path: Path = STYLES_PATH) -> StyleRegistry:
-    """The checked registry at ``path``, or StyleError naming what fails."""
+    """The checked registry at ``path``, or StyleError naming what fails. Its optional
+    ``plain`` key names the family that travels beside a brand pack's families."""
     data = read_yaml(reader, path)
+    plain = data.pop(_PLAIN, None) if isinstance(data, dict) else None
     _check_keys(data, _TOP_KEYS, "the style registry")
-    return parse_registry(data["families"], data["styles"], data["default"])
+    registry = parse_registry(data["families"], data["styles"], data["default"])
+    if plain is not None and plain not in {f.name for f in registry.families}:
+        known = ", ".join(f.name for f in registry.families)
+        raise StyleError(f"plain {plain!r} is not a family; families: {known}")
+    return replace(registry, plain=plain)
 
 
 def read_yaml(reader: TextReader, path: Path) -> Any:

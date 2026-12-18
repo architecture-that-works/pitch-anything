@@ -17,6 +17,18 @@ def reset_logging():
     logging.root.handlers.clear()
 
 
+@pytest.fixture(autouse=True)
+def shipped_config(monkeypatch):
+    """Every test reads the committed pitch.yaml only: a user's own pitch.local.yaml (their
+    brand pack, their start style) never changes what a test builds."""
+    from src import config
+
+    monkeypatch.setitem(
+        config.Settings.model_config, "yaml_file", config.CONFIG_FILES[0]
+    )
+    monkeypatch.setattr(config, "settings", config.Settings())
+
+
 @pytest.fixture
 def mock_settings(monkeypatch):
     """Override settings for tests — prevents reading .env from disk."""

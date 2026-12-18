@@ -252,6 +252,24 @@ h1, h2, h3 { font-family: var(--font-display); color: var(--title); }
   white-space: nowrap;
 }
 .tracker__label { margin-left: 0.5em; }
+/* The signature line at the foot of a content slide, clear of the tracker and the slide count.
+   A deck's own line (meta.footer) shows in every style; a brand family's line is hidden unless
+   one of that family's styles is on (the page's style CSS shows it). The draft note moves up
+   above it. */
+.signature {
+  position: absolute;
+  left: calc(1.9 * var(--u));
+  bottom: calc(1.25 * var(--u));
+  max-width: calc(30 * var(--u));
+  margin: 0;
+  font: var(--t-label) var(--font-mono);
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.signature[data-family] { display: none; }
+.signature ~ .draft-note { bottom: calc(3.4 * var(--u)); }
 /* Working marks: shown only while a deck is in the making, never in a final build; placed in
    the slide, which the backdrops already position. */
 .owner-chip {

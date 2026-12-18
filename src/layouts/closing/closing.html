@@ -1,5 +1,6 @@
 <!-- contract
 backdrop: glow
+footer: false
 fields:
   - {name: kicker, type: str, use: "a short line above the title"}
   - {name: title, type: str, required: true, use: "the last word: a question or a call to act"}
@@ -12,9 +13,13 @@ fields:
     items:
       label: {type: str, required: true, use: "the text of the link"}
       url: {type: url, required: true, use: "where it points (http, https or mailto)"}
+  - {name: mark, type: bool, use: "false hides the brand emblem beside the title"}
 -->
-<div class="closing">
-{% set heading_entrance = "blur" %}{% include "_heading" %}{% if s.sub %}  <p class="lead">{{ s.sub }}</p>
+{% set emblem = s.mark is not false and marks.emblem %}<div class="closing">
+{% set heading_entrance = "blur" %}{% if emblem %}<div class="closing__head">
+  <span class="mark mark-emblem" data-entrance="zoom" aria-hidden="true"></span>
+{% endif %}{% include "_heading" %}{% if emblem %}</div>
+{% endif %}{% if s.sub %}  <p class="lead">{{ s.sub }}</p>
 {% endif %}{% if s.links %}  <p class="closing-links">{% for l in s.links %}<a href="{{ l.url }}">{{ l.label }}</a>{% endfor %}</p>
 {% endif %}{% if s.byline %}  <p class="byline">{{ s.byline }}</p>
 {% endif %}</div>
@@ -22,6 +27,10 @@ fields:
 .closing { max-width: calc(70 * var(--u)); }
 .closing .head { margin-bottom: 0.4em; }
 .closing .head h2 { line-height: 1.02; }
+/* With a brand emblem: the emblem, square, beside the heading. */
+.closing__head { display: flex; align-items: center; gap: calc(3 * var(--u)); }
+.closing__head .head { flex: 1 1 0; min-width: 0; }
+.closing .mark-emblem { flex: none; width: calc(12 * var(--u)); height: calc(12 * var(--u)); background: var(--mark-emblem) no-repeat center / contain; }
 .closing-links { display: flex; flex-wrap: wrap; gap: 0.6em 0.8em; margin: 1.6em 0 0; }
 /* Each link a pill: a border, fully rounded, in the mono font. */
 .closing-links a { font: 500 var(--t-label) var(--font-mono); color: var(--accent-text); text-decoration: none; border: 1px solid var(--card-border); border-radius: 999px; padding: 0.35em 1em; }

@@ -7,6 +7,9 @@
 # by-reference adapter exists; that adapter fills this same shape (style name -> token values).
 # Fonts name the brand font first and fall back to system fonts; no web fonts are loaded.
 default: atw-night
+# The plain family: the one built-in family a page built with a brand pack still carries, so `S`
+# reaches the plain look beside the pack's own (src/styles/packs.py, load_registry).
+plain: neutral
 
 families:
   atw:

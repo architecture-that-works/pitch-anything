@@ -67,7 +67,9 @@ def render(
     (and of the partials those include), script and every slide inlined, all deck text
     escaped. ``media`` holds each slide's resolved picture and clip, by slide number.
     The root starts in style ``start``; the page script switches it. Every layout reads
-    ``marks.<slot>``, true when a family on the page has that brand mark; never a file. Each
+    ``marks.<slot>``, true when a family on the page has that brand mark; never a file. The
+    shell draws ``signatures`` at the foot of each slide whose layout draws the signature line
+    (see ``signatures``). Each
     open slide (src/deck/open_slides.py) carries its owner chip and, while any is open, every slide
     the draft note; a deck with no open slide carries no working mark."""
     bodies = {name: t.body for name, t in assets.templates.items()}
@@ -113,7 +115,28 @@ def render(
         marks={
             slot: any(slot in f.marks for f in styles.families) for slot in MARK_SLOTS
         },
+        signatures=signatures(deck, styles),
     )
+
+
+@dataclass(frozen=True)
+class Signature:
+    """A signature line and the family it belongs to; ``None``: the deck's own, every style."""
+
+    text: str
+    family: str | None = None
+
+
+def signatures(deck: Deck, styles: StyleRegistry) -> list[Signature]:
+    """The signature lines a content slide carries: ``meta.footer`` alone, in every style, when
+    it is text; none when it is ``false``; otherwise each brand family's line, shown only while
+    one of that family's styles is on (``style_css``)."""
+    footer = deck.meta.footer
+    if footer is False:
+        return []
+    if isinstance(footer, str):
+        return [Signature(footer)]
+    return [Signature(f.footer, f.name) for f in styles.families if f.footer]
 
 
 _TAGS = {"accent": "em", "strong": "strong"}
@@ -142,21 +165,38 @@ def type_scale_css() -> str:
 
 def style_css(registry: StyleRegistry) -> str:
     """One ``:root[data-style="<name>"]`` block per style, setting every resolved token and,
-    as ``--mark-<slot>``, each mark its family carries (so a mark follows the live switch),
-    after one ``:root`` block setting the page's scrim and the type scale."""
+    as ``--mark-<slot>``, each mark its family carries from the file of the style's mode (so a
+    mark follows the live switch, ``M`` included), after one ``:root`` block setting the page's
+    scrim and the type scale. A style whose family lacks a slot another family on the page
+    has hides that slot's marks; a family's signature line shows only in its own styles."""
     scrim = rgb_alpha(SCRIM.backing, SCRIM.alpha)
     blocks = [
         f":root {{ --scrim: {scrim}; --scrim-mark: {SCRIM.mark}; }}",
         type_scale_css(),
     ]
+    carried = [s for s in MARK_SLOTS if any(s in f.marks for f in registry.families)]
     for style in registry.styles.values():
         resolved = resolve_tokens(style)
-        marks = registry.family_of(style.name)[0].marks
+        family, mode = registry.family_of(style.name)
         body = " ".join(
             [f"{token}: {_css_value(resolved, token)};" for token in resolved.values]
-            + [f'--mark-{slot}: url("{uri}");' for slot, uri in marks.items()]
+            + [
+                f'--mark-{slot}: url("{uris[mode]}");'
+                for slot, uris in family.marks.items()
+            ]
         )
-        blocks.append(f':root[data-style="{style.name}"] {{ {body} }}')
+        root = f':root[data-style="{style.name}"]'
+        blocks.append(f"{root} {{ {body} }}")
+        lacking = [f".mark-{slot}" for slot in carried if slot not in family.marks]
+        if lacking:
+            blocks.append(f"{root} :is({', '.join(lacking)}) {{ display: none; }}")
+    for family in registry.families:
+        if family.footer:
+            shown = ", ".join(
+                f':root[data-style="{name}"] .signature[data-family="{family.name}"]'
+                for name in (family.light, family.dark)
+            )
+            blocks.append(f"{shown} {{ display: block; }}")
     return "\n".join(blocks)
 
 

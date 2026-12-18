@@ -62,12 +62,13 @@ def test_the_generated_schema_rejects_each_invalid_fixture(name: str) -> None:
 
 
 def test_a_check_runs_where_the_settings_cannot_be_read() -> None:
-    """Only a build reads the settings (.env): a broken one stops no check. Takes over a
-    second: the settings come from the environment, so the check runs in a process of its own."""
+    """Only build, pptx and preflight read the settings (src/config.py): a broken one stops no
+    check. Takes over a second: PORT comes from the environment, so the check runs in a process
+    of its own."""
     run = subprocess.run(
         [sys.executable, "-m", "src.cli", "check", str(FIXTURES / "valid.yaml")],
         cwd=ROOT,
-        env={**os.environ, "BRAND_PACKS": "not a list"},
+        env={**os.environ, "PORT": "not a number"},
         capture_output=True,
         text=True,
         check=False,
@@ -152,6 +153,41 @@ def test_a_text_field_accepts_a_number_and_rejects_a_bool() -> None:
     deck["meta"]["title"] = True
     assert [f.code for f in check_deck(deck, LAYOUTS)] == ["bad-type"]
     assert not SCHEMA.is_valid(deck)
+
+
+@pytest.mark.parametrize(
+    ("meta", "slide", "valid"),
+    [
+        ({"footer": "Our line"}, {}, True),
+        ({"footer": False}, {"footer": False}, True),
+        ({"footer": True}, {}, False),
+        ({}, {"footer": True}, False),
+        ({}, {"footer": "Our line"}, False),
+    ],
+    ids=["meta text", "false", "meta true", "slide true", "slide text"],
+)
+def test_footer_is_text_or_false_in_meta_and_only_false_on_a_slide(
+    meta: dict[str, Any], slide: dict[str, Any], valid: bool
+) -> None:
+    deck = {
+        "meta": {"title": "T", **meta},
+        "slides": [{"pattern": "statement", "text": "A", **slide}],
+    }
+
+    findings = check_deck(deck, LAYOUTS)
+
+    assert (findings == []) is valid
+    assert [f.field for f in findings] == ([] if valid else ["footer"])
+    assert SCHEMA.is_valid(deck) is valid
+
+
+def test_mark_is_a_field_of_the_cover_and_the_closing_only() -> None:
+    for pattern, title in (("cover", "A"), ("closing", "B"), ("statement", None)):
+        slide = {"pattern": pattern, "mark": False}
+        slide |= {"title": title} if title else {"text": "C"}
+        deck = {"meta": {"title": "T"}, "slides": [slide]}
+
+        assert (check_deck(deck, LAYOUTS) == []) is (pattern != "statement")
 
 
 def test_two_unknown_keys_in_a_source_map_name_both_keys() -> None:
