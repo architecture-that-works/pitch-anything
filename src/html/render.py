@@ -17,7 +17,7 @@ from src.deck.numbers import figure, shown_number
 from src.deck.open_slides import open_slides
 from src.deck.structure import Deck
 from src.files import Reader
-from src.html.charts import chart
+from src.html.charts import chart, trend_chart
 from src.html.media import SlideMedia
 from src.styles.colour import rgb_alpha
 from src.styles.contract import (
@@ -80,9 +80,11 @@ def render(
         undefined=StrictUndefined,
         keep_trailing_newline=True,
     )
-    # The functions a layout calls, pure: chart geometry (charts.py) and a number as text,
-    # its figure alone or as shown with prefix and suffix (src/deck/numbers.py).
+    # The functions a layout calls, pure: chart geometry (charts.py; a trend's with its value
+    # axis and end labels) and a number as text, its figure alone or as shown with prefix and
+    # suffix (src/deck/numbers.py).
     env.globals["chart"] = chart
+    env.globals["trend_chart"] = trend_chart
     env.filters["number"] = figure
     env.filters["shown"] = shown_number
     # A title, a statement or a quote with its emphasis marked up (src/deck/emphasis.py), and
