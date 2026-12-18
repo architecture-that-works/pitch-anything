@@ -25,15 +25,11 @@ from src.powerpoint.paint import Field, Painter, Text, field_of
 _NODE = 1_188_720  # a cycle step's diameter, 1.3 in
 
 
-def _halves(box: Box, wide_first: bool) -> tuple[Box, Box]:
-    """``box`` split into a wider (three fifths) and a narrower column."""
+def _halves(box: Box) -> tuple[Box, Box]:
+    """``box`` split into a wider (three fifths) column and a narrower one after it."""
     wide = (box.w - GAP) * 3 // 5
     narrow = box.w - GAP - wide
-    if wide_first:
-        return Box(box.x, box.y, wide, box.h), Box(
-            box.right - narrow, box.y, narrow, box.h
-        )
-    return Box(box.x, box.y, narrow, box.h), Box(box.right - wide, box.y, wide, box.h)
+    return Box(box.x, box.y, wide, box.h), Box(box.right - narrow, box.y, narrow, box.h)
 
 
 def split(slide: Any, p: Painter) -> None:
@@ -92,7 +88,7 @@ def demo(slide: Any, p: Painter) -> None:
     """The poster, as a picture when the deck supplies a raster one and otherwise as a frame
     in its place, with the clip's length and location under it; what to watch beside it."""
     rest = heading(p, slide)
-    frame, side = _halves(rest, wide_first=True)
+    frame, side = _halves(rest)
     below = frame.h // 5
     poster = Box(frame.x, frame.y, frame.w, frame.h - below - GAP)
     name = field_of("poster").name
@@ -123,9 +119,10 @@ def demo(slide: Any, p: Painter) -> None:
 
 
 def cycle(slide: Any, p: Painter) -> None:
-    """The heading and every step's detail in order beside a ring of the steps' names,
-    the first at the top, round clockwise, the centre word in the middle."""
-    words, ring = _halves(CONTENT, wide_first=False)
+    """The heading and every step's detail in order in one half, a ring of the steps'
+    names in the other, the first at the top, round clockwise, the centre word in the
+    middle."""
+    words, ring = columns(CONTENT, 2)
     rest = heading(p, slide, words)
     nodes = value(slide, "nodes")
     details = [

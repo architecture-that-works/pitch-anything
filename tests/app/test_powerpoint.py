@@ -28,6 +28,7 @@ from src.deck.loader import read_deck, to_deck
 from src.deck.uses import resolve_uses
 from src.files import FileSystem
 from src.powerpoint.canvas import SLIDE_HEIGHT, SLIDE_WIDTH
+from src.powerpoint.drawings.frame import CONTENT, columns
 from src.powerpoint.export import DRAWINGS, draw_deck, export
 from src.powerpoint.look import Font, Look, look_of
 from src.powerpoint.measure import EMU_PER_PT, count_lines, measure, width
@@ -451,6 +452,30 @@ slides:
     assert {"Axis", "Target", "Target label", "X 1", "X 3"} <= {
         s.name for s in slide.shapes
     }
+
+
+def test_a_cycle_sets_its_words_and_its_ring_in_equal_halves() -> None:
+    deck = """meta: {title: Cycle}
+slides:
+  - pattern: cycle
+    title: Round
+    focus: 2
+    nodes:
+      - {name: One, detail: First.}
+      - {name: Two, detail: Second.}
+      - {name: Three, detail: Third.}
+      - {name: Four, detail: Fourth.}
+"""
+    code, files = run(deck)
+
+    assert code == 0
+    (slide,) = Presentation(io.BytesIO(files.binary[OUT])).slides
+    shapes = {s.name: s for s in slide.shapes}
+    words, ring = columns(CONTENT, 2)
+    assert (shapes["Title"].left, shapes["Title"].width) == (words.x, words.w)
+    top = shapes["Node 1"]
+    assert top.left + top.width // 2 == ring.x + ring.w // 2
+    assert min(shapes[f"Node {n}"].left for n in range(1, 5)) >= ring.x
 
 
 def colour_of(shape: Any) -> str:

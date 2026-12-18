@@ -79,8 +79,15 @@ A talk with stations names them once in `meta.journey`; a slide with `station:` 
 tracker, and the `journey` layout draws the overview.
 
 The `tabs` layout (two to five options) and the `cycle` layout (a ring of three to six steps)
-switch on a click, with no script of their own: the first tab or step is open, and a click on
-another opens it. The arrow keys still move the slides after a click.
+switch on a click, with no script of their own: the first tab is open, and a click on another
+opens it. The cycle opens the step its `focus` names (1 when left out) and lights that step's
+arc of the ring; a click on another step opens it and moves the lit arc. The `pipeline` layout
+lights the stage its `focus` names and dims the others. The arrow keys still move the slides
+after a click.
+
+On a `canvas` slide, an element of `kind: arrow` joins shapes: it runs along the middle line of
+its box toward `to` (`right`, `left`, `down` or `up`; `right` when left out) in its `stroke`
+token (`muted` when left out). A shape's `text` is its label, centred inside it.
 
 ### Start from the library
 

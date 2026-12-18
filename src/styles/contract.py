@@ -183,7 +183,7 @@ CONTRAST_PAIRS: tuple[tuple[str, str, float], ...] = (
     # text on the bar and on an accent fill (the chosen tab pill): the contract has no
     # on-accent token, so paper text sits on the accent (ADR-008)
     ("--bg", "--bar-gradient", 4.5),
-    ("--bg", "--accent", 4.5),
+    ("--bg", "--accent", 4.5),  # also the number on the lit pipeline dot
     ("--text", "--accent-fill", 4.5),  # text in a lit box, as compare's right side
     ("--scrim-text", "--scrim", 4.5),
     ("--scrim-accent", "--scrim", 3.0),

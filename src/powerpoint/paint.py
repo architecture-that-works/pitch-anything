@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 
 from src.deck.emphasis import Span
 from src.deck.structure import DeckMeta
-from src.powerpoint.canvas import Align, Box, Canvas, Ink, Kind
+from src.powerpoint.canvas import Align, Box, Canvas, Head, Ink, Kind
 from src.powerpoint.look import Look
 from src.powerpoint.measure import measure
 
@@ -154,7 +154,12 @@ class Painter:
         )
 
     def rule(
-        self, name: str, box: Box, colour: str, arrow: bool = False, dash: bool = False
+        self,
+        name: str,
+        box: Box,
+        colour: str,
+        arrow: Head | None = None,
+        dash: bool = False,
     ) -> None:
         self.canvas.rule(name, box, self.look.colour(colour), arrow, dash)
 
