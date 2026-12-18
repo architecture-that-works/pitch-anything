@@ -6,7 +6,7 @@ its points stay editable."""
 from collections.abc import Sequence
 from typing import Any
 
-from src.deck.numbers import end_label, names_fit, shown_number
+from src.deck.numbers import end_label, names_fit, shown_number, spread
 from src.powerpoint.canvas import Box, Kind
 from src.powerpoint.drawings.frame import (
     GAP,
@@ -189,26 +189,18 @@ def _ends(
     series = value(slide, "series")
     if not names_fit([line.name for line in series]):
         return None
-    order = sorted(range(len(series)), key=lambda i: lasts[i])
-    centres = [lasts[i] for i in order]
-    for k in range(1, len(centres)):
-        centres[k] = max(centres[k], centres[k - 1] + _LABEL)
-    if centres[-1] > gutter.bottom:
-        centres[-1] = gutter.bottom
-        for k in range(len(centres) - 2, -1, -1):
-            centres[k] = min(centres[k], centres[k + 1] - _LABEL)
-    if centres[0] < gutter.y:
+    centres = spread(lasts, _LABEL, gutter.y, gutter.bottom)
+    if centres is None:
         return None
-    placed: list[tuple[Text, Box]] = [None] * len(series)  # type: ignore[list-item]
-    for k, i in enumerate(order):
-        line = series[i]
+    placed: list[tuple[Text, Box]] = []
+    for n, (line, centre) in enumerate(zip(series, centres, strict=True), 1):
         colour = "--accent-text" if _colour(line, len(series)) == "--accent" else MUTED
         said = end_label(line.name, _number(slide, line.values[-1]))
-        item = Text(field_of("series", i + 1, "name"), said, "label", colour)
-        box = Box(gutter.x, centres[k] - _LABEL // 2, gutter.w, _LABEL)
+        item = Text(field_of("series", n, "name"), said, "label", colour)
+        box = Box(gutter.x, round(centre) - _LABEL // 2, gutter.w, _LABEL)
         if not p.fits(item, box):
             return None
-        placed[i] = (item, box)
+        placed.append((item, box))
     return placed
 
 

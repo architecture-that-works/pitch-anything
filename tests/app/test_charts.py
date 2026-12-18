@@ -7,7 +7,7 @@ import re
 from collections.abc import Sequence
 from itertools import pairwise
 
-from src.deck.numbers import figure, shown_number
+from src.deck.numbers import figure, shown_number, spread
 from src.html.charts import BOTTOM, END_GAP, HEIGHT, TOP, VIEWBOX, chart, trend_chart
 
 
@@ -112,15 +112,37 @@ def test_each_line_gets_an_end_label_at_its_last_point_moved_apart() -> None:
 
 
 def test_end_labels_do_not_fit_when_crowded_or_named_past_the_limit() -> None:
-    crowded = [[0, 0]] * 4
-    many = trend_chart(lines(*crowded), 2, zero=False)
     long = trend_chart(lines([1, 2], name="A name far past the limit"), 2)
+    crowded = trend_chart(lines(*([[0, 0]] * 16)), 2)
 
     assert not long.ends_fit
     assert trend_chart(lines([1, 2], name="N" * 22), 2).ends_fit  # "N…N 1" is 24
-    # Four lines at the bottom of the plot moved up from 400 still fit; the scale holds them.
-    assert many.ends_fit
-    assert not trend_chart(lines(*([[0, 0]] * 16)), 2).ends_fit
+    assert trend_chart(lines(*([[0, 0]] * 4)), 2).ends_fit
+    assert not crowded.ends_fit and crowded.ends == ()
+
+
+# One spacing rule for the page and the PowerPoint drawing (src/deck/numbers.py): both call
+# ``spread``, so they judge "the end labels fit" the same way.
+
+
+def test_spread_keeps_apart_labels_where_they_are_in_series_order() -> None:
+    assert spread([300, 100], 10, 0, 400) == [300, 100]
+    assert spread([], 10, 0, 400) == []
+
+
+def test_spread_pushes_close_labels_down_and_back_up_from_the_bottom() -> None:
+    assert spread([100, 100, 105], 10, 0, 400) == [100, 110, 120]
+    # Pushed past the bottom, the lowest returns to it and the others move up.
+    assert spread([400, 400, 395], 10, 0, 400) == [390, 400, 380]
+    moved = spread([50, 52, 51, 49], 28, 0, 400)
+    assert moved is not None
+    assert all(b - a >= 28 for a, b in pairwise(sorted(moved)))
+
+
+def test_spread_fails_when_the_labels_no_longer_fit_the_range() -> None:
+    assert spread([5, 5, 5], 10, 0, 20) == [0, 10, 20]
+    assert spread([5, 5, 5, 5], 10, 0, 20) is None
+    assert spread([50], 10, 100, 400) is None
 
 
 def test_a_sparkline_has_no_value_axis() -> None:

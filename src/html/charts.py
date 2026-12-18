@@ -9,7 +9,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any
 
-from src.deck.numbers import names_fit
+from src.deck.numbers import names_fit, spread
 
 WIDTH, HEIGHT = 1000, 400
 VIEWBOX = f"0 0 {WIDTH} {HEIGHT}"
@@ -59,24 +59,6 @@ def _ticks(low: float, high: float) -> list[float]:
                 last = max(last, first + _TICKS_MIN - 1)
                 return [round(n * step, 10) + 0.0 for n in range(first, last + 1)]
     raise AssertionError("a step of ten times the span always fits")  # pragma: no cover
-
-
-def _spread(ys: list[float]) -> tuple[list[float], bool]:
-    """``ys`` moved apart so no two are closer than ``END_GAP``, in the order given, and
-    whether they all stay within the plot's height."""
-    order = sorted(range(len(ys)), key=lambda i: ys[i])
-    moved = [ys[i] for i in order]
-    for k in range(1, len(moved)):
-        moved[k] = max(moved[k], moved[k - 1] + END_GAP)
-    if moved and moved[-1] > HEIGHT:
-        moved[-1] = HEIGHT
-        for k in range(len(moved) - 2, -1, -1):
-            moved[k] = min(moved[k], moved[k + 1] - END_GAP)
-    fit = not moved or moved[0] >= 0
-    out = [0.0] * len(ys)
-    for k, i in enumerate(order):
-        out[i] = moved[k]
-    return out, fit
 
 
 Bounds = tuple[float, float]
@@ -155,10 +137,10 @@ def trend_chart(
     ticks = _ticks(*_bounds(series, zero, target))
     bounds = (ticks[0], ticks[-1])
     drawn = _draw(series, count, bounds, target, event)
-    ends, fit = _spread([_y(line[-1], bounds) for line in series])
+    ends = spread([_y(line[-1], bounds) for line in series], END_GAP, 0, HEIGHT)
     return replace(
         drawn,
         ticks=tuple((t, _at(_y(t, bounds))) for t in ticks),
-        ends=tuple(_at(e) for e in ends),
-        ends_fit=fit and names_fit([_of(line, "name") for line in lines]),
+        ends=tuple(_at(e) for e in ends or ()),
+        ends_fit=ends is not None and names_fit([_of(line, "name") for line in lines]),
     )
