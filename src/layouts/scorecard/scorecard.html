@@ -26,7 +26,7 @@ fields:
       owner: {type: str, use: "who fixes it"}
 -->
 {% set GLYPH = {"up": "▲", "down": "▼"} %}{% set WORD = {"on-track": "on track", "at-risk": "at risk", "off-track": "off track"} %}<div class="scorecard">
-{% include "_heading" %}  <ol class="scorecard-cards">
+{% set title_role = "heading" %}{% include "_heading" %}  <ol class="scorecard-cards">
 {% for k in s.metrics %}{% set health = k.health or "on-track" %}    <li class="scorecard-card" data-health="{{ health }}" data-enter="{{ loop.index0 }}">
       <p class="scorecard-name">{{ k.name }}</p>
       <p class="scorecard-value">{{ k.value }}</p>

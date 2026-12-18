@@ -16,7 +16,7 @@ fields:
       right: {type: str, required: true, use: "the right side of this row"}
 -->
 <div class="compare">
-{% include "_heading" %}  <table class="compare-table">
+{% set title_role = "heading" %}{% include "_heading" %}  <table class="compare-table">
     <thead><tr><th scope="col">{{ s.left_label }}</th><th scope="col">{{ s.right_label }}</th></tr></thead>
     <tbody>
 {% for r in s.rows %}      <tr data-step><td>{{ r.left }}</td><td>{{ r.right }}</td></tr>

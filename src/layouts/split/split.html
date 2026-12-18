@@ -20,7 +20,7 @@ fields:
 -->
 {% set v = s.visual %}<div class="split{% if s.flip %} flip{% endif %}{% if not v %} solo{% endif %}">
   <div class="split-text">
-{% include "_heading" %}{% if s.bullets %}    <ul class="split-list">
+{% set title_role = "heading" %}{% include "_heading" %}{% if s.bullets %}    <ul class="split-list">
 {% for b in s.bullets %}      <li>{{ b }}</li>
 {% endfor %}    </ul>
 {% endif %}  </div>

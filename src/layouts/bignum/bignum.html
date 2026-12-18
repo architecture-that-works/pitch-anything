@@ -8,12 +8,14 @@ fields:
   - {name: decimals, type: int, min: 0, use: "the decimal places the number is shown with; left out, it is shown as written"}
   - {name: label, type: str, required: true, use: "what the number means, in a few words"}
   - {name: context, type: str, use: "one or two lines on why it matters"}
-# The most characters the shown number (prefix, value, suffix) may hold: as many as fit in half
-# the slide's width at the smallest role the number steps down to, title. The deck check enforces it.
+# The most characters the shown number (prefix, value, suffix) may hold. The number shrinks
+# smoothly with its length, min(26u, 40u / (chars x 0.62)), never below its size at this fit
+# (about 6.45u), so these characters still span at most 40 of the slide's 100 units, within half
+# its width. The deck check enforces it.
 fit: {value: 10}
 -->
-{% set value = s.value|number(s.decimals) %}{% set shown = s.value|shown(s.decimals, s.prefix, s.suffix) %}{% set size = "number" if shown|length <= 5 else "display" if shown|length <= 7 else "title" %}{% set profile = s.profile or deck.meta.profile %}<div class="bignum"{% if profile %} data-profile="{{ profile }}"{% endif %}>
-  <p class="bignum-num" data-size="{{ size }}" data-count="{{ value }}"{% if s.prefix %} data-prefix="{{ s.prefix }}"{% endif %}{% if s.suffix %} data-suffix="{{ s.suffix }}"{% endif %}>{{ shown }}</p>
+{% set value = s.value|number(s.decimals) %}{% set shown = s.value|shown(s.decimals, s.prefix, s.suffix) %}{% set profile = s.profile or deck.meta.profile %}<div class="bignum"{% if profile %} data-profile="{{ profile }}"{% endif %}>
+  <p class="bignum-num" style="--chars: {{ shown|length }}" data-count="{{ value }}"{% if s.prefix %} data-prefix="{{ s.prefix }}"{% endif %}{% if s.suffix %} data-suffix="{{ s.suffix }}"{% endif %}>{{ shown }}</p>
   <div class="bignum-text">
 {% if s.kicker %}    <p class="kicker">{{ s.kicker }}</p>
 {% endif %}    <p class="bignum-label">{{ s.label }}</p>
@@ -22,13 +24,13 @@ fit: {value: 10}
 </div>
 <style>
 /* The number takes at most half the content, so at most half the slide; the words keep the
-   other half less the gap. Its role steps down with its shown length (data-size): a character
-   is at most 0.62em, so the number stays within 40 units of the slide's 100 — up to 5
-   characters at number (12), 7 at display (8.2) and the contract's fit, 10, at title (5.4). */
+   other half less the gap. It is as large as fits: 26 units of the slide's 100 at most, and a
+   character is at most 0.62em, so it shrinks smoothly with its shown length (--chars, set when
+   the page is built) to stay within 40 units. It never goes below its size at the contract's
+   fit, 10 characters (6.2 = 10 x 0.62). The one font size that is not a text role: its only
+   length is the slide unit. */
 .bignum { display: grid; grid-template-columns: fit-content(50%) minmax(0, 1fr); align-items: center; gap: calc(5 * var(--u)); }
-.bignum-num { font: 700 var(--t-number)/0.85 var(--font-display); max-width: calc(50 * var(--u)); letter-spacing: -0.05em; color: var(--accent-text); font-variant-numeric: tabular-nums; white-space: nowrap; margin: 0; }
-.bignum-num[data-size="display"] { font-size: var(--t-display); }
-.bignum-num[data-size="title"] { font-size: var(--t-title); }
+.bignum-num { font-weight: 700; font-family: var(--font-display); line-height: 0.85; font-size: max(calc(40 * var(--u) / 6.2), min(calc(26 * var(--u)), calc(40 * var(--u) / (var(--chars) * 0.62)))); max-width: calc(50 * var(--u)); letter-spacing: -0.05em; color: var(--accent-text); font-variant-numeric: tabular-nums; white-space: nowrap; margin: 0; }
 .bignum-text { display: flex; flex-direction: column; gap: 0.6em; min-width: calc(37 * var(--u)); max-width: calc(45 * var(--u)); }
 .bignum-label { font: 700 var(--t-heading)/1.1 var(--font-display); color: var(--title); margin: 0; }
 .bignum-context { font-size: var(--t-body); line-height: 1.45; color: var(--muted); margin: 0; }

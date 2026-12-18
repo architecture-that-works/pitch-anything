@@ -17,7 +17,7 @@ fields:
   - {name: accepted, type: str, use: "the trade-off you chose on purpose, in one line"}
 -->
 <div class="objections">
-{% include "_heading" %}  <p class="objections-cols" aria-hidden="true"><span>The fair challenge</span><span>What we did about it</span></p>
+{% set title_role = "heading" %}{% include "_heading" %}  <p class="objections-cols" aria-hidden="true"><span>The fair challenge</span><span>What we did about it</span></p>
   <ol class="objections-list">
 {% for it in s.items %}    <li class="objections-row" data-enter="{{ loop.index0 }}">
       <p class="objections-q"><span class="objections-n">{{ loop.index }}</span>{{ it.objection }}</p>

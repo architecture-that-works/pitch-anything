@@ -32,7 +32,7 @@ fields:
       label: {type: str, use: "what happened there"}
 -->
 {% set c = chart(s.series|map(attribute="values")|list, s.x|length, s.zero is not false, s.target.value if s.target else none, s.x.index(s.event.at) if s.event else none) %}<div class="trend">
-{% include "_heading" %}  <figure class="trend-figure">
+{% set title_role = "heading" %}{% include "_heading" %}  <figure class="trend-figure">
 {% if s.series|length > 1 %}    <p class="trend-legend">{% for se in s.series %}<span class="trend-key{% if se.focal %} focal{% endif %}"><i aria-hidden="true"></i>{{ se.name }}</span>{% endfor %}</p>
 {% endif %}    <div class="trend-plot">
       <svg class="trend-svg" viewBox="{{ c.view }}" preserveAspectRatio="none" aria-hidden="true">

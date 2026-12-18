@@ -26,7 +26,7 @@ fields:
   - {name: trade_off, type: str, required: true, use: "what we give up with the recommended option"}
 -->
 <div class="options">
-{% include "_heading" %}  <table class="options-grid">
+{% set title_role = "heading" %}{% include "_heading" %}  <table class="options-grid">
     <thead>
       <tr><td></td>{% for o in s.options %}<th scope="col"{% if o.recommended %} class="options-rec"{% endif %}><b>{{ o.name }}</b>{% if o.note %}<small>{{ o.note }}</small>{% endif %}{% if o.recommended %}<em class="options-badge" data-step>Recommended</em>{% endif %}</th>{% endfor %}</tr>
     </thead>

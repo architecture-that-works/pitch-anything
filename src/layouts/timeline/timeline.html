@@ -15,7 +15,7 @@ fields:
       body: {type: str, use: "one line about it"}
 -->
 <div class="timeline">
-{% include "_heading" %}  <ol class="timeline-list">
+{% set title_role = "heading" %}{% include "_heading" %}  <ol class="timeline-list">
 {% for e in s.events %}    <li data-step>
       <span class="timeline-dot" aria-hidden="true"></span>
       <p class="timeline-when">{{ e.when }}</p>

@@ -26,7 +26,7 @@ fields:
       body: {type: str, use: "one or two lines under it"}
 -->
 <div class="scr">
-{% include "_heading" %}  <ol class="scr-row">
+{% set title_role = "heading" %}{% include "_heading" %}  <ol class="scr-row">
 {% for key, p, label in [("situation", s.situation, "Situation"), ("trigger", s.trigger, "Trigger"), ("action", s.action, "Action")] %}    <li class="scr-panel scr-{{ key }}" data-enter="{{ loop.index0 }}">
       <p class="scr-label">{{ label }}</p>
       <h3>{{ p.head }}</h3>
