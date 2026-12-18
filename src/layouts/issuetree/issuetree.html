@@ -16,7 +16,7 @@ fields:
       focus: {type: bool, use: "mark the branch the talk is about"}
 -->
 <div class="issuetree">
-{% include "_heading" %}  <div class="issuetree-tree">
+{% set title_role = "heading" %}{% include "_heading" %}  <div class="issuetree-tree">
     <p class="issuetree-root">{{ s.root }}</p>
     <ul class="issuetree-branches">
 {% for b in s.branches %}      <li class="issuetree-branch{% if b.focus %} focus{% endif %}" data-enter="{{ loop.index0 }}">

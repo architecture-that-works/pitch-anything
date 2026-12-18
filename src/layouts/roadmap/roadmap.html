@@ -19,7 +19,7 @@ fields:
       milestone: {type: bool, use: "mark it as a milestone"}
 -->
 {% set loose = s.items|selectattr("stream", "none")|list %}{% set rows = (s.streams or []) + ([none] if loose or not s.streams else []) %}<div class="roadmap">
-{% include "_heading" %}  <div class="roadmap-grid lanes-{{ s.lanes|length }}{% if s.streams %} streams{% endif %}">
+{% set title_role = "heading" %}{% include "_heading" %}  <div class="roadmap-grid lanes-{{ s.lanes|length }}{% if s.streams %} streams{% endif %}">
     {% if s.streams %}<span></span>{% endif %}{% for ln in s.lanes %}<p class="roadmap-lane{% if loop.first %} now{% endif %}">{{ ln }}</p>{% endfor %}
 {% for st in rows %}    {% if s.streams %}<p class="roadmap-stream">{{ st or "" }}</p>{% endif %}{% for ln in s.lanes %}{% set cell = s.items|selectattr("lane", "equalto", ln)|selectattr("stream", "equalto", st)|list if st else s.items|selectattr("lane", "equalto", ln)|selectattr("stream", "none")|list %}<div class="roadmap-cell{% if loop.first %} now{% endif %}">{% for it in cell %}<div class="roadmap-item{% if it.milestone %} milestone{% endif %}"><p>{% if it.milestone %}<span aria-hidden="true">◆ </span>{% endif %}{{ it.title }}</p>{% if it.note %}<small>{{ it.note }}</small>{% endif %}</div>{% endfor %}</div>{% endfor %}
 {% endfor %}  </div>

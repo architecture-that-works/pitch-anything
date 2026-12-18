@@ -1,8 +1,10 @@
 """The type scale (#77): a slide is one 16:9 box whose every text is a role of ``TEXT_ROLES``, so
 it looks the same on a laptop and a projector. The page stylesheet reads the window once, in the
 slide unit ``--u``; the page sets ``--t-<role>`` from ``TEXT_ROLES``; every font size of a layout,
-a partial and the page stylesheet is one of those roles. A title is then 5.4% of the slide's width
-at any window by construction. Checked on the CSS text and the built page, with no browser
+a partial and the page stylesheet is one of those roles. A slide title is then 5.4% (the title
+role) or, on a dense layout, 3.5% (the heading role) of the slide's width at any window by
+construction. The one exception is the bignum number, sized to fit half the slide by an expression
+whose only length is the slide unit. Checked on the CSS text and the built page, with no browser
 (ADR-012); the window sizes themselves are checked by hand."""
 
 import re
@@ -30,6 +32,21 @@ FONT_KEYWORDS = {
 RULE = re.compile(r"([^{}]+)\{([^{}]*)\}")
 FONT = re.compile(r"(?<![\w-])(font-size|font)\s*:\s*([^;}\"]+)")
 VIEWPORT = re.compile(r"\d(?:vw|vh|vmin|vmax)\b")
+# The bignum number's size: min/max/calc of unitless numbers, the slide unit and its length.
+SLIDE_UNIT_ONLY = re.compile(
+    r"(?:min\(|max\(|calc\(|var\(--u\)|var\(--chars\)|[\d.\s*/+,()-])+"
+)
+
+
+def _bignum_size(name: str, selector: str, value: str) -> bool:
+    """Whether ``value`` is the one size that is not a role: the bignum number's, whose only
+    length is the slide unit."""
+    return (
+        name == "bignum.html"
+        and selector == ".bignum-num"
+        and SLIDE_UNIT_ONLY.fullmatch(value) is not None
+        and "var(--u)" in value
+    )
 
 
 def _size(prop: str, value: str) -> str:
@@ -64,6 +81,7 @@ def font_size_findings(name: str, text: str) -> list[str]:
         for selector, body in rules
         for prop, value in FONT.findall(body)
         if _size(prop, value.strip()) not in ROLE_SIZES
+        and not _bignum_size(name, selector, value.strip())
     ]
 
 
@@ -91,6 +109,7 @@ def test_the_page_stylesheet_reads_the_window_once_in_the_slide_unit() -> None:
     assert "--u: calc(min(100vw, 100vh * 16 / 9) / 100);" in css
 
 
+BIGNUM_SIZE = "min(calc(26 * var(--u)), calc(40 * var(--u) / (var(--chars) * 0.62)))"
 # A layout or stylesheet that sizes text of its own, and the finding it fails with.
 FAILING = {
     "a size in rem": (
@@ -112,6 +131,21 @@ FAILING = {
         "own.css",
         ".own { font-size: var(--t-huge); }",
         "own.css: .own: var(--t-huge)",
+    ),
+    "the bignum size outside the bignum number": (
+        "own.html",
+        f"<style>.own p {{ font-size: {BIGNUM_SIZE}; }}</style>",
+        f"own.html: .own p: {BIGNUM_SIZE}",
+    ),
+    "a bignum size with a pixel floor": (
+        "bignum.html",
+        "<style>.bignum-num { font-size: max(40px, calc(26 * var(--u))); }</style>",
+        "bignum.html: .bignum-num: max(40px, calc(26 * var(--u)))",
+    ),
+    "a bignum size that reads the window": (
+        "bignum.html",
+        "<style>.bignum-num { font-size: min(26vw, calc(26 * var(--u))); }</style>",
+        "bignum.html: .bignum-num: min(26vw, calc(26 * var(--u)))",
     ),
     "a size in the markup": (
         "own.html",
@@ -154,4 +188,30 @@ def test_the_built_page_sets_every_role_from_the_slide_unit_with_no_maximum() ->
     # The title is 5.4% of the slide's width at any window of 640px or more.
     assert "--t-title: max(35px, calc(5.4 * var(--u)));" in page
     sizes = [_size(p, v.strip()) for p, v in FONT.findall(page)]
-    assert sizes and set(sizes) <= ROLE_SIZES
+    assert sizes
+    assert {s for s in sizes if not _bignum_size("bignum.html", ".bignum-num", s)} <= (
+        ROLE_SIZES
+    )
+
+
+def built(layout: str) -> str:
+    example = (LAYOUTS_DIR / layout / "example.yaml").read_text(encoding="utf-8")
+    code, files = build_text(example)
+    assert code == 0
+    return files.writes[OUT]
+
+
+def test_a_dense_slide_sets_its_title_as_a_heading_and_a_sparse_one_as_a_title() -> (
+    None
+):
+    cards, stats = built("cards"), built("stats")
+
+    assert '<header class="head head--heading">' in cards
+    assert "head--title" not in cards
+    assert '<header class="head head--title">' in stats
+    assert 'head--heading"' not in stats
+    for page in (cards, stats):
+        assert ".head h2 { font-size: var(--t-title);" in page
+        assert ".head--heading h2 { font-size: var(--t-heading); }" in page
+    assert TEXT_ROLES["heading"].share == 3.5
+    assert TEXT_ROLES["title"].share == 5.4

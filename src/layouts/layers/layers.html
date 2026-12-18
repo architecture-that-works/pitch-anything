@@ -72,7 +72,7 @@ fields:
 {%- set kinds = s.kinds or [] -%}
 {%- set by_rows = s.axis and s.axis.along == "rows" -%}
 <div class="layers">
-{% include "_heading" %}  <div class="layers-grid" style="grid-template-columns: auto minmax(calc(10 * var(--u)), auto) repeat({{ s.columns|length }}, minmax(0, 1fr))">
+{% set title_role = "heading" %}{% include "_heading" %}  <div class="layers-grid" style="grid-template-columns: auto minmax(calc(10 * var(--u)), auto) repeat({{ s.columns|length }}, minmax(0, 1fr))">
 {% for col in s.columns %}    <div class="layers-head" data-name="head col-{{ loop.index }}" style="grid-row: 1; grid-column: {{ loop.index + 2 }}">
       <p class="layers-head-name">{{ col.head }}</p>
 {% if col.line %}      <p class="layers-line">{{ col.line }}</p>

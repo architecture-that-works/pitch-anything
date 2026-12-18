@@ -16,7 +16,7 @@ fields:
       line: {type: str, required: true, use: "one line on what it shows"}
 -->
 <div class="demo">
-{% include "_heading" %}  <div class="demo-row">
+{% set title_role = "heading" %}{% include "_heading" %}  <div class="demo-row">
     <figure class="demo-frame{% if not m.clip %} is-missing{% endif %}"{% if m.clip %} data-clip="{{ m.clip }}" data-kind="{{ m.kind }}" tabindex="0" role="button" aria-label="Play the clip (Enter)"{% endif %}>
       <img class="demo-poster" alt="" src="{{ m.picture }}">
       <div class="demo-marks">

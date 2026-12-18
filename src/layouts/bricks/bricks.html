@@ -22,7 +22,7 @@ fields:
 {%- set RING = {"adopt": ("✓", "Adopt"), "trial": ("◐", "Trial"), "assess": ("?", "Assess"), "hold": ("⊘", "Hold")} -%}
 {%- set count = s.bricks|length -%}
 <div class="bricks">
-{% include "_heading" %}  <ul class="bricks-grid columns-{{ 3 if count > 4 else count }}">
+{% set title_role = "heading" %}{% include "_heading" %}  <ul class="bricks-grid columns-{{ 3 if count > 4 else count }}">
 {% for b in s.bricks %}    <li class="brick ring-{{ b.ring }}" data-enter="{{ loop.index0 }}">
       <p class="brick-top"><i class="brick-ring"><span aria-hidden="true">{{ RING[b.ring][0] }} </span>{{ RING[b.ring][1] }}</i>{% if b.id %}<small>{{ b.id }}</small>{% endif %}</p>
       <b class="brick-name">{{ b.name }}</b>

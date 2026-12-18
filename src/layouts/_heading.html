@@ -1,10 +1,13 @@
-{% if s.kicker or s.title %}<header class="head">
+{% if s.kicker or s.title %}<header class="head head--{{ title_role|default('title') }}">
 {% if s.kicker %}  <p class="kicker">{{ s.kicker }}</p>
 {% endif %}{% if s.title %}  <h2>{{ s.title }}</h2>
 {% endif %}{% if s.body is defined and s.body %}  <p class="head-body">{{ s.body }}</p>
 {% endif %}</header>
 {% endif %}<style>
+/* The slide title takes the title role; a dense layout sets title_role = "heading" before it
+   includes this heading, so its title leaves the slide to its content. */
 .head { display: flex; flex-direction: column; gap: 0.4em; margin-bottom: 1.6em; }
 .head h2 { font-size: var(--t-title); line-height: 1.08; letter-spacing: -0.02em; margin: 0; }
+.head--heading h2 { font-size: var(--t-heading); }
 .head-body { font-size: var(--t-body); line-height: 1.4; color: var(--muted); margin: 0; max-width: 46ch; }
 </style>

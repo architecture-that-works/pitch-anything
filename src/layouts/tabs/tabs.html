@@ -15,7 +15,7 @@ fields:
       body: {type: str, use: "one or two lines in the panel"}
 -->
 <div class="tabs">
-{% include "_heading" %}  <div class="tabs-box">
+{% set title_role = "heading" %}{% include "_heading" %}  <div class="tabs-box">
 {% for t in s.tabs %}    <input type="radio" class="tabs-radio" name="slide-{{ n }}-choice" id="slide-{{ n }}-choice-{{ loop.index }}"{% if loop.first %} checked{% endif %}>
 {% endfor %}    <div class="tabs-labels">
 {% for t in s.tabs %}      <label class="tabs-label" for="slide-{{ n }}-choice-{{ loop.index }}">{{ t.label }}</label>
