@@ -7,7 +7,7 @@ fields:
 -->
 <div class="chapter">
 {% if s.part %}  <p class="kicker">{{ s.part }}</p>
-{% endif %}  <h2>{{ s.title }}</h2>
+{% endif %}  <h2>{{ s.title|emphasis }}</h2>
   <span class="chapter-rule" aria-hidden="true"></span>
 {% if s.line %}  <p class="lead">{{ s.line }}</p>
 {% endif %}</div>

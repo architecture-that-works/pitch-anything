@@ -46,7 +46,7 @@ fields:
 {% endif %}    </div>
     <p class="trend-x">{% for label in s.x %}<span>{{ label }}</span>{% endfor %}</p>
     <table class="trend-table">
-      <caption>{{ s.title }}</caption>
+      <caption>{{ s.title|plain }}</caption>
       <tr><th scope="col"></th>{% for se in s.series %}<th scope="col">{{ se.name }}</th>{% endfor %}</tr>
 {% for label in s.x %}{% set i = loop.index0 %}      <tr><th scope="row">{{ label }}</th>{% for se in s.series %}<td>{{ se.values[i]|shown(s.decimals, s.prefix, s.suffix) }}</td>{% endfor %}</tr>
 {% endfor %}    </table>

@@ -6,7 +6,7 @@ fields:
   - {name: lessons, type: map, use: "one lesson per station name, for the mirrored close"}
 -->
 {% set j = deck.meta.journey %}{% set stations = (j.stations|reverse|list) if s.mirror else j.stations %}<div class="journey journey--{{ j.picture }}{% if s.mirror %} journey--mirror{% endif %}">
-{% if s.title %}  <h2 class="journey-title">{{ s.title }}</h2>
+{% if s.title %}  <h2 class="journey-title">{{ s.title|emphasis }}</h2>
 {% endif %}  <div class="journey-stations">
 {% for st in stations %}    <div class="journey-station" data-station="{{ st.name }}">
       <h3>{{ st.name }}</h3>

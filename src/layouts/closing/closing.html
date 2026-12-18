@@ -14,7 +14,7 @@ fields:
       url: {type: url, required: true, use: "where it points (http, https or mailto)"}
 -->
 <div class="closing">
-{% include "_heading" %}{% if s.sub %}  <p class="lead">{{ s.sub }}</p>
+{% set heading_entrance = "blur" %}{% include "_heading" %}{% if s.sub %}  <p class="lead">{{ s.sub }}</p>
 {% endif %}{% if s.links %}  <p class="closing-links">{% for l in s.links %}<a href="{{ l.url }}">{{ l.label }}</a>{% endfor %}</p>
 {% endif %}{% if s.byline %}  <p class="byline">{{ s.byline }}</p>
 {% endif %}</div>
@@ -22,6 +22,7 @@ fields:
 .closing { max-width: calc(70 * var(--u)); }
 .closing .head { margin-bottom: 0.4em; }
 .closing .head h2 { line-height: 1.02; }
-.closing-links { display: flex; flex-wrap: wrap; gap: 0.6em 1.6em; margin: 1.6em 0 0; }
-.closing-links a { font: 500 var(--t-label) var(--font-mono); color: var(--accent-text); text-decoration: none; border-bottom: 1px solid var(--track); }
+.closing-links { display: flex; flex-wrap: wrap; gap: 0.6em 0.8em; margin: 1.6em 0 0; }
+/* Each link a pill: a border, fully rounded, in the mono font. */
+.closing-links a { font: 500 var(--t-label) var(--font-mono); color: var(--accent-text); text-decoration: none; border: 1px solid var(--card-border); border-radius: 999px; padding: 0.35em 1em; }
 </style>

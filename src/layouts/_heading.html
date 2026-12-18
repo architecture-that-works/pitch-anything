@@ -1,6 +1,6 @@
 {% if s.kicker or s.title %}<header class="head head--{{ title_role|default('title') }}">
 {% if s.kicker %}  <p class="kicker">{{ s.kicker }}</p>
-{% endif %}{% if s.title %}  <h2>{{ s.title }}</h2>
+{% endif %}{% if s.title %}  <h2{% if heading_entrance is defined %} data-entrance="{{ heading_entrance }}"{% endif %}>{{ s.title|emphasis }}</h2>
 {% endif %}{% if s.body is defined and s.body %}  <p class="head-body">{{ s.body }}</p>
 {% endif %}</header>
 {% endif %}<style>

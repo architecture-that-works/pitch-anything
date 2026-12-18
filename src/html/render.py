@@ -9,8 +9,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from jinja2 import DictLoader, Environment, StrictUndefined, meta
-from markupsafe import Markup
+from markupsafe import Markup, escape
 
+from src.deck.emphasis import emphasis, plain
 from src.deck.layouts import Layout, Template, load_partials
 from src.deck.numbers import figure, shown_number
 from src.deck.open_slides import open_slides
@@ -82,6 +83,10 @@ def render(
     env.globals["chart"] = chart
     env.filters["number"] = figure
     env.filters["shown"] = shown_number
+    # A title, a statement or a quote with its emphasis marked up (src/deck/emphasis.py), and
+    # a title as plain text where it is not shown as a heading.
+    env.filters["emphasis"] = emphasised
+    env.filters["plain"] = plain
     used = list(dict.fromkeys(s.pattern for s in deck.slides))
     included = [
         name
@@ -110,6 +115,20 @@ def render(
             slot: any(slot in f.marks for f in styles.families) for slot in MARK_SLOTS
         },
     )
+
+
+_TAGS = {"accent": "em", "strong": "strong"}
+
+
+def emphasised(text: str) -> Markup:
+    """``text`` escaped, each accent span then wrapped in ``<em>`` and each strong span in
+    ``<strong>``; raw deck text is never marked safe, so ``<b>`` typed in it stays text."""
+    parts = []
+    for span in emphasis(text):
+        shown = escape(span.text)
+        tag = _TAGS.get(span.kind)
+        parts.append(Markup(f"<{tag}>{shown}</{tag}>") if tag else shown)
+    return Markup("").join(parts)
 
 
 def type_scale_css() -> str:

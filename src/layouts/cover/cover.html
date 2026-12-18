@@ -7,9 +7,9 @@ fields:
   - {name: byline, type: str, use: "who presents"}
 -->
 <div class="cover">
-{% if marks.primary %}  <span class="mark mark-primary" aria-hidden="true"></span>
+{% if marks.primary %}  <span class="mark mark-primary" data-entrance="zoom" aria-hidden="true"></span>
 {% endif %}{% if s.kicker %}  <p class="kicker">{{ s.kicker }}</p>
-{% endif %}  <h1>{{ s.title }}</h1>
+{% endif %}  <h1 data-entrance="blur">{{ s.title|emphasis }}</h1>
 {% if s.subtitle %}  <p class="lead">{{ s.subtitle }}</p>
 {% endif %}{% if s.byline %}  <p class="byline">{{ s.byline }}</p>
 {% endif %}</div>

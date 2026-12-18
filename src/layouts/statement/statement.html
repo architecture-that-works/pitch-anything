@@ -7,7 +7,7 @@ fields:
 -->
 <div class="statement">
 {% if s.kicker %}  <p class="kicker">{{ s.kicker }}</p>
-{% endif %}  <p class="statement-text">{{ s.text }}</p>
+{% endif %}  <p class="statement-text" data-entrance="blur">{{ s.text|emphasis }}</p>
 {% if s.sub %}  <p class="lead">{{ s.sub }}</p>
 {% endif %}</div>
 <style>

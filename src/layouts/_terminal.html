@@ -1,10 +1,12 @@
 {# A terminal window: `term` holds its lines, each a command after a fixed $ prompt or an
    output, and may hold a window name. Set `term` before including this partial. Text is
-   escaped by autoescape; never mark it safe. #}<div class="term">
+   escaped by autoescape; never mark it safe. Each command is typed in, in order
+   (data-entrance="type", data-type its place among the commands); each output appears whole
+   once the command above it is typed (data-entrance="after"). #}{% set typed = namespace(n=-1) %}<div class="term">
   <div class="term-bar"><span class="term-dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="term-window">{{ (term.window if term.window is defined else none) or "terminal" }}</span></div>
   <div class="term-body">
-{% for ln in term.lines %}{% if ln.cmd %}    <p class="term-line term-cmd"><span class="term-prompt">$</span> {{ ln.cmd }}</p>
-{% else %}    <p class="term-line term-out">{{ ln.out }}</p>
+{% for ln in term.lines %}{% if ln.cmd %}{% set typed.n = typed.n + 1 %}    <p class="term-line term-cmd" data-entrance="type" data-type="{{ typed.n }}"><span class="term-prompt">$</span> {{ ln.cmd }}</p>
+{% else %}    <p class="term-line term-out"{% if typed.n >= 0 %} data-entrance="after" data-type="{{ typed.n }}"{% endif %}>{{ ln.out }}</p>
 {% endif %}{% endfor %}  </div>
 </div>
 <style>
