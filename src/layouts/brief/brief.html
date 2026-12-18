@@ -7,7 +7,7 @@ fields:
   - {name: note, type: str, use: "anything else the owner should know"}
 -->
 <div class="brief">
-  <h2>{{ s.title }}</h2>
+  <h2>{{ s.title|emphasis }}</h2>
   <ul class="brief-asks">
 {% for a in s.asks %}    <li>{{ a }}</li>
 {% endfor %}  </ul>

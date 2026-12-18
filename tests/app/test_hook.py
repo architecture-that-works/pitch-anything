@@ -48,7 +48,9 @@ def test_an_artifact_hook_shows_the_terminal_partial_under_the_thesis_with_its_c
     assert '<div class="hook hook-artifact">' in section
     assert '<span class="term-window">live</span>' in section
     assert '<span class="term-prompt">$</span> make demo</p>' in section
-    assert '<p class="term-line term-out">ready</p>' in section
+    assert (
+        '<p class="term-line term-out" data-entrance="after" data-type="0">ready</p>'
+    ) in section
     assert "hook-metric" not in section
     assert page.count(".term {") == 1
 

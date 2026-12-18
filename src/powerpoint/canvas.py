@@ -21,6 +21,7 @@ from pptx.shapes.autoshape import Shape
 from pptx.slide import Slide
 from pptx.util import Emu, Pt
 
+from src.deck.emphasis import Span
 from src.styles.contract import Gradient
 
 # 16:9 at 13.333 by 7.5 inches, PowerPoint's own widescreen size.
@@ -60,13 +61,15 @@ class Box:
 
 @dataclass(frozen=True)
 class Ink:
-    """How a text is set: its font, size in points, weight, colour and alignment."""
+    """How a text is set: its font, size in points, weight, colour and alignment, and the
+    colour of an accent span."""
 
     font: str
     size: float
     bold: bool
     colour: str
     align: Align = "left"
+    accent: str | None = None
 
 
 def _rgb(colour: str) -> RGBColor:
@@ -88,14 +91,14 @@ class Canvas:
             return
         _gradient(fill, gradient)
 
-    def title(self, text: str, box: Box, ink: Ink) -> None:
-        """The slide's title placeholder, named ``Title``, holding ``text``."""
+    def title(self, spans: Sequence[Span], box: Box, ink: Ink) -> None:
+        """The slide's title placeholder, named ``Title``, holding ``spans``."""
         placeholder = self._slide.shapes.title
         if placeholder is None:
             return
         placeholder.name = "Title"
         _place(placeholder, box)
-        _set_text(placeholder, text, ink, None)
+        _set_text(placeholder, spans, ink, None)
 
     def no_title(self) -> None:
         """The title placeholder removed, for a slide without a title: no empty prompt."""
@@ -104,13 +107,16 @@ class Canvas:
             element = placeholder.element
             element.getparent().remove(element)
 
-    def text(self, name: str, text: str, box: Box, ink: Ink, link: str | None) -> None:
-        """A text box named ``name``; with ``link`` the text is a hyperlink to it."""
+    def text(
+        self, name: str, spans: Sequence[Span], box: Box, ink: Ink, link: str | None
+    ) -> None:
+        """A text box named ``name`` holding ``spans``; with ``link`` the text is a hyperlink
+        to it."""
         shape = self._slide.shapes.add_textbox(
             Emu(box.x), Emu(box.y), Emu(box.w), Emu(box.h)
         )
         shape.name = name
-        _set_text(shape, text, ink, link)
+        _set_text(shape, spans, ink, link)
 
     def shape(
         self, name: str, box: Box, kind: Kind, fill: str | None, line: str | None
@@ -229,9 +235,22 @@ def _place(shape: Shape | object, box: Box) -> None:
     shape.width, shape.height = Emu(box.w), Emu(box.h)  # type: ignore[attr-defined]
 
 
-def _set_text(shape: object, text: str, ink: Ink, link: str | None) -> None:
-    """Every paragraph of ``text`` (one per line) in ``ink``, with no inset, wrapped at the
-    box, anchored at its top and never auto-fitted."""
+def _lines(spans: Sequence[Span]) -> list[list[Span]]:
+    """The spans of each line: a span with a line break is split at it."""
+    lines: list[list[Span]] = [[]]
+    for span in spans:
+        for n, part in enumerate(span.text.split("\n")):
+            if n:
+                lines.append([])
+            if part:
+                lines[-1].append(Span(part, span.kind))
+    return lines
+
+
+def _set_text(shape: object, spans: Sequence[Span], ink: Ink, link: str | None) -> None:
+    """Every paragraph of the spans (one per line) in ``ink``, with no inset, wrapped at the
+    box, anchored at its top and never auto-fitted; one run per span, an accent one in the
+    ink's accent colour, a strong one bold."""
     frame = shape.text_frame  # type: ignore[attr-defined]
     frame.word_wrap = True
     frame.auto_size = MSO_AUTO_SIZE.NONE
@@ -239,19 +258,21 @@ def _set_text(shape: object, text: str, ink: Ink, link: str | None) -> None:
     frame.margin_left = frame.margin_right = Emu(0)
     frame.margin_top = frame.margin_bottom = Emu(0)
     frame.text = ""
-    for n, line in enumerate(text.split("\n")):
+    for n, line in enumerate(_lines(spans)):
         paragraph = frame.paragraphs[0] if n == 0 else frame.add_paragraph()
         paragraph.alignment = _ALIGN[ink.align]
         paragraph.line_spacing = 1.0
-        run = paragraph.add_run()
-        run.text = line
-        font = run.font
-        font.name = ink.font
-        font.size = Pt(ink.size)
-        font.bold = ink.bold
-        font.color.rgb = _rgb(ink.colour)
-        if link is not None:
-            run.hyperlink.address = link
+        for span in line or [Span("", "plain")]:
+            run = paragraph.add_run()
+            run.text = span.text
+            font = run.font
+            font.name = ink.font
+            font.size = Pt(ink.size)
+            font.bold = ink.bold or span.kind == "strong"
+            colour = ink.accent if span.kind == "accent" and ink.accent else ink.colour
+            font.color.rgb = _rgb(colour)
+            if link is not None:
+                run.hyperlink.address = link
 
 
 def _gradient(fill: FillFormat, gradient: Gradient) -> None:

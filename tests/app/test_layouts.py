@@ -701,11 +701,15 @@ def test_every_token_a_layout_reads_is_a_contract_or_tracker_token(path: Path) -
     used = set(re.findall(r"var\((--[\w-]+)", text))
     # A property the layout's own markup sets from the slide, as the big number's length.
     own = set(re.findall(r"(--[\w-]+): \{\{", text))
-    # Besides the contract, the page's motion names: its :root timings and the entry index
-    # the page script sets from data-enter.
+    # Besides the contract, the page's motion names: its :root timings and the entry and
+    # typing indexes the page script sets from data-enter and data-type.
     roots = re.findall(r":root \{([^}]*)\}", PAGE_CSS.read_text(encoding="utf-8"))
     assert roots
-    motion = {*re.findall(r"(--motion-[\w-]+):", "".join(roots)), "--enter-index"}
+    motion = {
+        *re.findall(r"(--motion-[\w-]+):", "".join(roots)),
+        "--enter-index",
+        "--type-index",
+    }
     # A mark slot is a property the page sets from the family's mark, never a file name.
     marks = {f"--mark-{slot}" for slot in MARK_SLOTS}
     # The slide unit and the text roles every size on a slide is set from.
@@ -762,3 +766,14 @@ def test_visible_words_leave_out_link_targets_numbers_and_choices() -> None:
 
 def test_visible_words_ignore_the_common_slide_fields() -> None:
     assert _words("quote", notes="many words " * 20, tags=["x"]) == _words("quote")
+
+
+def test_the_closing_links_are_pills_in_the_mono_font_edged_in_a_token() -> None:
+    css = load_layouts(FileSystem())["closing"].css
+    rule = re.search(r"\.closing-links a \{([^}]*)\}", css)
+
+    assert rule is not None
+    assert "var(--font-mono)" in rule[1]
+    assert "border-radius: 999px;" in rule[1]
+    assert re.search(r"border: 1px solid var\(--[\w-]+\);", rule[1])
+    assert "padding:" in rule[1]

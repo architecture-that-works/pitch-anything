@@ -6,6 +6,7 @@ A drawing names fields, text roles and tokens; never a colour, a font or a size.
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 
+from src.deck.emphasis import Span
 from src.deck.structure import DeckMeta
 from src.powerpoint.canvas import Align, Box, Canvas, Ink, Kind
 from src.powerpoint.look import Look
@@ -13,6 +14,8 @@ from src.powerpoint.measure import measure
 
 # The step a text's size is lowered by, from its role's size to its smallest.
 _STEP = 1.0
+# The colour token of an accent span.
+_ACCENT = "--accent-text"
 
 
 @dataclass(frozen=True)
@@ -64,7 +67,8 @@ def field_of(key: str, n: int | None = None, sub: str | None = None) -> Field:
 
 @dataclass(frozen=True)
 class Text:
-    """One text to place: the field it shows, the text, its role and colour token."""
+    """One text to place: the field it shows, the text, its role and colour token. A text
+    with emphasis carries its spans (src/deck/emphasis.py), and ``text`` is their plain text."""
 
     field: Field
     text: str
@@ -73,6 +77,7 @@ class Text:
     align: Align = "left"
     link: str | None = None
     title: bool = False
+    spans: tuple[Span, ...] | None = None
 
 
 @dataclass
@@ -102,12 +107,14 @@ class Painter:
             height = measure(item.text, kind.font.metrics, size, box.w)
             self.findings.append(FitFinding(item.field.path, kind.min))
         colour = self.look.colour(item.colour)
-        ink = Ink(kind.font.name, size, kind.bold, colour, item.align)
+        accent = self.look.colour(_ACCENT)
+        ink = Ink(kind.font.name, size, kind.bold, colour, item.align, accent)
         placed = Box(box.x, box.y, box.w, height)
+        spans = item.spans or (Span(item.text, "plain"),)
         if item.title:
-            self.canvas.title(item.text, placed, ink)
+            self.canvas.title(spans, placed, ink)
         else:
-            self.canvas.text(item.field.name, item.text, placed, ink, item.link)
+            self.canvas.text(item.field.name, spans, placed, ink, item.link)
         return height
 
     def stack(self, items: Sequence[Text | None], box: Box, gap: int) -> int:

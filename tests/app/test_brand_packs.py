@@ -36,6 +36,10 @@ slides:
     role: Engineer
 """
 MARK = '<span class="mark mark-primary" aria-hidden="true"></span>'
+# The cover's mark zooms in as the cover enters.
+COVER_MARK = (
+    '<span class="mark mark-primary" data-entrance="zoom" aria-hidden="true"></span>'
+)
 
 
 # An invented brand pack, written at test time into a folder outside the source tree (ADR-009: nothing of a real organisation is stored here).
@@ -150,7 +154,7 @@ def test_a_deck_builds_in_the_packs_light_and_dark_style_from_outside_the_tree(
     assert styles_in(page) == ["fernhollow-dark", "fernhollow-light"]
     assert '<html lang="en" data-style="fernhollow-light">' in page
     assert '--mark-primary: url("data:image/svg+xml;base64,' in page
-    assert '<span class="mark mark-primary" aria-hidden="true"></span>' in page
+    assert COVER_MARK in page
     data = re.search(r'id="deck-styles">(.*?)</script>', page)
     assert data is not None
     assert json.loads(data.group(1))["families"] == [

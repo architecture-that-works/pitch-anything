@@ -248,6 +248,101 @@ def test_of_the_first_layouts_only_stats_agenda_and_cards_enter_in_sequence() ->
     assert sequenced == ["agenda", "cards", "stats"]
 
 
+# Entrances (issue #92): the cover, statement and closing main line sharpens from a blur, the
+# cover's and the quote's mark zoom in, and a terminal's commands are typed in turn.
+
+ENTRANCES = """\
+meta:
+  title: Entrances
+slides:
+  - pattern: cover
+    title: Opening
+  - pattern: statement
+    text: One line.
+  - pattern: quote
+    text: Their words.
+  - pattern: closing
+    title: The last word
+  - pattern: chapter
+    title: A part
+  - pattern: stats
+    title: Numbers
+    stats:
+      - {value: 1, label: one}
+"""
+
+
+def entrances(section: str) -> list[str]:
+    return re.findall(r'data-entrance="(\w+)"', section)
+
+
+def test_the_opening_and_closing_main_lines_blur_in_and_the_marks_zoom(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "deck.yaml"
+    source.write_text(ENTRANCES, encoding="utf-8")
+    out = tmp_path / "entrances.html"
+    assert main(["build", str(source), "-o", str(out)]) == 0
+    page = out.read_text(encoding="utf-8")
+    cover, statement, quote, closing, chapter, stats = (
+        section(page, n) for n in range(1, 7)
+    )
+
+    assert '<h1 data-entrance="blur">Opening</h1>' in cover
+    assert '<p class="statement-text" data-entrance="blur">One line.</p>' in statement
+    assert '<span class="quote-mark" data-entrance="zoom"' in quote
+    assert "<blockquote>Their words.</blockquote>" in quote
+    assert '<h2 data-entrance="blur">The last word</h2>' in closing
+    assert entrances(quote) == ["zoom"]
+    assert entrances(chapter) == entrances(stats) == []
+
+
+def test_a_terminal_types_its_commands_in_turn_and_shows_each_output_after_its_command(
+    tmp_path: Path,
+) -> None:
+    terminal = example_section("terminal", tmp_path)
+
+    marks = re.findall(
+        r'class="term-line term-(cmd|out)" data-entrance="(\w+)" data-type="(\d)"',
+        terminal,
+    )
+    assert marks == [
+        ("cmd", "type", "0"),
+        ("out", "after", "0"),
+        ("cmd", "type", "1"),
+        ("out", "after", "1"),
+        ("cmd", "type", "2"),
+        ("out", "after", "2"),
+    ]
+    js = script(build(tmp_path))
+    assert "el.style.setProperty('--type-index', el.dataset.type)" in js
+
+
+def test_each_entrance_kind_is_defined_once_in_the_page_sheet_from_the_timing_names() -> (
+    None
+):
+    css = PAGE_CSS.read_text(encoding="utf-8")
+
+    for kind, frames in (
+        ("blur", "deck-blur"),
+        ("zoom", "deck-zoom"),
+        ("type", "deck-type"),
+        ("after", "deck-enter"),
+    ):
+        assert css.count(f'[data-entrance="{kind}"]') == 1, kind
+        rule = re.search(rf'\[data-entrance="{kind}"\] \{{([^}}]*)\}}', css)
+        assert rule is not None
+        assert f"animation: {frames} var(--motion-" in rule[1]
+    for frames in ("deck-blur", "deck-zoom", "deck-type"):
+        assert css.count(f"@keyframes {frames} ") == 1
+    # The final state of each kind is the element's own style: its rule only animates.
+    for rule in re.findall(r'\[data-entrance="\w+"\] \{([^}]*)\}', css):
+        assert re.findall(r"^\s*([\w-]+):", rule, re.MULTILINE) in (
+            ["animation"],
+            ["animation", "animation-delay"],
+        ), rule
+
+
 # The page script: steps before slides, jumps fully built, count-up on stage slides only.
 
 
@@ -339,7 +434,7 @@ def test_under_reduced_motion_and_print_nothing_animates_and_all_is_shown(
         block,
     )
     assert re.search(
-        r"\[data-step\], \[data-enter\] \{ opacity: 1 !important; "
+        r"\[data-step\], \[data-enter\], \[data-entrance\] \{ opacity: 1 !important; "
         r"visibility: visible !important; \}",
         block,
     )
@@ -359,6 +454,11 @@ def test_every_timing_name_is_defined_once_in_the_page_sheet() -> None:
         "--motion-step",
         "--motion-count",
         "--motion-ease",
+        "--motion-blur",
+        "--motion-zoom",
+        "--motion-type",
+        "--motion-type-gap",
+        "--motion-type-ease",
     }
     for name in names:
         assert css.count(f"{name}:") == 1
