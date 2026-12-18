@@ -1,6 +1,7 @@
 """The drawings of the layouts placed on a grid or by hand: options (options by criteria),
 roadmap (work by horizon and stream), terminal (a session in a window) and canvas (each element
-where the deck puts it, in percents of the slide)."""
+where the deck puts it, in percents of the slide: a text, a shape with its label, or an
+arrow)."""
 
 from typing import Any
 
@@ -140,20 +141,30 @@ def terminal(slide: Any, p: Painter) -> None:
 
 
 def canvas(slide: Any, p: Painter) -> None:
-    """Each element in list order, a later one on top: a shape in its fill and stroke tokens,
-    a text, or a placeholder's words in its role; the first title placeholder's words fill
-    the slide's title placeholder. An empty placeholder draws nothing in a file."""
+    """Each element in list order, a later one on top: a shape in its fill and stroke tokens
+    with its label centred inside, an arrow, a text, or a placeholder's words in its role;
+    the first title placeholder's words fill the slide's title placeholder. An empty
+    placeholder draws nothing in a file."""
     titled = False
     for n, element in enumerate(slide.elements, 1):
         box = Box(element.x * SLIDE_WIDTH // 100, element.y * SLIDE_HEIGHT // 100,
                   element.w * SLIDE_WIDTH // 100, element.h * SLIDE_HEIGHT // 100)  # fmt: skip
         where = field_of("elements", n)
+        words = value(element, "text")
+        if element.kind == "arrow":
+            _arrow(p, where.name, element, box)
+            continue
         if element.kind == "shape":
             fill, stroke = value(element, "fill"), value(element, "stroke") or "track"
             outline = _OUTLINE[value(element, "shape") or "rect"]
             p.shape(where.name, box, fill and f"--{fill}", f"--{stroke}", outline)
+            if words:
+                room = inset(box, GAP // 2)
+                middle = Box(room.x, room.y + room.h // 3, room.w, room.h - room.h // 3)
+                label = Text(field_of("elements", n, "text"), words, "body", TEXT,
+                             "center")  # fmt: skip
+                p.stack([label], middle, 0)
             continue
-        words = value(element, "text")
         if not words:
             continue
         role = (
@@ -168,3 +179,15 @@ def canvas(slide: Any, p: Painter) -> None:
         p.stack([shown], box, 0)
     if not titled:
         p.canvas.no_title()
+
+
+def _arrow(p: Painter, name: str, element: Any, box: Box) -> None:
+    """A native straight connector along the box's middle line, in its stroke token (muted
+    when left out), its triangle head at the side it points to."""
+    to = value(element, "to") or "right"
+    if to in ("right", "left"):
+        line = Box(box.x, box.y + box.h // 2, box.w, 0)
+    else:
+        line = Box(box.x + box.w // 2, box.y, 0, box.h)
+    stroke = value(element, "stroke") or "muted"
+    p.rule(name, line, f"--{stroke}", "back" if to in ("left", "up") else "forward")

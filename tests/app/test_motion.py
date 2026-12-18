@@ -178,7 +178,7 @@ def test_the_pipeline_stages_are_build_steps_in_the_deck_order(tmp_path: Path) -
     stages = example("pipeline")["slides"][0]["stages"]
 
     names = re.findall(
-        r'<li class="pipeline-stage" data-step>.*?<p class="pipeline-name">(.*?)</p>',
+        r'<li class="pipeline-stage[^"]*" data-step>.*?<p class="pipeline-name">(.*?)</p>',
         pipeline,
         re.DOTALL,
     )

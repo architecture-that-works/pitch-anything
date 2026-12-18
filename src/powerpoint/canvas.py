@@ -39,6 +39,7 @@ _SHAPES = {
 }
 Align = Literal["left", "center", "right"]
 Kind = Literal["rect", "rounded", "oval", "up", "down", "right"]
+Head = Literal["forward", "back"]
 
 
 @dataclass(frozen=True)
@@ -147,16 +148,21 @@ class Canvas:
         outline.line.width = Pt(1.5)
 
     def rule(
-        self, name: str, box: Box, colour: str, arrow: bool = False, dash: bool = False
+        self,
+        name: str,
+        box: Box,
+        colour: str,
+        arrow: Head | None = None,
+        dash: bool = False,
     ) -> None:
-        """A straight line named ``name`` from the box's top left to its bottom right,
-        ending in an arrowhead with ``arrow``, dashed with ``dash``."""
+        """A straight line named ``name`` from the box's top left to its bottom right, ending
+        in an arrowhead there with ``arrow`` ``forward``; ``back`` runs it the other way, so
+        the head is at the top left. Dashed with ``dash``."""
+        x1, y1, x2, y2 = box.x, box.y, box.right, box.bottom
+        if arrow == "back":
+            x1, y1, x2, y2 = x2, y2, x1, y1
         line = self._slide.shapes.add_connector(
-            MSO_CONNECTOR.STRAIGHT,
-            Emu(box.x),
-            Emu(box.y),
-            Emu(box.right),
-            Emu(box.bottom),
+            MSO_CONNECTOR.STRAIGHT, Emu(x1), Emu(y1), Emu(x2), Emu(y2)
         )
         line.name = name
         line.line.color.rgb = _rgb(colour)
