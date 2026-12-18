@@ -476,3 +476,19 @@ def test_an_example_built_in_atw_night_carries_its_layouts_backdrop(
         assert value is not None and value.group(1).startswith("rgb("), token
         assert not value.group(1).endswith("/ 0)"), token
     assert "--deep: #071528;" in night.group(1)
+
+
+def test_the_library_deck_carries_no_font_face_and_requests_nothing_from_outside(
+    tmp_path: Path,
+) -> None:
+    # No built-in family names a font file yet (#90): its styles show system fonts.
+    out = tmp_path / "deck.html"
+
+    code = main(["build", str(ROOT / "src/library/deck.yaml"), "-o", str(out)])
+
+    assert code == 0
+    page = out.read_text(encoding="utf-8")
+    assert "@font-face" not in page
+    # What a page loads, as against a link the audience may follow (the closing slide's).
+    loads = r"""(url\(|src=|<link[^>]*href=|@import\s*)["']?(https?:)?//"""
+    assert not re.search(loads, page)

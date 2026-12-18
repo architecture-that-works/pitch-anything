@@ -2,6 +2,7 @@
 the build option or the setting, whose families pass the built-in check and replace the
 built-in ones in the page; a failing pack stops the build naming the pack."""
 
+import base64
 import json
 import re
 from pathlib import Path
@@ -74,30 +75,47 @@ SVG = (
     b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle r="4"/></svg>'
 )
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 16
+# Invented font files: only the WOFF2 signature makes a file a font to the check.
+WOFF2 = b"wOF2" + b"\x00" * 12
+FONT_FILES = {
+    "display.woff2": WOFF2,
+    "display.woff": b"wOFF" + b"\x00" * 12,
+    "display.ttf": WOFF2,
+    "huge.woff2": b"wOF2" + b"\x00" * (128 * 1024),
+}
+BRAND_FONT = '"Fernhollow Sans", ui-sans-serif, system-ui, sans-serif'
 
 
 def write_pack(root: Path, **switches: Any) -> Path:
     """The Fernhollow Studio pack in ``root/fernhollow``; returns the folder. Switches:
     ``weak_accent``, ``no_dark``, ``unknown_key`` (bool), ``mark`` (the primary mark's file),
-    ``template`` (the template file the manifest names) and ``family`` (the family id)."""
+    ``template`` (the template file the manifest names), ``family`` (the family id),
+    ``fonts`` (the family's fonts mapping), ``display`` (both styles' display stack) and
+    ``dark_display`` (the dark style's display stack)."""
     weak_accent = switches.get("weak_accent", False)
     no_dark = switches.get("no_dark", False)
     mark = switches.get("mark", "mark.svg")
     template = switches.get("template", "template.pptx")
     family = switches.get("family", "fernhollow")
+    display = switches.get("display", FONT)
     folder = root / "fernhollow"
     folder.mkdir(parents=True)
     light = {**LIGHT, "--accent-text": WEAK_ACCENT_TEXT} if weak_accent else LIGHT
+    light = {**light, "--font-display": display}
+    dark = {**DARK, "--font-display": switches.get("dark_display", display)}
     variants = {"light": f"{family}-light", "dark": f"{family}-dark"}
     if no_dark:
         del variants["dark"]
+    fonts = {"fonts": switches["fonts"]} if "fonts" in switches else {}
     manifest: dict = {
         "name": "fernhollow-studio",
-        "families": {family: {"label": "Fernhollow Studio", **variants}},
+        "families": {family: {"label": "Fernhollow Studio", **variants, **fonts}},
         "styles": {f"{family}-light": light}
-        | ({} if no_dark else {f"{family}-dark": DARK}),
+        | ({} if no_dark else {f"{family}-dark": dark}),
         "marks": {"primary": mark},
     }
+    for name, data in FONT_FILES.items():
+        (folder / name).write_bytes(data)
     manifest["pptx_template"] = template
     (folder / "template.pptx").write_bytes(b"PK\x03\x04 placeholder")
     if switches.get("unknown_key", False):
@@ -412,4 +430,162 @@ def test_a_template_outside_the_pack_folder_fails_naming_the_pack(
 
     assert _failure(tmp_path, capsys, pack) == [
         "fernhollow-studio: pptx_template: ../secret.pptx: is outside the pack folder"
+    ]
+
+
+# Fonts (src/styles/faces.py): a pack's family names a WOFF2 file per font token, inlined into
+# the page as an @font-face rule (ADR-003); every problem is one line naming the pack.
+
+
+def font_faces(page: str) -> list[str]:
+    return re.findall(r"@font-face \{[^}]*\}", page)
+
+
+def _display(file: str = "display.woff2", weight: Any = 700) -> dict:
+    return {"--font-display": {"file": file, "weight": weight}}
+
+
+def test_a_pack_font_file_is_inlined_as_one_font_face_and_nothing_is_linked(
+    tmp_path: Path,
+) -> None:
+    pack = write_pack(tmp_path / "p", fonts=_display(), display=BRAND_FONT)
+
+    code, _, out = build(tmp_path, "--brand-pack", str(pack))
+
+    assert code == 0
+    page = out.read_text(encoding="utf-8")
+    assert font_faces(page) == [
+        '@font-face { font-family: "Fernhollow Sans"; src: url("data:font/woff2;base64,'
+        + base64.b64encode(WOFF2).decode("ascii")
+        + '") format("woff2"); font-weight: 700; font-style: normal; }'
+    ]
+    assert "http://" not in page and "https://" not in page
+
+
+def test_a_weight_range_is_written_as_the_faces_weight_range(tmp_path: Path) -> None:
+    pack = write_pack(
+        tmp_path / "p", fonts=_display(weight="400 600"), display=BRAND_FONT
+    )
+
+    code, _, out = build(tmp_path, "--brand-pack", str(pack))
+
+    assert code == 0
+    [face] = font_faces(out.read_text(encoding="utf-8"))
+    assert "font-weight: 400 600;" in face
+
+
+def test_a_pack_without_fonts_and_the_built_in_styles_carry_no_font_face(
+    tmp_path: Path,
+) -> None:
+    code, _, out = build(tmp_path, "--brand-pack", str(write_pack(tmp_path / "p")))
+    assert code == 0 and font_faces(out.read_text(encoding="utf-8")) == []
+
+    code, _, out = build(tmp_path)
+    assert code == 0 and font_faces(out.read_text(encoding="utf-8")) == []
+
+
+@pytest.mark.parametrize(
+    ("switches", "message"),
+    [
+        (
+            {"fonts": _display("missing.woff2")},
+            "fernhollow-studio: fonts.--font-display: missing.woff2: not found",
+        ),
+        (
+            {"fonts": _display("display.woff")},
+            "fernhollow-studio: fonts.--font-display: display.woff: is not a WOFF2 file",
+        ),
+        (
+            {"fonts": _display("display.ttf")},
+            "fernhollow-studio: fonts.--font-display: display.ttf: is not a WOFF2 file",
+        ),
+        (
+            {"fonts": _display("huge.woff2")},
+            (
+                "fernhollow-studio: fonts.--font-display: huge.woff2: is 129 KB, over the"
+                " 128 KB limit"
+            ),
+        ),
+        (
+            {"fonts": _display("../secret.woff2")},
+            (
+                "fernhollow-studio: fonts.--font-display: ../secret.woff2: is outside the"
+                " pack folder"
+            ),
+        ),
+        (
+            {
+                "fonts": _display(),
+                "display": BRAND_FONT,
+                "dark_display": "Other, sans-serif",
+            },
+            (
+                "fernhollow-studio: fonts.--font-display: the light and dark styles start"
+                " the stack with different names"
+            ),
+        ),
+        (
+            {"fonts": {"--font-display": {"file": "display.woff2", "style": "italic"}}},
+            (
+                "fernhollow-studio: fonts.--font-display: must be a mapping of exactly file"
+                " and weight"
+            ),
+        ),
+        (
+            {"fonts": {"--font-serif": {"file": "display.woff2", "weight": 400}}},
+            (
+                "fernhollow-studio: fonts: unknown token --font-serif; tokens:"
+                " --font-display, --font-body, --font-mono"
+            ),
+        ),
+        (
+            {"fonts": _display(weight="bold")},
+            (
+                "fernhollow-studio: fonts.--font-display: weight must be one from 1 to 1000"
+                " or \"<low> <high>\", got 'bold'"
+            ),
+        ),
+        (
+            {"fonts": _display(weight="600 400")},
+            (
+                "fernhollow-studio: fonts.--font-display: weight must be one from 1 to 1000"
+                " or \"<low> <high>\", got '600 400'"
+            ),
+        ),
+    ],
+    ids=[
+        "missing",
+        "woff",
+        "suffix",
+        "too big",
+        "outside",
+        "names differ",
+        "face key",
+        "token",
+        "weight word",
+        "weight order",
+    ],
+)
+def test_a_bad_pack_font_fails_with_one_line_naming_the_pack(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], switches: dict, message: str
+) -> None:
+    (tmp_path / "p").mkdir()
+    (tmp_path / "p" / "secret.woff2").write_bytes(WOFF2)
+
+    assert _failure(tmp_path, capsys, write_pack(tmp_path / "p", **switches)) == [
+        message
+    ]
+
+
+def test_two_font_problems_are_two_lines_each_naming_the_pack(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fonts = {
+        "--font-display": {"file": "missing.woff2", "weight": 700},
+        "--font-mono": {"file": "display.woff", "weight": 400},
+    }
+
+    assert _failure(tmp_path, capsys, write_pack(tmp_path / "p", fonts=fonts)) == [
+        "fernhollow-studio: fonts.--font-display: missing.woff2: not found",
+        "fernhollow-studio: fonts.--font-mono: display.woff: is not a WOFF2 file",
     ]

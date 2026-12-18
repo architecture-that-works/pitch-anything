@@ -25,6 +25,7 @@ from src.styles.contract import (
     OPACITY_OF,
     SCRIM,
     TEXT_ROLES,
+    FontFace,
     Gradient,
     StyleRegistry,
 )
@@ -143,9 +144,13 @@ def type_scale_css() -> str:
 def style_css(registry: StyleRegistry) -> str:
     """One ``:root[data-style="<name>"]`` block per style, setting every resolved token and,
     as ``--mark-<slot>``, each mark its family carries (so a mark follows the live switch),
-    after one ``:root`` block setting the page's scrim and the type scale."""
+    after one ``:root`` block setting the page's scrim and the type scale. First, one
+    ``@font-face`` per font file a family on the page carries, inlined (ADR-003): a style
+    shows it through its own font stack, which starts with the face's name."""
     scrim = rgb_alpha(SCRIM.backing, SCRIM.alpha)
+    faces = dict.fromkeys(face for f in registry.families for face in f.fonts.values())
     blocks = [
+        *(_font_face(face) for face in faces),
         f":root {{ --scrim: {scrim}; --scrim-mark: {SCRIM.mark}; }}",
         type_scale_css(),
     ]
@@ -158,6 +163,13 @@ def style_css(registry: StyleRegistry) -> str:
         )
         blocks.append(f':root[data-style="{style.name}"] {{ {body} }}')
     return "\n".join(blocks)
+
+
+def _font_face(face: FontFace) -> str:
+    return (
+        f'@font-face {{ font-family: "{face.name}"; src: url("{face.uri}") format("woff2"); '
+        f"font-weight: {face.weight}; font-style: normal; }}"
+    )
 
 
 def _css_value(resolved: ResolvedTokens, token: str) -> str:
