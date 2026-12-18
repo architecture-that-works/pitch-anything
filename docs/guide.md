@@ -211,7 +211,8 @@ shape is a native shape, and `notes` become the speaker notes. A shape is named 
 (`Title`, `Kicker`, `Card 2 body`), and the names are the same in every style. The file names
 each style's Office font (`--font-display-fallback`, `--font-body-fallback`,
 `--font-mono-fallback`; Arial and Courier New by default), so it looks the same without the
-style's own fonts. A raster poster or `split` image (PNG, JPEG, GIF) becomes a picture. Any other
+style's own fonts; the fonts a family carries for the page (see
+[Fonts](#fonts)) are never embedded in the file (ADR-003). A raster poster or `split` image (PNG, JPEG, GIF) becomes a picture. Any other
 format (SVG, WebP) is drawn as a frame in its place and named in a notice.
 
 The slide is filled from `--bg-gradient` alone, a flat colour in every built-in style. The
@@ -283,6 +284,7 @@ into a temporary folder at run time (`write_pack` in `tests/app/test_brand_packs
 ~/brands/fernhollow/          # anywhere outside the repository
 ├── pack.yaml                 # the manifest (required)
 ├── mark.svg                  # the primary mark (optional)
+├── fernhollow-sans.woff2     # a font the family names (optional)
 └── template.pptx             # a PowerPoint template (optional)
 ```
 
@@ -295,6 +297,8 @@ families:                        # required: at least one family
     label: Fernhollow Studio
     light: fernhollow-light
     dark: fernhollow-dark
+    fonts:                       # optional: font token -> one WOFF2 file in the pack
+      --font-display: { file: fernhollow-sans.woff2, weight: "500 700" }
 styles:                          # required: every style of those families
   fernhollow-light:
     --bg: "#FFFFFF"
@@ -304,7 +308,7 @@ styles:                          # required: every style of those families
     --accent: "#337D5A"
     --accent-text: "#2A5F46"
     --track: "#D9DED9"
-    --font-display: "ui-sans-serif, system-ui, sans-serif"
+    --font-display: '"Fernhollow Sans", ui-sans-serif, system-ui, sans-serif'
     --font-body: "ui-sans-serif, system-ui, sans-serif"
     --font-mono: "ui-monospace, Menlo, Consolas, monospace"
   fernhollow-dark:
@@ -315,7 +319,7 @@ styles:                          # required: every style of those families
     --accent: "#5FC49A"
     --accent-text: "#8FDAB8"
     --track: "#24372E"
-    --font-display: "ui-sans-serif, system-ui, sans-serif"
+    --font-display: '"Fernhollow Sans", ui-sans-serif, system-ui, sans-serif'
     --font-body: "ui-sans-serif, system-ui, sans-serif"
     --font-mono: "ui-monospace, Menlo, Consolas, monospace"
 marks:                           # optional: slot -> file in the pack, SVG or PNG
@@ -356,6 +360,16 @@ finding in this form:
 fernhollow-studio: fernhollow/light: --accent-text on --bg is 3.34:1, needs 4.5:1
 fernhollow-studio: fernhollow/dark: missing variant
 fernhollow-studio: pptx_template: template.pptx: not found
+fernhollow-studio: fonts.--font-display: fernhollow-sans.woff2: not found
+```
+
+A family's [fonts](#fonts) are checked too, each font token on its own line:
+
+```text
+fernhollow-studio: fonts.--font-display: fernhollow-sans.woff2: not found
+fernhollow-studio: fonts.--font-display: fernhollow-sans.woff2: is not a WOFF2 file
+fernhollow-studio: fonts.--font-display: fernhollow-sans.woff2: is 140 KB, over the 128 KB limit
+fernhollow-studio: fonts.--font-display: the light and dark styles start the stack with different names
 ```
 
 ### Marks
@@ -369,6 +383,38 @@ slot with no mark renders nothing.
 
 In a layout, `{% if marks.primary %}` tells whether a family on the page has that mark. The CSS
 property `--mark-primary` paints it for the current style.
+
+### Fonts
+
+A family may carry its own fonts, so the deck shows the same type on any screen, also without
+the font installed and without a network. Under the family's optional `fonts` key, name one
+WOFF2 file for any of the font tokens `--font-display`, `--font-body` and `--font-mono`:
+
+- `file` is relative to the pack folder (the folder of `styles.yaml` for a built-in family). A
+  name that resolves outside it is refused, as a mark's is.
+- `weight` is the CSS font-weight the file covers: one weight (`700`) or, for a variable font,
+  a range (`"500 700"`). Name the range of the weights the text roles use: display, title,
+  heading and number text is bold, the rest regular.
+- One file per token, upright only. Subset and compress the file before you add it; the build
+  inlines it as it is.
+
+The build writes each file into the page as an `@font-face` rule with the file inlined as a
+`data:` URI, so the page stays one offline file (ADR-003); no font is ever linked from a font
+service. The face takes the first name of that token's stack in the family's styles
+(`"Fernhollow Sans"` above), so the stack shows it with no other change, and falls back to the
+names after it while the page loads. The family's light and dark styles must start that stack
+with the same name.
+
+A file must exist, be a WOFF2 file (the `.woff2` suffix and the WOFF2 signature) and be at most
+**128 KB** (`FONT_MAX_KB` in `src/styles/contract.py`). A family that names no file shows the
+fonts its stacks name where they are installed, and system fonts elsewhere. No built-in family
+names a font file yet, so the built-in styles show system fonts where their brand font is not
+installed.
+
+The page grows by about **4/3 of each font file's size**, as base64 takes four characters for
+every three bytes: a 60 KB file adds about 80 KB, and three 100 KB files about 400 KB. Only the
+fonts of the families on the page are inlined, so with a pack named only the pack's fonts are.
+The PowerPoint export never embeds them; it names the `-fallback` Office fonts instead.
 
 ### The PowerPoint template
 
@@ -402,7 +448,8 @@ the path.
 When a pack is named, the built file carries **only the packs' families**. The live switch
 (`S` for the family, `M` for light and dark) moves between those families only. The deck
 starts in the first pack family's light style. A `meta.style` in the deck must therefore name
-one of the pack's styles. With no pack named, the build carries the built-in families.
+one of the pack's styles. With no pack named, the build carries the built-in families. The page
+carries the [fonts](#fonts) of exactly those families.
 
 ## Add a layout
 
@@ -524,6 +571,11 @@ styles under `styles`.
   on the slide, a card or an inset is judged at each `--bg-gradient` stop as it is and at its
   lightest and darkest backdrop point, with the layers composited there named in the message
   (`--muted on --bg with --glow is 3.68:1, needs 4.5:1`).
+- Each font token is a font stack: name the brand font first and end on system fonts, so a
+  screen without the brand font still shows the deck. A family may carry its fonts under the
+  optional `fonts` key, one WOFF2 file per token of at most 128 KB beside `styles.yaml`, inlined
+  into the page; see [Fonts](#fonts) for the key, its checks and by how much it grows the page.
+  A family with no `fonts` key, such as neutral, stays on the fonts its stacks name.
 - Nothing else changes: the build carries the new family, and `S` reaches it.
 
 ```bash

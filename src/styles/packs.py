@@ -1,38 +1,25 @@
 """Brand packs (ADR-001, ADR-009): a folder outside the repository, named by path and never
 copied, holding an organisation's families in the styles.yaml shape, its marks and optionally a
-PowerPoint template. A pack's families pass the one check built-in families pass; every finding
-is one line starting with the pack's name. Each mark is a named slot's file, inlined as a
-``data:`` URI so the built page stays one offline file (ADR-003); SVG and PNG only. Every read
-goes through the reader."""
+PowerPoint template. A pack's families pass the one check built-in families pass, their font
+files included (src/styles/faces.py); every finding is one line starting with the pack's name.
+Each mark is a named slot's file, and each font a family names a WOFF2 file, inlined as a
+``data:`` URI so the built page stays one offline file (ADR-003); marks are SVG and PNG only.
+Every read goes through the reader."""
 
 import base64
 from dataclasses import replace
+from functools import partial
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any
 
-from src.styles.contract import (
-    BUILT_IN,
-    MARK_SLOTS,
-    StyleError,
-    StyleRegistry,
-    TextReader,
-)
+from src.styles.contract import BUILT_IN, MARK_SLOTS, StyleError, StyleRegistry
+from src.styles.faces import BytesReader, PackReader, in_pack, load_fonts
 from src.styles.registry import parse_registry, read_yaml
 
 MANIFEST = "pack.yaml"
 _REQUIRED = ("name", "families", "styles")
 _KEYS = (*_REQUIRED, "marks", "pptx_template")
 _PNG = b"\x89PNG\r\n\x1a\n"
-
-
-class BytesReader(Protocol):
-    def read_bytes(self, path: Path) -> bytes: ...
-
-    def exists(self, path: Path) -> bool: ...
-
-
-class PackReader(TextReader, BytesReader, Protocol):
-    """Text for the manifest, bytes for the marks."""
 
 
 def load_packs(
@@ -97,7 +84,12 @@ def _parse(reader: PackReader, folder: Path, data: dict[Any, Any]) -> StyleRegis
     for key in _REQUIRED:
         if data.get(key) in (None, ""):
             raise StyleError(f"{MANIFEST}: {key} is required")
-    registry = parse_registry(data["families"], data["styles"], by_variant=True)
+    registry = parse_registry(
+        data["families"],
+        data["styles"],
+        partial(load_fonts, reader, folder),
+        by_variant=True,
+    )
     marks = load_marks(reader, folder, data.get("marks"))
     template = data.get("pptx_template")
     if template is not None:
@@ -131,15 +123,6 @@ def load_marks(reader: BytesReader, folder: Path, marks: Any) -> dict[str, str]:
             raise StyleError(f"{where}: {name}: not found")
         uris[slot] = _data_uri(reader.read_bytes(path), path.suffix.lower(), where)
     return uris
-
-
-def in_pack(folder: Path, name: str, where: str) -> Path:
-    """``folder / name``, refused when it resolves outside the pack folder (an absolute
-    name or ``..``), so a pack can never inline a file from elsewhere on disk."""
-    path = folder / name
-    if not path.resolve().is_relative_to(folder.resolve()):
-        raise StyleError(f"{where}: {name}: is outside the pack folder")
-    return path
 
 
 def _data_uri(data: bytes, suffix: str, where: str) -> str:

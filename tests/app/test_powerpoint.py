@@ -519,6 +519,12 @@ class _Text:
     def read_text(self, path: Path) -> str:
         return self.text
 
+    def read_bytes(self, path: Path) -> bytes:
+        raise FileNotFoundError(path)
+
+    def exists(self, path: Path) -> bool:
+        return False
+
 
 def test_files_create_bytes_and_tell_whether_a_path_exists(tmp_path: Path) -> None:
     path = tmp_path / "nested" / "out.pptx"
