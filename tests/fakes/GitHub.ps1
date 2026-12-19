@@ -6,10 +6,25 @@
     in memory, answers the `gh` calls the orchestrator makes, and records what they
     changed. A test sets a starting state (New-FakeGitHub, Add-FakeIssue,
     Add-FakeComment, Set-FakeChecks / Set-FakeCheckRuns for CI and its job logs), acts
-    as the owner on a pull request (Complete-FakePullRequest: merge or close it), lets
+    as the owner on a pull request (Complete-FakePullRequest: merge or close it) or an
+    issue (Close-FakeIssue: close it as completed or not planned), lets
     time pass on an issue (Set-FakeIssueIdle, or Add-FakeIssue -IdleMinutes), runs a
     journey, and reads the end state (Get-FakeIssue, Get-FakeComments,
-    Get-FakePullRequest, Get-FakePrTimeline, Get-FakeStateLabel, Get-FakeDispatches).
+    Get-FakePullRequest, Get-FakePrTimeline, Get-FakeStateLabel, Get-FakeDispatches). A
+    person closes an issue by hand with Close-FakeIssue (GitHub's state_reason and the
+    closer, closed_by) and reopens it with Open-FakeIssue (a `reopened` event);
+    Add-FakeMergedPullRequest states a pull request that merged before the journey began,
+    and Add-FakePullRequest one in any state, from any head (a fork's: -HeadRepo).
+
+    The owner's feedback on a pull request (#537): Add-FakePrComment (a conversation
+    comment — read, like an issue's, from issues/<pr>/comments) and Add-FakeReview (a
+    review with its state, APPROVED, CHANGES_REQUESTED or COMMENTED, and its inline
+    comments, each with path, line and original_line), each with its author's login,
+    type and association. The reads serve them over REST: pulls/<n> (state, head ref,
+    head repository), pulls/<n>/reviews and pulls/<n>/comments. The orchestrator's own
+    review (`gh pr review --comment`) is a COMMENTED review by its writer, and its line
+    on the PR (`gh pr comment`) a conversation comment, read back with Get-FakeComments
+    or Get-FakeCommentHeadings and the PR's number.
 
     Each issue has a last-activity time (updated_at) that every change to it moves to
     now: a label, a comment, a body edit. The repository-wide open-issues listing the
@@ -30,7 +45,7 @@
     carry a colour and description that only the GraphQL read of the field returns,
     and the GraphQL update of the field replaces them (setup adding a lane). The
     repository's settings, branch protection, Actions variables and labels — what the
-    Commands a person runs (setup, sync, protect) read and write.
+    Commands a person runs (setup, protect) read and write.
 
     Install-FakeGitHub mocks `gh` in the Orchestrator module's scope and in the
     caller's, so the orchestrator's own code and a Command run in-process with `&` both
@@ -96,6 +111,8 @@ $global:FakeGhJq = @{
     OwnerType   = '.type'
     VariableNames = '.variables[].name'
     State       = '.state'
+    Number      = '.number'
+    ChildState  = '{state, state_reason, title}'
     Labels      = 'map(.name) | .[]'
     Owner       = '.[] | {login: .user.login, type: .user.type, association: .author_association, created_at: .created_at, body: .body} | @json'
     Bodies      = 'map(.body) | .[]'
@@ -109,6 +126,14 @@ $global:FakeGhJq = @{
     # The live orchestrator runs other than the asking run: a journey runs in no workflow run (id 0).
     LiveRuns    = '[.workflow_runs[] | select(.status != "completed" and .id != 0)] | length'
     CancelledRuns = '.workflow_runs[] | select(.conclusion == "cancelled") | {id, display_title} | @json'
+    # An issue's close: its state, GitHub's close reason, the closer, whether it is a PR, its labels.
+    Close       = '{state: .state, state_reason: .state_reason, closed_by: .closed_by.login, pull_request: (.pull_request != null), labels: [.labels[].name]}'
+    Reopened    = '.[] | select(.event == "reopened") | .created_at'
+    MergedHeads = '.[] | select(.merged_at != null and .head.repo.full_name == .base.repo.full_name) | .head.ref'
+    # A pull request's state and head (#537), its reviews and its inline review comments.
+    PRHead      = '{state: .state, ref: .head.ref, repo: .head.repo.full_name}'
+    Reviews     = '.[] | {id: .id, state: .state, login: .user.login, type: .user.type, association: .author_association, created_at: .submitted_at, body: .body} | @json'
+    ReviewComments = '.[] | {review_id: .pull_request_review_id, login: .user.login, type: .user.type, association: .author_association, created_at: .created_at, body: .body, path: .path, line: .line, original_line: .original_line} | @json'
 }
 
 # ── Starting state ───────────────────────────────────────────────────────────
@@ -138,6 +163,8 @@ function New-FakeGitHub {
         Issues         = [ordered]@{}
         Comments       = [System.Collections.Generic.List[object]]::new()
         PullRequests   = [System.Collections.Generic.List[object]]::new()
+        PrReviews      = [System.Collections.Generic.List[object]]::new()   # { Id; PR; State; Body; Login; Type; AuthorAssociation; CreatedAt }
+        PrReviewComments = [System.Collections.Generic.List[object]]::new() # { ReviewId; PR; Path; Line; OriginalLine; Body; Login; Type; AuthorAssociation; CreatedAt }
         CheckRuns      = @{}          # sha → jobs; a sha without jobs gets the default jobs
         WorkflowRuns   = @{}          # workflow run id → @{ Sha; Workflow }, as the runs listing served it
         CheckConclusion = 'success'   # every required check on every pushed commit, unless set
@@ -145,6 +172,9 @@ function New-FakeGitHub {
         Runs           = [System.Collections.Generic.List[object]]::new()   # orchestrator.yml runs: { Id; Name; Group; Status; Conclusion }
         RefuseRuns     = $false       # every orchestrator runs listing fails (HTTP 502)
         RefuseSurvey   = $false       # the open-issues listing the hourly check reads fails (HTTP 502)
+        RefuseIssueCreate = $false    # every new issue over REST fails (HTTP 422)
+        RefuseMergedList = $false     # the merged pull requests listing (pulls?state=closed) fails (HTTP 502)
+        RefusePrReady  = $false       # every `gh pr ready` (and `--undo`) fails (HTTP 502)
         JobLogs        = @{}          # job id → the log `gh api …/actions/jobs/<id>/logs` answers
         Board          = [System.Collections.Generic.List[object]]::new()
         Project        = (New-FakeProject)
@@ -319,6 +349,10 @@ function Add-FakeIssue {
         Assignees         = [System.Collections.Generic.List[string]]::new()
         # When anything last touched it (-IdleMinutes ago): the hourly check reads it as updated_at.
         UpdatedAt         = Get-FakeNow
+        # A closed issue's close as REST gives it (Close-FakeIssue), and every reopen (Open-FakeIssue).
+        StateReason       = $(if ($State -eq 'CLOSED') { 'completed' } else { $null })
+        ClosedBy          = $(if ($State -eq 'CLOSED') { $Login } else { $null })
+        Reopened          = [System.Collections.Generic.List[string]]::new()
     }
     if ($IdleMinutes -gt 0) { Set-FakeIssueIdle -Number $Number -Minutes $IdleMinutes }
     if ($Estimate -gt 0 -or $Priority) {
@@ -327,6 +361,93 @@ function Add-FakeIssue {
             status = 'Backlog'; estimate = $(if ($Estimate -gt 0) { $Estimate } else { $null }); priority = $(if ($Priority) { $Priority } else { $null })
         })
     }
+}
+
+# A person closes the issue on GitHub's issue page: -Reason is GitHub's state_reason
+# (completed, not_planned, duplicate), -By the closer's login (default the login). Only
+# the issue changes; the closed event's job is the journey's to run (Complete-ClosedIssue).
+function Close-FakeIssue {
+    param([Parameter(Mandatory)][int]$Number, [ValidateSet('completed', 'not_planned', 'duplicate')][string]$Reason = 'completed', [string]$By = $global:FakeGitHub.Login)
+    $issue = Get-FakeIssueRecord -Number $Number
+    $issue.State = 'CLOSED'; $issue.StateReason = $Reason; $issue.ClosedBy = $By
+    Update-FakeActivity $issue
+    $global:FakeGitHub.Changes.Add("#${Number}: closed as $Reason by $By")
+}
+
+# A person reopens the issue: open again, with a `reopened` event at this moment.
+function Open-FakeIssue {
+    param([Parameter(Mandatory)][int]$Number)
+    $issue = Get-FakeIssueRecord -Number $Number
+    $issue.State = 'OPEN'; $issue.StateReason = 'reopened'; $issue.ClosedBy = $null
+    $issue.Reopened.Add((Get-FakeNow))
+    Update-FakeActivity $issue
+    $global:FakeGitHub.Changes.Add("#${Number}: reopened")
+}
+
+# A pull request that merged before the journey began, from -Head: only its record, for
+# the listings that read it (no branch on the remote).
+function Add-FakeMergedPullRequest {
+    param([Parameter(Mandatory)][int]$Number, [Parameter(Mandatory)][string]$Head)
+    $null = Add-FakePullRequest -Number $Number -Head $Head -State MERGED
+}
+
+# A pull request as someone opened it, from -Head: only its record (no branch on the
+# remote). -HeadRepo is the repository its head lives in (default this one; a fork's
+# slug for a fork). Returns it.
+function Add-FakePullRequest {
+    param(
+        [Parameter(Mandatory)][int]$Number, [Parameter(Mandatory)][string]$Head,
+        [ValidateSet('OPEN', 'CLOSED', 'MERGED')][string]$State = 'OPEN', [string]$HeadRepo = $global:FakeGitHub.Repo
+    )
+    $pr = [pscustomobject]@{
+        Number = $Number; Title = "From $Head"; Body = ''; Head = $Head; HeadSha = ''; Base = $global:FakeGitHub.DefaultBranch
+        State = $State; IsDraft = $false; Reviews = [System.Collections.Generic.List[string]]::new(); Author = $global:FakeGitHub.Login
+        MergedBy = $(if ($State -eq 'MERGED') { $global:FakeGitHub.Login } else { '' }); HeadRepo = $HeadRepo
+    }
+    $global:FakeGitHub.PullRequests.Add($pr)
+    return $pr
+}
+
+# A conversation comment on pull request -PR, as the owner writes it (or anyone: -Login,
+# -Type 'Bot', -AuthorAssociation). GitHub keeps it with the issue comments, under the PR's number.
+function Add-FakePrComment {
+    param(
+        [Parameter(Mandatory)][int]$PR, [Parameter(Mandatory)][string]$Body,
+        [string]$AuthorAssociation = 'OWNER', [string]$Login = $global:FakeGitHub.Login, [string]$Type = 'User'
+    )
+    if (-not (Get-FakePullRequest -Number $PR)) { throw "The fake GitHub holds no pull request #$PR." }
+    $global:FakeGitHub.Comments.Add([pscustomobject]@{
+        Id = $global:FakeGitHub.Comments.Count + 1; Issue = $PR; Body = $Body
+        AuthorAssociation = $AuthorAssociation; Login = $Login; Type = $Type; CreatedAt = Get-FakeNow
+    })
+}
+
+# A review submitted on pull request -PR: -State as REST words it, -Body (may be empty),
+# and -Comments, its inline comments: @(@{ Path; Line; OriginalLine; Body }) — Line $null
+# for a line the diff no longer shows. The author (-Login, -Type, -AuthorAssociation) writes
+# the review and its inline comments. Returns the review's id.
+function Add-FakeReview {
+    param(
+        [Parameter(Mandatory)][int]$PR,
+        [Parameter(Mandatory)][ValidateSet('APPROVED', 'CHANGES_REQUESTED', 'COMMENTED')][string]$State,
+        [string]$Body = '', [hashtable[]]$Comments = @(),
+        [string]$AuthorAssociation = 'OWNER', [string]$Login = $global:FakeGitHub.Login, [string]$Type = 'User'
+    )
+    $fake = $global:FakeGitHub
+    if (-not (Get-FakePullRequest -Number $PR)) { throw "The fake GitHub holds no pull request #$PR." }
+    $id = [long](9001 + $fake.PrReviews.Count)
+    foreach ($c in $Comments) {
+        $fake.PrReviewComments.Add([pscustomobject]@{
+            ReviewId = $id; PR = $PR; Path = $c.Path; Line = $c.Line
+            OriginalLine = $(if ($c.ContainsKey('OriginalLine')) { $c.OriginalLine } else { $c.Line })
+            Body = $c.Body; Login = $Login; Type = $Type; AuthorAssociation = $AuthorAssociation; CreatedAt = Get-FakeNow
+        })
+    }
+    $fake.PrReviews.Add([pscustomobject]@{
+        Id = $id; PR = $PR; State = $State; Body = $Body
+        Login = $Login; Type = $Type; AuthorAssociation = $AuthorAssociation; CreatedAt = Get-FakeNow
+    })
+    return $id
 }
 
 # Time passing with nobody touching the issue: its last activity becomes -Minutes ago.
@@ -777,7 +898,7 @@ function ConvertTo-FakePrJson {
         isDraft           = $PR.IsDraft
         headRefName       = $PR.Head
         baseRefName       = $PR.Base
-        isCrossRepository = $false
+        isCrossRepository = [bool]($PR.PSObject.Properties['HeadRepo'] -and $PR.HeadRepo -and $PR.HeadRepo -ne $global:FakeGitHub.Repo)
         title             = $PR.Title
         body              = $PR.Body
         state             = $PR.State
@@ -1042,11 +1163,48 @@ function Invoke-FakeGhRoute {
                 $association = Get-FakeAssociation -Record $record -Login $issue.Login -Association $issue.AuthorAssociation
                 return ([ordered]@{ association = $association; login = $issue.Login; type = $issue.Type } | ConvertTo-Json -Compress)
             }
+            # The issue's close: state, state_reason, the closer's login, labels.
+            if ($rest -match '^issues/(\d+)$' -and $method -eq 'GET' -and $jq -eq $global:FakeGhJq.Close) {
+                $issue = $fake.Issues[$Matches[1]]
+                if (-not $issue) { Stop-FakeGh 1 'gh: Not Found (HTTP 404)' }
+                return ([ordered]@{
+                    state = "$($issue.State)".ToLowerInvariant(); state_reason = $issue.StateReason; closed_by = $issue.ClosedBy
+                    pull_request = $false; labels = @($issue.Labels)
+                } | ConvertTo-Json -Compress)
+            }
+            # The issue's reopen events, oldest first.
+            if ($rest -match '^issues/(\d+)/events$' -and $method -eq 'GET' -and $jq -eq $global:FakeGhJq.Reopened) {
+                return @((Get-FakeIssueRecord -Number ([int]$Matches[1])).Reopened)
+            }
+            # The branches of the merged pull requests (REST, all of this repository's own).
+            if ($rest -eq 'pulls' -and $method -eq 'GET' -and $query['state'] -eq 'closed' -and $jq -eq $global:FakeGhJq.MergedHeads) {
+                if ($fake.RefuseMergedList) { Stop-FakeGh 1 'gh: Server Error (HTTP 502)' }
+                return @($fake.PullRequests | Where-Object State -eq 'MERGED' | ForEach-Object { $_.Head })
+            }
             # The issue's state as REST words it: open or closed.
             if ($rest -match '^issues/(\d+)$' -and $method -eq 'GET' -and $jq -eq $global:FakeGhJq.State) {
                 $issue = $fake.Issues[$Matches[1]]
                 if (-not $issue) { Stop-FakeGh 1 'gh: Not Found (HTTP 404)' }
                 return "$($issue.State)".ToLowerInvariant()
+            }
+            # A child issue's state, close reason and title, as REST words them.
+            if ($rest -match '^issues/(\d+)$' -and $method -eq 'GET' -and $jq -eq $global:FakeGhJq.ChildState) {
+                $issue = $fake.Issues[$Matches[1]]
+                if (-not $issue) { Stop-FakeGh 1 'gh: Not Found (HTTP 404)' }
+                return ([ordered]@{ state = "$($issue.State)".ToLowerInvariant(); state_reason = $issue.StateReason; title = $issue.Title } | ConvertTo-Json -Compress)
+            }
+            # A new issue over REST: title and body (-F body=@<file>), answered with its number.
+            if ($rest -eq 'issues' -and $method -eq 'POST' -and $jq -eq $global:FakeGhJq.Number) {
+                $title = @($Flags['-f']) | Where-Object { "$_" -like 'title=*' } | Select-Object -First 1
+                $body  = @($Flags['-F']) | Where-Object { "$_" -like 'body=@*' } | Select-Object -First 1
+                if (-not $title -or -not $body) { throw 'unknown' }
+                if ($fake.RefuseIssueCreate) { Stop-FakeGh 1 'gh: Validation Failed (HTTP 422)' }
+                $n = Get-FakeNextNumber
+                $writer = Get-FakeWriter
+                Add-FakeIssue -Number $n -Title ("$title".Substring(6)) -Body (Read-FakeBodyFile -Path ("$body".Substring(6))) `
+                    -AuthorAssociation $writer.Association -Login $writer.Login -Type $writer.Type
+                $fake.Changes.Add("#${n}: opened")
+                return "$n"
             }
             if ($rest -match '^issues/(\d+)/labels$' -and $method -eq 'GET' -and $jq -eq $global:FakeGhJq.Labels) {
                 return @((Get-FakeIssueRecord -Number ([int]$Matches[1])).Labels)
@@ -1125,6 +1283,30 @@ function Invoke-FakeGhRoute {
                 if (-not $fake.JobLogs.ContainsKey($Matches[1])) { Stop-FakeGh 1 'gh: Not Found (HTTP 404)' }
                 return $fake.JobLogs[$Matches[1]]
             }
+            # A pull request's state and head as REST words them: open or closed (a merge too).
+            if ($rest -match '^pulls/(\d+)$' -and $method -eq 'GET' -and $jq -eq $global:FakeGhJq.PRHead) {
+                $pr = Get-FakePullRequest -Number ([int]$Matches[1])
+                if (-not $pr) { Stop-FakeGh 1 'gh: Not Found (HTTP 404)' }
+                $headRepo = if ($pr.PSObject.Properties['HeadRepo'] -and $pr.HeadRepo) { $pr.HeadRepo } else { $fake.Repo }
+                return ([ordered]@{ state = $(if ($pr.State -eq 'OPEN') { 'open' } else { 'closed' }); ref = $pr.Head; repo = $headRepo } | ConvertTo-Json -Compress)
+            }
+            # A pull request's reviews, oldest first, with their authors.
+            if ($rest -match '^pulls/(\d+)/reviews$' -and $method -eq 'GET' -and $jq -eq $global:FakeGhJq.Reviews) {
+                $n = [int]$Matches[1]
+                return @($fake.PrReviews | Where-Object PR -eq $n | ForEach-Object {
+                    $association = Get-FakeAssociation -Record $record -Login $_.Login -Association $_.AuthorAssociation
+                    [ordered]@{ id = $_.Id; state = $_.State; login = $_.Login; type = $_.Type; association = $association; created_at = $_.CreatedAt; body = $_.Body } | ConvertTo-Json -Compress
+                })
+            }
+            # The inline comments on a pull request's diff, oldest first, with their review and line.
+            if ($rest -match '^pulls/(\d+)/comments$' -and $method -eq 'GET' -and $jq -eq $global:FakeGhJq.ReviewComments) {
+                $n = [int]$Matches[1]
+                return @($fake.PrReviewComments | Where-Object PR -eq $n | ForEach-Object {
+                    $association = Get-FakeAssociation -Record $record -Login $_.Login -Association $_.AuthorAssociation
+                    [ordered]@{ review_id = $_.ReviewId; login = $_.Login; type = $_.Type; association = $association; created_at = $_.CreatedAt
+                        body = $_.Body; path = $_.Path; line = $_.Line; original_line = $_.OriginalLine } | ConvertTo-Json -Compress
+                })
+            }
             if ($rest -match '^pulls/(\d+)/files$' -and $jq -eq $global:FakeGhJq.Files) {
                 $pr = Get-FakePullRequest -Number ([int]$Matches[1])
                 if (-not $pr) { Stop-FakeGh 1 'gh: Not Found (HTTP 404)' }
@@ -1163,16 +1345,6 @@ function Invoke-FakeGhRoute {
             })
             return (ConvertTo-Json -InputObject @($issues) -Depth 5 -Compress)
         }
-        '^issue create$' {
-            if (-not $Flags['--title'] -or -not $Flags['--body-file']) { throw 'unknown' }
-            $n = Get-FakeNextNumber
-            $labels = if ($Flags['--label']) { @("$($Flags['--label'])" -split ',') } else { @() }
-            $writer = Get-FakeWriter
-            Add-FakeIssue -Number $n -Title $Flags['--title'] -Body (Read-FakeBodyFile -Path $Flags['--body-file']) -Labels $labels `
-                -AuthorAssociation $writer.Association -Login $writer.Login -Type $writer.Type
-            $fake.Changes.Add("#${n}: opened")
-            return "https://github.com/$($fake.Repo)/issues/$n"
-        }
         '^issue view$' {
             $issue = $fake.Issues[$Pos[2]]
             if (-not $issue) { Stop-FakeGh 1 "GraphQL: Could not resolve to an issue or pull request with the number of $($Pos[2])." }
@@ -1209,6 +1381,8 @@ function Invoke-FakeGhRoute {
         '^issue close$' {
             $issue = Get-FakeIssueRecord -Number ([int]$Pos[2])
             $issue.State = 'CLOSED'
+            $issue.StateReason = if ($Flags['--reason'] -eq 'not planned') { 'not_planned' } else { 'completed' }
+            $issue.ClosedBy = (Get-FakeWriter).Login
             Update-FakeActivity $issue
             $fake.Changes.Add("#$($issue.Number): closed")
             return ''
@@ -1252,7 +1426,7 @@ function Invoke-FakeGhRoute {
             $fake.Changes.Add("PR #$($pr.Number) opened$(if ($pr.IsDraft) { ' as draft' }) from $head")
             return "Creating pull request for $head into $($pr.Base)`n`n$(Get-FakePrUrl -Number $pr.Number)"
         }
-        '^pr (edit|view|ready|review|merge|diff)$' {
+        '^pr (edit|view|ready|review|merge|diff|comment)$' {
             $ref = $Pos[2]
             $pr  = if ($ref -match '/pull/(\d+)$') { Get-FakePullRequest -Number ([int]$Matches[1]) } else { Get-FakePullRequest -Number ([int]$ref) }
             if (-not $pr) { Stop-FakeGh 1 "no pull requests found for $ref" }
@@ -1273,6 +1447,7 @@ function Invoke-FakeGhRoute {
                     return ($json | ConvertTo-Json -Depth 5 -Compress)
                 }
                 'ready' {
+                    if ($fake.RefusePrReady) { Stop-FakeGh 1 'gh: Server Error (HTTP 502)' }
                     $pr.IsDraft = [bool]$Flags['--undo']
                     $fake.Changes.Add("PR #$($pr.Number) $(if ($pr.IsDraft) { 'back to draft' } else { 'marked ready' })")
                     return ''
@@ -1280,8 +1455,24 @@ function Invoke-FakeGhRoute {
                 'review' {
                     if (-not $Flags['--comment'] -or -not $Flags['--body']) { throw 'unknown' }
                     $pr.Reviews.Add($Flags['--body'])
+                    $writer = Get-FakeWriter
+                    $fake.PrReviews.Add([pscustomobject]@{
+                        Id = [long](9001 + $fake.PrReviews.Count); PR = $pr.Number; State = 'COMMENTED'; Body = $Flags['--body']
+                        Login = $writer.Login; Type = $writer.Type; AuthorAssociation = $writer.Association; CreatedAt = Get-FakeNow
+                    })
                     $fake.Changes.Add("PR #$($pr.Number) review comment")
                     return ''
+                }
+                'comment' {
+                    # A line on the PR's conversation, by the orchestrator's writer.
+                    if (-not $Flags['--body-file']) { throw 'unknown' }
+                    $writer = Get-FakeWriter
+                    $fake.Comments.Add([pscustomobject]@{
+                        Id = $fake.Comments.Count + 1; Issue = $pr.Number; Body = (Read-FakeBodyFile -Path $Flags['--body-file'])
+                        AuthorAssociation = $writer.Association; Login = $writer.Login; Type = $writer.Type; CreatedAt = Get-FakeNow
+                    })
+                    $fake.Changes.Add("PR #$($pr.Number) comment")
+                    return "$(Get-FakePrUrl -Number $pr.Number)#issuecomment-$($fake.Comments.Count)"
                 }
                 'merge' {
                     if (-not $Flags['--squash']) { throw 'unknown' }

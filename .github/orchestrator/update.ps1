@@ -25,6 +25,8 @@
          read as data and never run, so a path the template newly owns arrives with the
          checks that need it; when that list cannot be read, the run stops with a
          non-zero exit before any push;
+         A template-owned folder is mirrored: a file the project's copy of it holds and
+         the template no longer has is deleted on the branch, and listed as deleted;
       3. when those paths do not differ from the default branch, does nothing;
       4. pushes the branch `template-update` and opens one pull request — or, with one
          already open: rebuilds and force-pushes it (with lease) when every commit on it
@@ -40,8 +42,13 @@
     context-budget check finds CONTEXT.md over its budget, the pull request says that check
     fails until the rows are removed. It belongs to no issue and gets no label, and its
     branch is not a feature/ branch, so the orchestrator leaves it alone; a person
-    merges it once the required checks are green. A file the template deleted stays in
-    the project until a person removes it.
+    merges it once the required checks are green.
+
+    The project files the template has retired — the paths the fetched template's copy of
+    this Command lists in $TemplateRetiredPaths, read as data like the owned list; an
+    older template without that list retires none — are listed in the pull request when
+    the project still has them, for a person to delete. The Command never deletes a
+    project-owned file, and a retired file alone opens no pull request.
 
     Run by hand or by .github/workflows/template-update.yml (weekly, and by hand), the
     same way:  pwsh -NoProfile -File .github/orchestrator/update.ps1
@@ -83,6 +90,13 @@ $TemplateOwnedPaths = @(
     'tests/repository/'
 )
 
+# The project-owned files the template has retired — the one list. Read as data from the
+# template ref's copy of this file like $TemplateOwnedPaths, in the same form; an entry
+# still in the project is listed in the pull request for a person to delete (#539).
+$TemplateRetiredPaths = @(
+    'ISSUES.md'
+)
+
 $UpdateBranch  = 'template-update'
 $CommitPrefix  = 'chore(template): take '
 $NewerNotice   = 'A newer template exists:'
@@ -121,22 +135,32 @@ function Get-ContextKeys {
     }
 }
 
-# The template-owned paths a copy of this Command declares, read as data: -Text is parsed,
-# never run, and the literal array assigned to $TemplateOwnedPaths at the top level is
-# returned. Anything else — a parse error, no such assignment, an element that is not a
-# string literal, an empty list — throws, naming -Ref and the cause.
+# A path list a copy of this Command declares, read as data: -Text is parsed, never run,
+# and the literal array assigned to the variable -Name (default TemplateOwnedPaths) at the
+# top level is returned. Anything else — a parse error, no such assignment, an element
+# that is not a string literal, an empty list — throws, naming -Ref and the cause. With
+# -Optional, a copy with no such assignment, or an empty list, gives an empty list: an
+# older template that never declared the list.
 function Read-TemplateOwnedPaths {
-    param([Parameter(Mandatory)][AllowEmptyString()][string]$Text, [Parameter(Mandatory)][string]$Ref)
-    $where = "$Ref declares no readable `$TemplateOwnedPaths in .github/orchestrator/update.ps1"
+    param(
+        [Parameter(Mandatory)][AllowEmptyString()][string]$Text,
+        [Parameter(Mandatory)][string]$Ref,
+        [string]$Name = 'TemplateOwnedPaths',
+        [switch]$Optional
+    )
+    $where = "$Ref declares no readable `$$Name in .github/orchestrator/update.ps1"
     $tokens = $null; $errors = $null
     $ast = [System.Management.Automation.Language.Parser]::ParseInput($Text, [ref]$tokens, [ref]$errors)
     if ($errors.Count -gt 0) { throw "${where}: it does not parse ($($errors[0].Message))" }
     $assign = @($ast.EndBlock.Statements | Where-Object {
         $_ -is [System.Management.Automation.Language.AssignmentStatementAst] -and
         $_.Left -is [System.Management.Automation.Language.VariableExpressionAst] -and
-        $_.Left.VariablePath.UserPath -eq 'TemplateOwnedPaths'
+        $_.Left.VariablePath.UserPath -eq $Name
     }) | Select-Object -First 1
-    if (-not $assign) { throw "${where}: no top-level assignment to it" }
+    if (-not $assign) {
+        if ($Optional) { return @() }
+        throw "${where}: no top-level assignment to it"
+    }
     $right = $assign.Right
     if ($right -is [System.Management.Automation.Language.PipelineAst] -and $right.PipelineElements.Count -eq 1) { $right = $right.PipelineElements[0] }
     $array = if ($right -is [System.Management.Automation.Language.CommandExpressionAst]) { $right.Expression }
@@ -153,8 +177,157 @@ function Read-TemplateOwnedPaths {
         }
     }
     $paths = @($paths | Where-Object { $_ })
-    if ($paths.Count -eq 0) { throw "${where}: the list is empty" }
+    if ($paths.Count -eq 0 -and -not $Optional) { throw "${where}: the list is empty" }
     return $paths
+}
+
+# Pure: the project files under a template-owned folder (an -Owned path ending in '/')
+# that the template's tree (-TemplateFiles) no longer has, in -ProjectFiles order. Template-
+# owned paths are never edited in a project, so mirroring the folder loses no project work.
+function Get-RemovedOwnedFiles {
+    param([string[]]$Owned = @(), [string[]]$ProjectFiles = @(), [string[]]$TemplateFiles = @())
+    $folders  = @($Owned | Where-Object { $_ -and $_.EndsWith('/') })
+    $template = [System.Collections.Generic.HashSet[string]]::new([string[]]@($TemplateFiles | Where-Object { $_ }))
+    return @($ProjectFiles | Where-Object {
+        $file = $_
+        $file -and -not $template.Contains($file) -and @($folders | Where-Object { $file.StartsWith($_) }).Count -gt 0
+    })
+}
+
+# Pure: the -Retired paths the project still has — a file by its path, a folder (ending
+# in '/') by any file under it — in -Retired order.
+function Get-RetiredLeftovers {
+    param([string[]]$Retired = @(), [string[]]$ProjectFiles = @())
+    $files = @($ProjectFiles | Where-Object { $_ })
+    return @($Retired | Where-Object {
+        $path = $_
+        $path -and $(if ($path.EndsWith('/')) { @($files | Where-Object { $_.StartsWith($path) }).Count -gt 0 } else { $files -contains $path })
+    })
+}
+
+# Pure: the sha of the one branch `git ls-remote --heads` printed, or $null when it printed none.
+function Select-RemoteBranchSha {
+    param([string[]]$Lines = @())
+    return @($Lines | Where-Object { $_ -match '^[0-9a-f]{40}\s' } | ForEach-Object { ($_ -split '\s+')[0] }) | Select-Object -First 1
+}
+
+# Pure: the template-owned paths the template has — each -Listings record (Path, and the
+# Lines `git ls-tree` printed for it) that listed anything, in order. A path the template
+# lacks is no change.
+function Select-PresentPaths {
+    param([object[]]$Listings = @())
+    return @($Listings | Where-Object { @($_.Lines).Count -gt 0 } | ForEach-Object { $_.Path })
+}
+
+# Pure: the pull request's line for each path `git diff --name-status` printed, with its
+# change in words.
+function Format-ChangedPathLines {
+    param([string[]]$NameStatus = @())
+    $status = @{ A = 'added'; M = 'modified'; D = 'deleted'; T = 'type changed' }
+    return @($NameStatus | Where-Object { $_ } | ForEach-Object {
+        $letter, $path = $_ -split "`t", 2
+        $word = if ($status.ContainsKey($letter)) { $status[$letter] } else { $letter }
+        "- ``$path`` — $word"
+    })
+}
+
+# Pure: the pull request's line for each row key (Get-ContextKeys) CONTEXT.md still holds
+# that TEMPLATE.md now carries, once each.
+function Format-ContextLeftovers {
+    param([string[]]$ProjectKeys = @(), [string[]]$TemplateKeys = @())
+    return @($ProjectKeys | Where-Object { $TemplateKeys -contains $_ } | Select-Object -Unique | ForEach-Object {
+        $heading, $key = $_ -split "`t", 2
+        "- $heading — $key"
+    })
+}
+
+# Pure: whether the branch's context-budget check found CONTEXT.md over its budget — it
+# failed, and said so for CONTEXT.md.
+function Test-ContextOverBudget {
+    param([int]$ExitCode, [string[]]$Output = @())
+    return $ExitCode -ne 0 -and [bool]($Output | Where-Object { $_ -match 'CONTEXT\.md: \d+ words' })
+}
+
+# Pure: the template-update pull request's body — the changed paths, the CONTEXT.md rows
+# to remove (-Leftover) and whether the budget check fails until they go, and the retired
+# project files the project still has (-Retired).
+function Format-UpdateBody {
+    param([string]$TemplateName, [string]$TemplateSha, [string]$Branch, [string[]]$ChangedLines = @(),
+        [string[]]$Leftover = @(), [bool]$OverBudget, [string[]]$Retired = @())
+    $retiredLines = @($Retired | ForEach-Object { "- ``$_``" })
+    $retiredPart = if ($retiredLines.Count -gt 0) {
+        @(
+            "The template no longer has these files. They are the project's own, so this pull request leaves them as they are; delete each that the project no longer needs with a commit on the ``$Branch`` branch — a branch that carries your commit is never rebuilt."
+            ''
+            $retiredLines
+        ) -join "`n"
+    } else {
+        'The project holds no file the template retired — none to delete.'
+    }
+    $failing = if ($OverBudget) { ': the context-budget check fails until they are removed, and' } else { ';' }
+    $contextPart = if ($Leftover.Count -gt 0) {
+        @(
+            "``CONTEXT.md`` is the project's own, and this pull request leaves it as it is. It still holds the template rows below, which ``TEMPLATE.md`` now carries. " +
+            "Remove each from ``CONTEXT.md`` with a commit on the ``$Branch`` branch$failing a branch that carries your commit is never rebuilt."
+            ''
+            $Leftover
+            ''
+            "Also trim the Module Map's ``tests`` row to ``tests/README.md``, ``tests/conftest.py`` and ``tests/app/``: the template's test folders now sit in ``TEMPLATE.md``'s ``template tests`` row, which has a different key, so the list above cannot name them."
+        ) -join "`n"
+    } else {
+        "``CONTEXT.md`` holds no template rows — none left to remove."
+    }
+    return @(
+        "Takes the template-owned paths from **$TemplateName** at ``$TemplateSha``."
+        ''
+        'Opened by the template-update Command (`.github/orchestrator/update.ps1`). It belongs to no issue; merge it once the required checks are green.'
+        ''
+        '## Changed paths'
+        ''
+        $ChangedLines
+        ''
+        '## CONTEXT.md: template rows to remove'
+        ''
+        $contextPart
+        ''
+        '## Project files the template retired'
+        ''
+        $retiredPart
+    ) -join "`n"
+}
+
+# Pure: the message when the template-owned paths already match the template — Text and
+# Color, naming the open pull request when there is one (-PrNumber 0: none).
+function Get-UnchangedNote {
+    param([int]$PrNumber, [string]$TemplateName, [string]$ShortSha)
+    if ($PrNumber) {
+        return [pscustomobject]@{ Text = "ℹ️  The template-owned paths match $TemplateName at $ShortSha; pull request #$PrNumber is left as it is."; Color = 'DarkGray' }
+    }
+    return [pscustomobject]@{ Text = "✅ Up to date with $TemplateName at $ShortSha — nothing to take."; Color = 'Green' }
+}
+
+# Pure: what to do with the open pull request. Its branch carries only this Command's
+# commits (-Subjects all start with -Prefix): 'carried' when its tree is the new one,
+# else 'rebuild'. A person's commit is on it: 'notice-present' when its body already
+# holds -Notice, else 'add-notice'.
+function Get-OpenPrAction {
+    param([string[]]$Subjects = @(), [string]$Prefix, [string]$BranchTree, [string]$NewTree,
+        [AllowEmptyString()][string]$Body = '', [string]$Notice)
+    $foreign = @($Subjects | Where-Object { -not $_.StartsWith($Prefix) })
+    if ($foreign.Count -eq 0) {
+        if ($BranchTree -eq $NewTree) { return 'carried' }
+        return 'rebuild'
+    }
+    if ($Body.Contains($Notice)) { return 'notice-present' }
+    return 'add-notice'
+}
+
+# Pure: the pull request's body with an older newer-template line (one starting with
+# -Lead) dropped and -Notice added last.
+function Get-NoticedBody {
+    param([AllowEmptyString()][string]$Body = '', [string]$Lead, [string]$Notice)
+    $kept = @($Body -split "`r?`n" | Where-Object { -not $_.StartsWith($Lead) }) -join "`n"
+    return $kept.TrimEnd() + "`n`n$Notice"
 }
 
 # Runs gh; returns its text. A non-zero exit stops the run.
@@ -200,8 +373,7 @@ $env:GIT_TERMINAL_PROMPT = '0'
 try {
     $null = Invoke-Git $_Root @('-c', 'credential.helper=', 'fetch', '--quiet', "$($Template.clone_url)", "+refs/heads/${TemplateBranch}:$TemplateRef")
 } finally { $env:GIT_TERMINAL_PROMPT = $prompt }
-$BranchSha = @(Invoke-Git $_Root @('ls-remote', '--heads', 'origin', "refs/heads/$UpdateBranch") |
-    Where-Object { $_ -match '^[0-9a-f]{40}\s' } | ForEach-Object { ($_ -split '\s+')[0] }) | Select-Object -First 1
+$BranchSha = Select-RemoteBranchSha -Lines @(Invoke-Git $_Root @('ls-remote', '--heads', 'origin', "refs/heads/$UpdateBranch"))
 if ($BranchSha) { $null = Invoke-Git $_Root @('fetch', '--quiet', 'origin', "+refs/heads/${UpdateBranch}:$BranchRef") }
 
 $TemplateSha = @(Invoke-Git $_Root @('rev-parse', $TemplateRef))[0].Trim()
@@ -217,7 +389,8 @@ if ($LASTEXITCODE -ne 0) {
     exit 1
 }
 try {
-    $TakenPaths = @(Read-TemplateOwnedPaths -Text ($source -join "`n") -Ref $TemplateRef)
+    $TakenPaths   = @(Read-TemplateOwnedPaths -Text ($source -join "`n") -Ref $TemplateRef)
+    $RetiredPaths = @(Read-TemplateOwnedPaths -Text ($source -join "`n") -Ref $TemplateRef -Name 'TemplateRetiredPaths' -Optional)
 } catch {
     Write-Error $_.Exception.Message
     exit 1
@@ -234,27 +407,28 @@ try {
     $null = Invoke-Git $_Root @('worktree', 'add', '--quiet', '--detach', $Work, $OriginRef)
 
     # Only the template-owned paths the template has: a path it lacks is no change.
-    $Present = @($TakenPaths | Where-Object { @(Invoke-Git $Work @('ls-tree', '--name-only', $TemplateRef, '--', $_)).Count -gt 0 })
+    $Listings = @(foreach ($path in $TakenPaths) {
+        [pscustomobject]@{ Path = $path; Lines = @(Invoke-Git $Work @('ls-tree', '--name-only', $TemplateRef, '--', $path)) }
+    })
+    $Present = @(Select-PresentPaths -Listings $Listings)
     if ($Present.Count -gt 0) { $null = Invoke-Git $Work (@('checkout', $TemplateRef, '--') + $Present) }
+
+    # A template-owned folder is mirrored: what the template removed from it goes too.
+    $ProjectFiles  = @(Invoke-Git $_Root @('-c', 'core.quotePath=false', 'ls-tree', '-r', '--name-only', $OriginRef) | Where-Object { $_ })
+    $TemplateFiles = @(Invoke-Git $_Root @('-c', 'core.quotePath=false', 'ls-tree', '-r', '--name-only', $TemplateRef) | Where-Object { $_ })
+    $Removed = @(Get-RemovedOwnedFiles -Owned $TakenPaths -ProjectFiles $ProjectFiles -TemplateFiles $TemplateFiles)
+    if ($Removed.Count -gt 0) { $null = Invoke-Git $Work (@('rm', '--quiet', '--') + $Removed) }
 
     $null = Invoke-Git $Work @('diff', '--cached', '--quiet') -AllowFail
     $Changed = $LASTEXITCODE -ne 0
     if (-not $Changed) {
         $global:LASTEXITCODE = 0
-        if ($OpenPr) {
-            Write-Host "ℹ️  The template-owned paths match $TemplateName at $ShortSha; pull request #$($OpenPr.number) is left as it is." -ForegroundColor DarkGray
-        } else {
-            Write-Host "✅ Up to date with $TemplateName at $ShortSha — nothing to take." -ForegroundColor Green
-        }
+        $note = Get-UnchangedNote -PrNumber $(if ($OpenPr) { $OpenPr.number } else { 0 }) -TemplateName $TemplateName -ShortSha $ShortSha
+        Write-Host $note.Text -ForegroundColor $note.Color
         exit 0
     }
 
-    $Status = @{ A = 'added'; M = 'modified'; D = 'deleted'; T = 'type changed' }
-    $ChangedLines = @(Invoke-Git $Work @('diff', '--cached', '--name-status', '--no-renames') | Where-Object { $_ } | ForEach-Object {
-        $letter, $path = $_ -split "`t", 2
-        $word = if ($Status.ContainsKey($letter)) { $Status[$letter] } else { $letter }
-        "- ``$path`` — $word"
-    })
+    $ChangedLines = @(Format-ChangedPathLines -NameStatus @(Invoke-Git $Work @('diff', '--cached', '--name-status', '--no-renames')))
     $null = Invoke-Git $Work @('commit', '--quiet', '--no-verify', '-m', $Title)
     $NewTree = @(Invoke-Git $Work @('rev-parse', 'HEAD^{tree}'))[0].Trim()
 
@@ -265,45 +439,20 @@ try {
     $ProjectText  = (Invoke-Git $_Root @('show', "${OriginRef}:CONTEXT.md") -AllowFail) -join "`n"
     $ProjectKeys  = if ($LASTEXITCODE -eq 0) { @(Get-ContextKeys $ProjectText) } else { @() }
     $global:LASTEXITCODE = 0
-    $Leftover = @($ProjectKeys | Where-Object { $TemplateKeys -contains $_ } | Select-Object -Unique | ForEach-Object {
-        $heading, $key = $_ -split "`t", 2
-        "- $heading — $key"
-    })
+    $Leftover = @(Format-ContextLeftovers -ProjectKeys $ProjectKeys -TemplateKeys $TemplateKeys)
     # Whether CONTEXT.md is over its budget is the branch's own context-budget check's
     # verdict — the budgets are declared there, once.
     $BudgetCheck = Join-Path $Work '.github/checks/check-context-budget.ps1'
     $OverBudget  = $false
     if (Test-Path -LiteralPath $BudgetCheck -PathType Leaf) {
         $verdict = @(& pwsh -NoProfile -File $BudgetCheck 2>&1 | ForEach-Object { "$_" })
-        $OverBudget = $LASTEXITCODE -ne 0 -and [bool]($verdict | Where-Object { $_ -match 'CONTEXT\.md: \d+ words' })
+        $OverBudget = Test-ContextOverBudget -ExitCode $LASTEXITCODE -Output $verdict
         $global:LASTEXITCODE = 0
     }
-    $Failing = if ($OverBudget) { ': the context-budget check fails until they are removed, and' } else { ';' }
-    $ContextPart = if ($Leftover.Count -gt 0) {
-        @(
-            "``CONTEXT.md`` is the project's own, and this pull request leaves it as it is. It still holds the template rows below, which ``TEMPLATE.md`` now carries. " +
-            "Remove each from ``CONTEXT.md`` with a commit on the ``$UpdateBranch`` branch$Failing a branch that carries your commit is never rebuilt."
-            ''
-            $Leftover
-            ''
-            "Also trim the Module Map's ``tests`` row to ``tests/README.md``, ``tests/conftest.py`` and ``tests/app/``: the template's test folders now sit in ``TEMPLATE.md``'s ``template tests`` row, which has a different key, so the list above cannot name them."
-        ) -join "`n"
-    } else {
-        "``CONTEXT.md`` holds no template rows — none left to remove."
-    }
-    $Body = @(
-        "Takes the template-owned paths from **$TemplateName** at ``$TemplateSha``."
-        ''
-        'Opened by the template-update Command (`.github/orchestrator/update.ps1`). It belongs to no issue; merge it once the required checks are green.'
-        ''
-        '## Changed paths'
-        ''
-        $ChangedLines
-        ''
-        '## CONTEXT.md: template rows to remove'
-        ''
-        $ContextPart
-    ) -join "`n"
+    # A project-owned file the template retired is listed, never deleted.
+    $Retired = @(Get-RetiredLeftovers -Retired $RetiredPaths -ProjectFiles $ProjectFiles)
+    $Body = Format-UpdateBody -TemplateName $TemplateName -TemplateSha $TemplateSha -Branch $UpdateBranch `
+        -ChangedLines $ChangedLines -Leftover $Leftover -OverBudget $OverBudget -Retired $Retired
     $BodyFile = [IO.Path]::GetTempFileName()
 
     # ── Open or update the one pull request ───────────────────────────────────
@@ -318,33 +467,34 @@ try {
         exit 0
     }
 
-    $Subjects = @(Invoke-Git $_Root @('log', '--format=%s', "$OriginRef..$BranchRef") | Where-Object { $_ })
-    $Foreign  = @($Subjects | Where-Object { -not $_.StartsWith($CommitPrefix) })
-    if ($Foreign.Count -eq 0) {
-        $BranchTree = @(Invoke-Git $_Root @('rev-parse', "$BranchRef^{tree}"))[0].Trim()
-        if ($BranchTree -eq $NewTree) {
+    # A person's commit on the branch is never rewritten.
+    $Subjects   = @(Invoke-Git $_Root @('log', '--format=%s', "$OriginRef..$BranchRef") | Where-Object { $_ })
+    $BranchTree = @(Invoke-Git $_Root @('rev-parse', "$BranchRef^{tree}"))[0].Trim()
+    $Notice     = "$NewerNotice **$TemplateName** at ``$ShortSha``. This branch carries hand edits, so it was not rebuilt; merge or close this pull request and a later run takes the newer template."
+    $OldBody    = "$($OpenPr.body)"
+    switch (Get-OpenPrAction -Subjects $Subjects -Prefix $CommitPrefix -BranchTree $BranchTree -NewTree $NewTree -Body $OldBody -Notice $Notice) {
+        'carried' {
             Write-Host "ℹ️  Pull request #$($OpenPr.number) already carries $TemplateName at $ShortSha — nothing to push." -ForegroundColor DarkGray
             exit 0
         }
-        $null = Invoke-Git $Work @('push', '--quiet', "--force-with-lease=refs/heads/${UpdateBranch}:$BranchSha", 'origin', "HEAD:refs/heads/$UpdateBranch")
-        Set-Content -LiteralPath $BodyFile -Value $Body -Encoding utf8NoBOM -NoNewline
-        $null = Invoke-Gh @('pr', 'edit', "$($OpenPr.number)", '--repo', $Repo, '--title', $Title, '--body-file', $BodyFile)
-        Write-Host "✅ Rebuilt pull request #$($OpenPr.number): $Title" -ForegroundColor Green
-        exit 0
+        'rebuild' {
+            $null = Invoke-Git $Work @('push', '--quiet', "--force-with-lease=refs/heads/${UpdateBranch}:$BranchSha", 'origin', "HEAD:refs/heads/$UpdateBranch")
+            Set-Content -LiteralPath $BodyFile -Value $Body -Encoding utf8NoBOM -NoNewline
+            $null = Invoke-Gh @('pr', 'edit', "$($OpenPr.number)", '--repo', $Repo, '--title', $Title, '--body-file', $BodyFile)
+            Write-Host "✅ Rebuilt pull request #$($OpenPr.number): $Title" -ForegroundColor Green
+            exit 0
+        }
+        'notice-present' {
+            Write-Host "ℹ️  Pull request #$($OpenPr.number) carries hand edits and already says a newer template exists." -ForegroundColor DarkGray
+            exit 0
+        }
+        'add-notice' {
+            Set-Content -LiteralPath $BodyFile -Value (Get-NoticedBody -Body $OldBody -Lead $NewerNotice -Notice $Notice) -Encoding utf8NoBOM -NoNewline
+            $null = Invoke-Gh @('pr', 'edit', "$($OpenPr.number)", '--repo', $Repo, '--body-file', $BodyFile)
+            Write-Host "⚠️  Pull request #$($OpenPr.number) carries hand edits; it now says $TemplateName at $ShortSha exists." -ForegroundColor Yellow
+            exit 0
+        }
     }
-
-    # A person's commit is on the branch: never rewrite it.
-    $Notice = "$NewerNotice **$TemplateName** at ``$ShortSha``. This branch carries hand edits, so it was not rebuilt; merge or close this pull request and a later run takes the newer template."
-    $OldBody = "$($OpenPr.body)"
-    if ($OldBody.Contains($Notice)) {
-        Write-Host "ℹ️  Pull request #$($OpenPr.number) carries hand edits and already says a newer template exists." -ForegroundColor DarkGray
-        exit 0
-    }
-    $Kept = @($OldBody -split "`r?`n" | Where-Object { -not $_.StartsWith($NewerNotice) }) -join "`n"
-    Set-Content -LiteralPath $BodyFile -Value ($Kept.TrimEnd() + "`n`n$Notice") -Encoding utf8NoBOM -NoNewline
-    $null = Invoke-Gh @('pr', 'edit', "$($OpenPr.number)", '--repo', $Repo, '--body-file', $BodyFile)
-    Write-Host "⚠️  Pull request #$($OpenPr.number) carries hand edits; it now says $TemplateName at $ShortSha exists." -ForegroundColor Yellow
-    exit 0
 } finally {
     if ($BodyFile) { Remove-Item -LiteralPath $BodyFile -ErrorAction SilentlyContinue }
     if (Test-Path -LiteralPath $Work) { $null = & git -C $_Root worktree remove --force $Work 2>&1 }
