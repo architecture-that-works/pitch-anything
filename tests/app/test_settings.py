@@ -37,7 +37,7 @@ def test_the_local_file_replaces_a_key_of_the_committed_one(
 def test_a_key_the_config_holds_is_not_read_from_the_environment(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setenv("START_STYLE", "atw-night")
+    monkeypatch.setenv("START_STYLE", "atw-deep-water")
     monkeypatch.setenv("BRAND_PACKS", '["/somewhere"]')
     monkeypatch.setenv("PORT", "9000")
 

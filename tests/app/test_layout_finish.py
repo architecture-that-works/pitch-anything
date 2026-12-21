@@ -26,7 +26,7 @@ from src.styles.registry import load_styles
 from src.styles.tokens import resolve_tokens
 
 STYLES = load_styles(FileSystem())
-BUILT_IN = ("atw-night", "atw-chartroom", "neutral-dark", "neutral-light")
+BUILT_IN = ("atw-deep-water", "atw-chart-room", "neutral-dark", "neutral-light")
 FINISHED = ("agenda", "cards", "compare", "tabs")
 OUT = Path("/decks/deck.pptx")
 

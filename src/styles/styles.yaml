@@ -9,7 +9,7 @@
 # font service. A family may name one WOFF2 file per font token under `fonts:` (beside this file),
 # inlined into the page (src/styles/faces.py); no built-in family names one yet, so a screen
 # without the brand font shows system fonts. Neutral names system fonts only.
-default: atw-night
+default: atw-deep-water
 # The plain family: the one built-in family a page built with a brand pack still carries, so `S`
 # reaches the plain look beside the pack's own (src/styles/packs.py, load_registry).
 plain: neutral
@@ -17,15 +17,15 @@ plain: neutral
 families:
   atw:
     label: Architecture that Works
-    light: atw-chartroom
-    dark: atw-night
+    light: atw-chart-room
+    dark: atw-deep-water
   neutral:
     label: Neutral
     light: neutral-light
     dark: neutral-dark
 
 styles:
-  atw-night:
+  atw-deep-water:
     --bg: "#0B1F3A"
     --surface: "#071528"
     --text: "#F7F5F0"
@@ -47,7 +47,7 @@ styles:
     --card: "#11294A"
     --inset: "#11294A"
     --card-border: "#273950"
-    # The 0.9.1 backdrop (themes/atw-night.css, engine/deck.css): each rgba as an opaque
+    # The 0.9.1 dark theme's backdrop (engine/deck.css): each rgba as an opaque
     # colour and its opacity; the deeper field is its --bg-deep, the grain a white noise.
     --grid-line: "#78BEE6"
     --grid-line-opacity: 0.07
@@ -59,7 +59,7 @@ styles:
     --vignette-opacity: 0.55
     --grain: "#FFFFFF"
     --grain-opacity: 0.07
-  atw-chartroom:
+  atw-chart-room:
     --bg: "#F7F5F0"
     --surface: "#ECE8DF"
     --text: "#0B1F3A"
@@ -81,7 +81,7 @@ styles:
     --card: "#FFFDF8"
     --inset: "#FFFDF8"
     --card-border: "#DBDBDA"
-    # The 0.9.1 backdrop (themes/atw-chartroom.css, engine/deck.css), as in atw-night.
+    # The 0.9.1 light theme's backdrop (engine/deck.css), as in atw-deep-water.
     --grid-line: "#0B1F3A"
     --grid-line-opacity: 0.06
     --glow: "#14B8A6"

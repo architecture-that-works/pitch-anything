@@ -40,7 +40,7 @@ slides:
 
 
 def build(
-    tmp_path: Path, style: str = "atw-night", profile: str = "stage-keynote"
+    tmp_path: Path, style: str = "atw-deep-water", profile: str = "stage-keynote"
 ) -> str:
     source = tmp_path / "deck.yaml"
     source.write_text(MOTION.format(style=style, profile=profile), encoding="utf-8")
@@ -91,11 +91,14 @@ def test_the_count_up_gate_follows_the_slide_profile_then_the_deck_profile(
     tmp_path: Path,
 ) -> None:
     brief = section(build(tmp_path, profile="exec-brief"), 1)
-    inherited = MOTION.format(style="atw-night", profile="stage-keynote")
+    inherited = MOTION.format(style="atw-deep-water", profile="stage-keynote")
     inherited = inherited.replace("    profile: stage-keynote\n", "").replace(
-        "  style: atw-night\n", "  style: atw-night\n  profile: stage-keynote\n"
+        "  style: atw-deep-water\n",
+        "  style: atw-deep-water\n  profile: stage-keynote\n",
     )
-    bare = MOTION.format(style="atw-night", profile="x").replace("    profile: x\n", "")
+    bare = MOTION.format(style="atw-deep-water", profile="x").replace(
+        "    profile: x\n", ""
+    )
     pages = []
     for name, text in (("inherited", inherited), ("bare", bare)):
         (tmp_path / f"{name}.yaml").write_text(text, encoding="utf-8")

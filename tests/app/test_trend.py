@@ -18,7 +18,7 @@ from src.styles.registry import load_styles
 TREND = Path(__file__).resolve().parents[2] / "src" / "layouts" / "trend"
 EXAMPLE = TREND / "example.yaml"
 TEMPLATE = TREND / "trend.html"
-BUILT_IN = {"atw-night", "atw-chartroom", "neutral-dark", "neutral-light"}
+BUILT_IN = {"atw-deep-water", "atw-chart-room", "neutral-dark", "neutral-light"}
 
 
 def _build(**fields: object) -> str:

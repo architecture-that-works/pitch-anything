@@ -212,6 +212,11 @@ A `start_style` that names no style the build carries stops every build and ever
 run with one line, `start_style 'sepia' is unknown; known styles: …`, even when the deck sets
 `meta.style`.
 
+The Architecture that Works styles take the design system's theme names, `atw-deep-water` and
+`atw-chart-room`. A deck whose `meta.style` still names a retired style fails `pitch check`,
+and so every build, with one line that names the new style, such as
+`meta: 'style' … was renamed; use atw-deep-water`.
+
 On the page:
 
 - `M` switches between light and dark.
@@ -224,7 +229,7 @@ and the page, never to a style, so a deck moves the same way in every style (ADR
 ## Export to PowerPoint
 
 ```bash
-uv run pitch pptx deck.yaml --style atw-chartroom -o workshop.pptx
+uv run pitch pptx deck.yaml --style atw-chart-room -o workshop.pptx
 ```
 
 This writes one 16:9 PowerPoint file in the style you name, so co-editors can change the slides

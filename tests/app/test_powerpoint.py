@@ -147,7 +147,7 @@ def test_the_journey_slides_show_the_stations_of_the_deck(
     names = [s["name"] for s in data["meta"]["journey"]["stations"]]
     journeys = [
         slide
-        for slide, d in zip(exported["atw-night"].slides, data["slides"])
+        for slide, d in zip(exported["atw-deep-water"].slides, data["slides"])
         if d["pattern"] == "journey"
     ]
 
@@ -174,16 +174,16 @@ def test_two_styles_differ_only_in_colours_and_fonts(
             for slide in presentation.slides
         ]
 
-    night, light = exported["atw-night"], exported["neutral-light"]
+    deep_water, light = exported["atw-deep-water"], exported["neutral-light"]
 
-    assert outline(night) == outline(light)
-    names = [s.name for slide in night.slides for s in slide.shapes]
+    assert outline(deep_water) == outline(light)
+    names = [s.name for slide in deep_water.slides for s in slide.shapes]
     assert {
         "Title", "Kicker", "Card 2 body", "Cell 1 1 text", "Stage 2 name",
         "Branch 1 leaves", "Metric 1 direction", "Series 1", "Element 2",
         "Terminal line 1 cmd", "Artifact line 2 out", "Situation label",
     } <= set(names)  # fmt: skip
-    for slide in night.slides:
+    for slide in deep_water.slides:
         own = [s.name for s in slide.shapes]
         assert len(own) == len(set(own)), own
 
@@ -292,7 +292,7 @@ def test_an_existing_file_is_never_overwritten(tmp_path: Path) -> None:
     deck = tmp_path / "deck.yaml"
     deck.write_text(COVER, encoding="utf-8")
     out = tmp_path / "deck.pptx"
-    args = ["pptx", str(deck), "--style", "atw-night", "-o", str(out)]
+    args = ["pptx", str(deck), "--style", "atw-deep-water", "-o", str(out)]
     assert main(args) == 0
     before = out.read_bytes()
 
@@ -652,8 +652,8 @@ def test_without_style_the_start_style_setting_names_the_style() -> None:
     fake = FakeFiles({DECK: COVER})
     args = ["pptx", str(DECK), "-o", str(OUT)]
 
-    assert main(args, fake, Settings(start_style="atw-chartroom")) == 0
-    look = look_of(resolve_tokens(STYLES.get("atw-chartroom")))
+    assert main(args, fake, Settings(start_style="atw-chart-room")) == 0
+    look = look_of(resolve_tokens(STYLES.get("atw-chart-room")))
     assert accent_of(fake.binary[OUT]) == look.colour("--accent-text").upper()
 
 
