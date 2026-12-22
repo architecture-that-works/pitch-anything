@@ -3,8 +3,10 @@
 # The deck's `meta.style` names its starting style; `S` cycles family, `M` toggles light/dark,
 # and `?style=<family>&mode=<light|dark>` picks the starting look.
 #
-# The Architecture that Works values below stand in for its design system (ADR-001) until the
-# by-reference adapter exists; that adapter fills this same shape (style name -> token values).
+# The Architecture that Works colours and backdrop opacities below are design system 1.8.0's,
+# taken through design-system/mapping.yaml and held to its snapshot by an offline test (ADR-001;
+# docs/guide.md § Take a new design system version). They stand in for the by-reference adapter
+# until it exists; that adapter fills this same shape (style name -> token values).
 # Fonts name the brand font first and fall back to system fonts; nothing is ever linked from a
 # font service. A family may name one WOFF2 file per font token under `fonts:` (beside this file),
 # inlined into the page (src/styles/faces.py); no built-in family names one yet, so a screen
@@ -27,10 +29,8 @@ families:
 styles:
   atw-deep-water:
     --bg: "#0B1F3A"
-    --surface: "#071528"
+    --surface: "#071529"
     --text: "#F7F5F0"
-    # --muted and --accent-text were #B4BFCE and #2DD4BF: mixed 7% and 8% toward --text so they
-    # keep 4.5:1 on the slide at the brightest point of the 0.9.1 grid and glow (owner, #78).
     --muted: "#B9C3D0"
     --accent: "#14B8A6"
     --accent-text: "#3DD7C3"
@@ -38,22 +38,20 @@ styles:
     --font-display: '"Space Grotesk", ui-sans-serif, system-ui, sans-serif'
     --font-body: "Inter, ui-sans-serif, system-ui, sans-serif"
     --font-mono: '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'
-    # Status marks: 3:1 on the slide and the card (ADR-008). Provisional stand-ins until the
-    # Architecture that Works design system arrives (ADR-001).
-    --positive: "#34D399"
-    --warning: "#FBBF24"
-    --danger: "#F87676" # was #F87171: 4% toward --text for 3:1 under the glow (#78)
-    # A panel is raised from the slide, as in 0.9.1: --bg-raise, edged with its 12% line.
-    --card: "#11294A"
-    --inset: "#11294A"
+    # Status marks: 3:1 on the slide and the card (ADR-008).
+    --positive: "#7BC86C"
+    --warning: "#E3B04B"
+    --danger: "#F17C72"
+    # A panel is raised from the slide, edged with the slide hairline.
+    --card: "#12294A"
+    --inset: "#12294A"
     --card-border: "#273950"
-    # The 0.9.1 dark theme's backdrop (engine/deck.css): each rgba as an opaque
-    # colour and its opacity; the deeper field is its --bg-deep, the grain a white noise.
+    # The slide backdrop: each design system rgba as an opaque colour and its opacity.
     --grid-line: "#78BEE6"
     --grid-line-opacity: 0.07
     --glow: "#14B8A6"
     --glow-opacity: 0.22
-    --deep: "#071528"
+    --deep: "#071529"
     --deep-opacity: 1
     --vignette: "#020812"
     --vignette-opacity: 0.55
@@ -61,32 +59,29 @@ styles:
     --grain-opacity: 0.07
   atw-chart-room:
     --bg: "#F7F5F0"
-    --surface: "#ECE8DF"
+    --surface: "#EFEBE3"
     --text: "#0B1F3A"
-    # --muted, --accent-text, --accent, --positive and --warning were #3E5170, #0A675D, #0F766E,
-    # #15803D and #B45309: mixed 4%, 21%, 1%, 7% and 7% toward --text so they keep their ratio on
-    # the slide at the darkest point of the 0.9.1 deep field, grid, glow and vignette (owner, #78).
     --muted: "#3C4F6E"
-    --accent: "#0F756D" # teal-700 (#0F766E), 1% toward --text: 3:1 as a mark (ADR-008)
+    --accent: "#0F766E"
     --accent-text: "#0A5856"
-    --scrim-accent: "#0F766E" # the old --accent: it keeps 3:1 on the dark scrim (#78)
+    --scrim-accent: "#0F766E"
     --track: "#DBDBDA"
     --font-display: '"Space Grotesk", ui-sans-serif, system-ui, sans-serif'
     --font-body: "Inter, ui-sans-serif, system-ui, sans-serif"
     --font-mono: '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'
-    --positive: "#14793D" # provisional until the design system arrives (ADR-001)
-    --warning: "#A84F0C"
-    --danger: "#B91C1C"
-    # A panel is raised from the slide, as in 0.9.1: --bg-raise, edged with its 12% line.
-    --card: "#FFFDF8"
-    --inset: "#FFFDF8"
+    --positive: "#2A7225"
+    --warning: "#8A5A00"
+    --danger: "#B42318"
+    # A panel is raised from the slide, edged with the slide hairline.
+    --card: "#FDFCF9"
+    --inset: "#FDFCF9"
     --card-border: "#DBDBDA"
-    # The 0.9.1 light theme's backdrop (engine/deck.css), as in atw-deep-water.
+    # The slide backdrop, as in atw-deep-water.
     --grid-line: "#0B1F3A"
     --grid-line-opacity: 0.06
     --glow: "#14B8A6"
     --glow-opacity: 0.18
-    --deep: "#ECE8DF"
+    --deep: "#EFEBE3"
     --deep-opacity: 1
     --vignette: "#786950"
     --vignette-opacity: 0.16

@@ -732,3 +732,28 @@ uv run pytest tests/app/test_styles.py tests/app/test_style_tokens.py
 
 A look that belongs to a client does not go into this file: it is a
 [brand pack](#load-a-brand-pack), outside the repository (ADR-009).
+
+### Take a new design system version
+
+The Architecture that Works styles take every colour and backdrop opacity from the design
+system. `src/styles/design-system/` holds an unmodified snapshot of its `tokens.json` and
+`mapping.yaml`, which names the design system token behind each atw style token. Only an
+offline test reads them (`tests/app/test_design_system_tokens.py`), never a build (ADR-001).
+
+1. Replace `src/styles/design-system/tokens.json` with the new file as it is, unmodified.
+2. Raise `design_system_version` in `mapping.yaml` to the file's `meta.brandVersion` (its
+   top-level `version` is the file format, not the design system version).
+3. Run the test and set in `styles.yaml` each value it names
+   (`atw-deep-water --surface ← surface-sunken: styles.yaml #071528, design system 1.8.0 #071529`):
+
+   ```bash
+   uv run pytest tests/app/test_design_system_tokens.py tests/app/test_styles.py
+   ```
+
+4. If a new value fails the contrast check, do not change it here: report the failing pair to
+   the design system's owner, so it is fixed in the design system.
+5. In the pull request, list each changed token with its old value, its new value and its
+   contrast.
+
+An atw style sets no colour or backdrop opacity without a mapping entry; the test fails naming
+the token. A value a deck needs enters the design system first, then the mapping.

@@ -518,7 +518,8 @@ def test_an_example_built_in_atw_deep_water_carries_its_layouts_backdrop(
         value = re.search(rf"{token}: ([^;]+);", deep_water.group(1))
         assert value is not None and value.group(1).startswith("rgb("), token
         assert not value.group(1).endswith("/ 0)"), token
-    assert "--deep: #071528;" in deep_water.group(1)
+    deep = load_styles(FileSystem()).get("atw-deep-water").optional["--deep"]
+    assert f"--deep: {deep};" in deep_water.group(1)
 
 
 def test_the_library_deck_carries_no_font_face_and_requests_nothing_from_outside(

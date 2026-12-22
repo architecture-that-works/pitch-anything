@@ -1,0 +1,40 @@
+# Where each Architecture that Works style token comes from in the design system (ADR-001).
+# This is the one place in the repository that names design system tokens for the built-in atw
+# family. Only the drift test reads it (tests/app/test_design_system_tokens.py), against the
+# committed snapshot beside it (tokens.json); nothing at build or run time reads this folder.
+#
+# design_system_version: the design system version this mapping was written against; the
+#   snapshot's meta.brandVersion must equal it.
+# styles: each atw style and the design system theme its values come from.
+# tokens: one entry per style token. part is `colour` for a whole opaque colour, `rgb` for the
+#   colour of a design system rgba and `alpha` for its opacity (an opaque value has alpha 1).
+#   `styles` limits an entry to the styles named; without it the entry holds for every style.
+design_system_version: "1.8.0"
+styles:
+  atw-deep-water: dark
+  atw-chart-room: light
+tokens:
+  - { token: --bg, design_token: bg, part: colour }
+  - { token: --surface, design_token: surface-sunken, part: colour }
+  - { token: --text, design_token: ink, part: colour }
+  - { token: --muted, design_token: slide-ink-muted, part: colour }
+  - { token: --accent, design_token: accent, part: colour }
+  - { token: --accent-text, design_token: slide-accent-ink, part: colour }
+  - { token: --scrim-accent, design_token: accent, part: colour, styles: [atw-chart-room] }
+  - { token: --track, design_token: slide-line, part: colour }
+  - { token: --card-border, design_token: slide-line, part: colour }
+  - { token: --card, design_token: surface, part: colour }
+  - { token: --inset, design_token: surface, part: colour }
+  - { token: --positive, design_token: status-success, part: colour }
+  - { token: --warning, design_token: status-warning, part: colour }
+  - { token: --danger, design_token: slide-status-error, part: colour }
+  - { token: --deep, design_token: slide-deep, part: rgb }
+  - { token: --deep-opacity, design_token: slide-deep, part: alpha }
+  - { token: --grid-line, design_token: slide-grid-line, part: rgb }
+  - { token: --grid-line-opacity, design_token: slide-grid-line, part: alpha }
+  - { token: --glow, design_token: slide-glow, part: rgb }
+  - { token: --glow-opacity, design_token: slide-glow, part: alpha }
+  - { token: --vignette, design_token: slide-vignette, part: rgb }
+  - { token: --vignette-opacity, design_token: slide-vignette, part: alpha }
+  - { token: --grain, design_token: slide-grain, part: rgb }
+  - { token: --grain-opacity, design_token: slide-grain, part: alpha }
