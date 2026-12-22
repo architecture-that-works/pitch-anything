@@ -20,6 +20,7 @@ Code = Literal[
     "unknown-station",
     "missing-lesson",
     "no-journey",
+    "renamed-style",
 ]
 _TEXTS: dict[Code, str] = {
     "unknown-field": "unknown field '{field}'",
@@ -37,6 +38,7 @@ _TEXTS: dict[Code, str] = {
     "unknown-station": "unknown station {extra}; {expected}",
     "missing-lesson": "'{field}' needs a lesson for station {extra}",
     "no-journey": "{extra} needs 'journey' in meta",
+    "renamed-style": "'{field}' {extra} was renamed; use {expected}",
 }
 
 

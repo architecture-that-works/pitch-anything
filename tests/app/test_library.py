@@ -184,7 +184,7 @@ def test_the_default_deck_starts_in_atw_dark_with_the_markup_of_atw_light(
     data = read_deck(FileSystem(), DEFAULT_DECK)
     assert "style" not in data["meta"]
     light = tmp_path / "light.yaml"
-    data["meta"]["style"] = "atw-chartroom"  # what ?style=atw&mode=light selects
+    data["meta"]["style"] = "atw-chart-room"  # what ?style=atw&mode=light selects
     light.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
 
     assert main(["build", str(DEFAULT_DECK), "-o", str(tmp_path / "dark.html")]) == 0
@@ -196,8 +196,8 @@ def test_the_default_deck_starts_in_atw_dark_with_the_markup_of_atw_light(
 
     dark_page = (tmp_path / "dark.html").read_text(encoding="utf-8")
     light_page = (tmp_path / "light.html").read_text(encoding="utf-8")
-    assert '<html lang="en" data-style="atw-night">' in dark_page
-    assert '<html lang="en" data-style="atw-chartroom">' in light_page
+    assert '<html lang="en" data-style="atw-deep-water">' in dark_page
+    assert '<html lang="en" data-style="atw-chart-room">' in light_page
     assert sections(dark_page) == sections(light_page)
     assert len(sections(dark_page)) == len(data["slides"])
 

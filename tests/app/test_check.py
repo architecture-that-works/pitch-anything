@@ -21,6 +21,7 @@ from src.deck.schema import build_deck_schema
 from src.deck.structure import Status
 from src.deck.uses import resolve_uses
 from src.files import FileSystem
+from src.styles.retired import RETIRED_STYLES
 
 ROOT = Path(__file__).parents[2]
 FIXTURES = Path(__file__).parent / "fixtures" / "check"
@@ -214,6 +215,54 @@ def test_check_prints_one_line_per_finding_and_exits_1(
 def test_check_exits_0_on_a_valid_deck(capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["check", str(FIXTURES / "valid.yaml")]) == 0
     assert capsys.readouterr().out == ""
+
+
+# A retired style name (src/styles/retired.py, RETIRED_STYLES) is a finding naming its
+# replacement; the old names are written only there.
+@pytest.mark.parametrize(
+    ("style", "replacement"),
+    [*RETIRED_STYLES.items(), ("atw-deep-water", None), ("atw-chart-room", None)],
+    ids=[*(f"retired {old}" for old in RETIRED_STYLES), "deep water", "chart room"],
+)
+def test_a_retired_style_in_meta_is_a_finding_naming_its_replacement(
+    style: str, replacement: str | None
+) -> None:
+    deck = {
+        "meta": {"title": "T", "style": style},
+        "slides": [{"pattern": "cover", "title": "A"}],
+    }
+
+    findings = check_deck(deck, LAYOUTS)
+
+    assert [(f.slide, f.field, f.code, f.message) for f in findings] == (
+        []
+        if replacement is None
+        else [
+            (
+                0,
+                "style",
+                "renamed-style",
+                f"meta: 'style' {style} was renamed; use {replacement}",
+            )
+        ]
+    )
+
+
+def test_the_retired_styles_name_the_design_system_s_themes() -> None:
+    assert sorted(RETIRED_STYLES.values()) == ["atw-chart-room", "atw-deep-water"]
+
+
+def test_check_fails_a_deck_naming_a_retired_style(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (old, new), *_ = RETIRED_STYLES.items()
+    deck = tmp_path / "deck.yaml"
+    deck.write_text(
+        f"meta:\n  title: T\n  style: {old}\nslides:\n  - pattern: cover\n    title: A\n"
+    )
+
+    assert main(["check", str(deck)]) == 1
+    assert capsys.readouterr().out == f"meta: 'style' {old} was renamed; use {new}\n"
 
 
 # A number that cannot fit its layout (the contract's `fit`): a finding, never a broken slide.

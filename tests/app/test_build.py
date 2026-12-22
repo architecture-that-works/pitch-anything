@@ -51,7 +51,7 @@ def test_a_two_slide_deck_builds_into_one_offline_html_file(
     assert list(files.writes) == [OUT]
     page = files.writes[OUT]
     assert page.startswith("<!doctype html>")
-    assert '<html lang="en" data-style="atw-night">' in page
+    assert '<html lang="en" data-style="atw-deep-water">' in page
     assert "<title>Quarterly pitch</title>" in page
     assert "Opening act" in page and "Closing act" in page
     assert "<style>" in page and "<script>" in page
@@ -331,7 +331,7 @@ def test_the_page_css_uses_contract_tokens_only() -> None:
 
 
 def test_the_page_script_switches_family_mode_and_url_parameter() -> None:
-    page = styled("atw-night")
+    page = styled("atw-deep-water")
     script = page.split("<script>")[1]
 
     assert "s: () => setStyle(nextFamily(), mode)" in script
@@ -347,12 +347,12 @@ def test_the_page_script_switches_family_mode_and_url_parameter() -> None:
 
 
 def test_slide_markup_is_identical_whichever_style_the_deck_starts_in() -> None:
-    pages = [styled(s) for s in ("atw-night", "neutral-light", "neutral-dark")]
+    pages = [styled(s) for s in ("atw-deep-water", "neutral-light", "neutral-dark")]
 
     assert slides(pages[0]) == slides(pages[1]) == slides(pages[2])
     assert "One look, four styles" in slides(pages[0])
     assert (
-        styled("atw-night")
+        styled("atw-deep-water")
         == build_text(COVER.replace("  style: {style}\n", ""))[1].writes[OUT]
     )
 
@@ -440,10 +440,10 @@ def test_setting_every_optional_token_to_its_default_changes_nothing() -> None:
         )
     explicit = yaml.safe_dump(data, sort_keys=False)
 
-    code, files = build_with_styles(COVER.format(style="atw-night"), explicit)
+    code, files = build_with_styles(COVER.format(style="atw-deep-water"), explicit)
 
     assert code == 0
-    assert files.writes[OUT] == styled("atw-night")
+    assert files.writes[OUT] == styled("atw-deep-water")
 
 
 def test_the_gradient_fixture_deck_has_the_same_slide_markup_as_a_plain_one() -> None:
@@ -495,12 +495,12 @@ PAINTED_WITH = {"glow": "--glow", "beam": "--glow", "deep": "--deep"}
 @pytest.mark.parametrize(
     ("layout", "backdrop"), [("cover", "glow"), ("quote", "beam"), ("agenda", "deep")]
 )
-def test_an_example_built_in_atw_night_carries_its_layouts_backdrop(
+def test_an_example_built_in_atw_deep_water_carries_its_layouts_backdrop(
     layout: str, backdrop: str
 ) -> None:
     example = ROOT / "src" / "layouts" / layout / "example.yaml"
     deck = yaml.safe_load(example.read_text(encoding="utf-8"))
-    deck["meta"]["style"] = "atw-night"
+    deck["meta"]["style"] = "atw-deep-water"
 
     code, files = build_text(yaml.safe_dump(deck))
 
@@ -512,13 +512,13 @@ def test_an_example_built_in_atw_night_carries_its_layouts_backdrop(
     )
     assert rule is not None
     assert f"var({PAINTED_WITH[backdrop]})" in rule.group(1)
-    night = re.search(r':root\[data-style="atw-night"\] \{([^}]*)\}', page)
-    assert night is not None
+    deep_water = re.search(r':root\[data-style="atw-deep-water"\] \{([^}]*)\}', page)
+    assert deep_water is not None
     for token in ("--grid-line", "--glow", "--vignette", "--grain"):
-        value = re.search(rf"{token}: ([^;]+);", night.group(1))
+        value = re.search(rf"{token}: ([^;]+);", deep_water.group(1))
         assert value is not None and value.group(1).startswith("rgb("), token
         assert not value.group(1).endswith("/ 0)"), token
-    assert "--deep: #071528;" in night.group(1)
+    assert "--deep: #071528;" in deep_water.group(1)
 
 
 def test_the_library_deck_carries_no_font_face_and_requests_nothing_from_outside(
