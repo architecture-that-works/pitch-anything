@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from src.styles.contract import COLOR, OPACITY, OPTIONAL_TOKENS, TOKENS
+from src.styles.contract import COLOR, GRADIENT, OPACITY, OPTIONAL_TOKENS, TOKENS
 from src.styles.registry import STYLES_PATH
 
 DESIGN_SYSTEM = STYLES_PATH.parent / "design-system"
@@ -23,8 +23,9 @@ _RGBA = re.compile(
     r"rgba\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*([0-9.]+)\s*\)"
 )
 _REF = re.compile(r"\{([^{}]+)\}")
-# The token kinds a design system value must back: a colour or an opacity, never a font.
-_MAPPED_KINDS = (COLOR, OPACITY)
+# The token kinds a design system value must back: a colour, a gradient (its stops are colours)
+# or an opacity, never a font.
+_MAPPED_KINDS = (COLOR, GRADIENT, OPACITY)
 
 
 class DesignSystemError(ValueError):
@@ -215,9 +216,14 @@ def test_an_unmapped_colour_fails_naming_the_token() -> None:
     styles = registry()
     styles["styles"]["atw-chart-room"]["--title"] = "#0B1F3A"
     styles["styles"]["atw-deep-water"]["--card-opacity"] = 0.9
+    styles["styles"]["atw-deep-water"]["--bg-gradient"] = {
+        "stops": ["#123456", "#654321"],
+        "angle": 90,
+    }
 
     assert unmapped(styles, mapping()) == [
         "atw-deep-water --card-opacity has no design system token in the mapping",
+        "atw-deep-water --bg-gradient has no design system token in the mapping",
         "atw-chart-room --title has no design system token in the mapping",
     ]
 
@@ -260,7 +266,7 @@ def test_a_reference_that_does_not_resolve_fails_naming_the_token() -> None:
 
 
 def test_only_the_atw_family_is_taken_from_the_design_system() -> None:
-    atw = next(f for f in registry()["families"].items() if f[0] == "atw")[1]
+    atw = registry()["families"]["atw"]
 
     assert mapping()["styles"] == {atw["dark"]: "dark", atw["light"]: "light"}
 
