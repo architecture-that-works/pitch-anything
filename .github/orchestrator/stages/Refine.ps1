@@ -741,7 +741,6 @@ function Update-DecidedBodyLines {
     $changes = if ($Answer -and $Answer.PSObject.Properties['body_changes']) { @($Answer.body_changes | Where-Object { $_ }) } else { @() }
     if ($changes.Count -eq 0) { return }
     $body = Read-IssueBody -IssueNumber $IssueNumber -What 'decided requirements'
-    if ($null -eq $body) { return }
     $answered = @(Get-AnswerCheckDecidedNumbers -Open $Open -Decided $Decided -Now $Now)
     $rewrite  = Get-BodyRewrite -Body $body.TrimEnd("`r", "`n") -Headings @(Get-IssueHeadings) -BodyChanges $changes -Answered $answered
     foreach ($skip in @($rewrite.unapplied)) {
@@ -757,7 +756,7 @@ function Update-DecidedBodyLines {
 # decided and open questions, as an answer the engine checks against the refine skill's
 # answer.schema.json. It runs the Refine task through the engine adapter's
 # Invoke-EngineTask with the read tools only and the turn budget
-# $OrchestratorConfig.MaxTurns_Refine. Invoke-Refine calls
+# $EngineConfig.MaxTurns_Refine (lib/EngineConfig.ps1). Invoke-Refine calls
 # it; the refine eval calls it with -Trace from inside the module.
 #
 # Rules 1-5 from refine/SKILL.md are enforced by the system prompt below:
@@ -915,7 +914,7 @@ function Invoke-Questioning {
     } catch { Set-BeforeAgent -ErrorRecord $_; throw }
 
     # The questioning is the Refine task, on the Engine setting like every model call.
-    $MaxTurns = $OrchestratorConfig.MaxTurns_Refine   # the one questioning budget
+    $MaxTurns = $EngineConfig.MaxTurns_Refine   # the one questioning budget
 
     # The questioning is read-only — only the read tools exist, so it cannot write to
     # the working tree; the orchestrator alone owns mutations. The run's ending says
