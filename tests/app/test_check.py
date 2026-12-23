@@ -47,6 +47,12 @@ def test_the_valid_fixture_passes_the_check_and_the_schema() -> None:
     assert list(SCHEMA.iter_errors(deck)) == []
 
 
+def test_the_generated_schema_is_a_valid_draft_2020_12_schema() -> None:
+    """Over one second: the schema is about 270 KB, and checking it against the Draft 2020-12
+    meta-schema takes most of that time, however the check is run."""
+    Draft202012Validator.check_schema(SCHEMA.schema)
+
+
 @pytest.mark.parametrize("name", sorted(INVALID))
 def test_each_invalid_fixture_fails_naming_the_slide_and_field(name: str) -> None:
     findings = check_deck(fixture(name), LAYOUTS)

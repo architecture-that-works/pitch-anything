@@ -23,14 +23,12 @@ from typing import Any, cast
 import pytest
 import yaml
 from building import build_deck
-from jsonschema import Draft202012Validator
 from pptx import Presentation
-from test_check import FIXTURES, ROOT
+from test_check import FIXTURES, LAYOUTS, LIBRARY, ROOT
 from test_pptx_preflight import CLEAN, LONG_TITLE, slide, words
 
 from src.cli import main
 from src.config import Settings
-from src.deck.layouts import load_layouts, models
 from src.deck.library import DEFAULT_DECK, LIBRARY_DIR, entry_path, load_library
 from src.deck.schema import build_deck_schema
 from src.files import FileSystem
@@ -145,11 +143,8 @@ def test_schema_writes_the_deck_schema_to_a_file(tmp_path: Path) -> None:
 
     assert main(["schema", "-o", str(out)]) == 0
 
-    files = FileSystem()
-    expected = build_deck_schema(models(load_layouts(files)), load_library(files))
     schema = json.loads(out.read_text(encoding="utf-8"))
-    assert schema == expected
-    Draft202012Validator.check_schema(schema)
+    assert schema == build_deck_schema(LAYOUTS, LIBRARY)
 
 
 # library
