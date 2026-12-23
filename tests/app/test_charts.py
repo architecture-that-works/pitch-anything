@@ -9,7 +9,14 @@ from itertools import pairwise
 
 import pytest
 
-from src.deck.numbers import figure, shown_number, spread
+from src.deck.numbers import (
+    END_NAME_MAX,
+    end_label,
+    figure,
+    names_fit,
+    shown_number,
+    spread,
+)
 from src.html.charts import BOTTOM, END_GAP, HEIGHT, TOP, VIEWBOX, chart, trend_chart
 
 pytestmark = pytest.mark.unit
@@ -125,42 +132,72 @@ def test_end_labels_do_not_fit_when_crowded_or_named_past_the_limit() -> None:
     assert not crowded.ends_fit and crowded.ends == ()
 
 
-# One spacing rule for the page and the PowerPoint drawing (src/deck/numbers.py): both call
-# ``spread``, so they judge "the end labels fit" the same way.
-
-
-def test_spread_keeps_apart_labels_where_they_are_in_series_order() -> None:
-    assert spread([300, 100], 10, 0, 400) == [300, 100]
-    assert spread([], 10, 0, 400) == []
-
-
-def test_spread_pushes_close_labels_down_and_back_up_from_the_bottom() -> None:
-    assert spread([100, 100, 105], 10, 0, 400) == [100, 110, 120]
-    # Pushed past the bottom, the lowest returns to it and the others move up.
-    assert spread([400, 400, 395], 10, 0, 400) == [390, 400, 380]
-    moved = spread([50, 52, 51, 49], 28, 0, 400)
-    assert moved is not None
-    assert all(b - a >= 28 for a, b in pairwise(sorted(moved)))
-
-
-def test_spread_fails_when_the_labels_no_longer_fit_the_range() -> None:
-    assert spread([5, 5, 5], 10, 0, 20) == [0, 10, 20]
-    assert spread([5, 5, 5, 5], 10, 0, 20) is None
-    assert spread([50], 10, 100, 400) is None
-
-
 def test_a_sparkline_has_no_value_axis() -> None:
     drawn = chart([[1, 3, 2]], 3)
 
     assert (drawn.ticks, drawn.ends, drawn.ends_fit) == ((), (), False)
 
 
-def test_a_number_shows_as_written_or_with_its_decimal_places() -> None:
-    assert [figure(72.5), figure(12), figure(7.0)] == ["72.5", "12", "7"]
-    assert [figure(72.5, 0), figure(12, 1)] == ["72", "12.0"]
+# The text a number shows and a line's end label (src/deck/numbers.py), one definition for
+# the deck check, the page and the PowerPoint drawing.
 
 
-def test_a_shown_number_is_its_prefix_figure_and_suffix() -> None:
-    assert shown_number(2.5, 1, None, " weeks") == "2.5 weeks"
-    assert shown_number(40, None, "€", "k") == "€40k"
-    assert shown_number(3) == "3"
+@pytest.mark.parametrize(
+    ("shown", "text"),
+    [
+        (figure(72.5), "72.5"),
+        (figure(12), "12"),
+        (figure(7.0), "7"),
+        (figure(72.5, 0), "72"),
+        (figure(12, 1), "12.0"),
+        (shown_number(2.5, 1, None, " weeks"), "2.5 weeks"),
+        (shown_number(40, None, "€", "k"), "€40k"),
+        (shown_number(3), "3"),
+        (end_label("Sales", "72.5%"), "Sales · 72.5%"),
+    ],
+)
+def test_a_number_shows_its_prefix_figure_and_suffix_and_ends_its_line_s_label(
+    shown: str, text: str
+) -> None:
+    assert shown == text
+
+
+@pytest.mark.parametrize(
+    ("names", "fit"),
+    [
+        ([], True),
+        (["N" * END_NAME_MAX, "Short"], True),
+        (["N" * (END_NAME_MAX + 1)], False),
+        (["Short", "A name far past the limit"], False),
+    ],
+    ids=["none", "at the limit", "one past it", "one of two past it"],
+)
+def test_end_labels_fit_while_every_name_is_at_most_the_limit(
+    names: list[str], fit: bool
+) -> None:
+    assert names_fit(names) is fit
+
+
+# One spacing rule for the page and the PowerPoint drawing: both call ``spread``, so they
+# judge "the end labels fit" the same way.
+SPREAD = {
+    "apart labels stay where they are, in series order": (
+        [300, 100], 10, 0, 400, [300, 100],
+    ),
+    "no labels": ([], 10, 0, 400, []),
+    "close labels are pushed down": ([100, 100, 105], 10, 0, 400, [100, 110, 120]),
+    "past the bottom they come back up": ([400, 400, 395], 10, 0, 400, [390, 400, 380]),
+    "each keeps its own order when pushed": ([50, 52, 51, 49], 28, 0, 400, [77, 133, 105, 49]),
+    "exactly filling the range": ([5, 5, 5], 10, 0, 20, [0, 10, 20]),
+    "one more than the range holds": ([5, 5, 5, 5], 10, 0, 20, None),
+    "a label above the range": ([50], 10, 100, 400, None),
+}  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("centres", "gap", "low", "high", "moved"), SPREAD.values(), ids=SPREAD
+)
+def test_spread_moves_end_labels_apart_within_the_range_or_fails(
+    centres: list[float], gap: float, low: float, high: float, moved: list[float] | None
+) -> None:
+    assert spread(centres, gap, low, high) == moved

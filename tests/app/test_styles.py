@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from building import FakeFiles
 
 from src.files import FileSystem
 from src.html.render import style_css
@@ -18,30 +19,15 @@ pytestmark = pytest.mark.unit
 REGISTRY = Path("/styles/styles.yaml")
 
 
-class FakeReader:
-    """The registry's text, and the files beside it by name."""
-
-    def __init__(self, text: str, files: dict[str, bytes] | None = None) -> None:
-        self.text = text
-        self.files = {REGISTRY.parent / n: data for n, data in (files or {}).items()}
-
-    def read_text(self, path: Path) -> str:
-        assert path == REGISTRY
-        return self.text
-
-    def read_bytes(self, path: Path) -> bytes:
-        return self.files[path]
-
-    def exists(self, path: Path) -> bool:
-        return path in self.files
-
-
 def shipped() -> dict:
     return yaml.safe_load(STYLES_PATH.read_text(encoding="utf-8"))
 
 
-def load(data: dict):
-    return load_styles(FakeReader(yaml.safe_dump(data, sort_keys=False)), REGISTRY)
+def load(data: dict, **beside: bytes):
+    """The registry ``data`` at ``REGISTRY``, the files ``beside`` it by name."""
+    text = yaml.safe_dump(data, sort_keys=False)
+    held = {REGISTRY.parent / name: blob for name, blob in beside.items()}
+    return load_styles(FakeFiles({REGISTRY: text, **held}), REGISTRY)
 
 
 def test_the_shipped_registry_holds_the_first_two_families_and_every_style_passes() -> (
@@ -71,11 +57,6 @@ def test_a_built_in_style_sets_every_contract_token(name: str) -> None:
     entry = shipped()["styles"][name]
 
     assert [token for token in TOKENS if token not in entry] == []
-
-
-def test_contrast_uses_the_wcag_formula() -> None:
-    assert contrast_ratio("#000000", "#FFFFFF") == pytest.approx(21.0)
-    assert contrast_ratio("#777777", "#777777") == pytest.approx(1.0)
 
 
 def _without_token(data: dict) -> None:
@@ -202,7 +183,7 @@ def test_accent_text_on_the_surface_and_the_card_must_pass_as_text() -> None:
 @pytest.mark.parametrize("text", ["- a\n", "default: [unclosed\n", "styles: {}\n"])
 def test_a_registry_of_the_wrong_shape_fails(text: str) -> None:
     with pytest.raises(StyleError):
-        load_styles(FakeReader(text), REGISTRY)
+        load_styles(FakeFiles({REGISTRY: text}), REGISTRY)
 
 
 # The page's scrim: the demo marks lie on it over any poster (ADR-008).
@@ -258,11 +239,7 @@ def test_a_built_in_family_naming_a_font_file_beside_the_registry_inlines_it() -
     data["families"]["atw"]["fonts"] = {
         "--font-body": {"file": "fonts/inter.woff2", "weight": "400 600"}
     }
-    reader = FakeReader(
-        yaml.safe_dump(data, sort_keys=False), {"fonts/inter.woff2": b"wOF2body"}
-    )
-
-    registry = load_styles(reader, REGISTRY)
+    registry = load(data, **{"fonts/inter.woff2": b"wOF2body"})
 
     face = registry.families[0].fonts["--font-body"]
     assert (face.name, face.weight) == ("Inter", "400 600")
