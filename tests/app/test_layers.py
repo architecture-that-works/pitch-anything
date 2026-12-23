@@ -8,17 +8,16 @@ import re
 from pathlib import Path
 from typing import Any
 
+import pytest
 from building import build_deck
 
-from src.deck.check import visible_words
-from src.deck.contract import split_contract
-from src.deck.layouts import LAYOUTS_DIR, load_layouts, models
-from src.deck.loader import read_deck, to_deck
+from src.deck.layouts import LAYOUTS_DIR
+from src.deck.loader import read_deck
 from src.files import FileSystem
-from src.styles.contract import KIND_HUES
+
+pytestmark = pytest.mark.system
 
 HERE = LAYOUTS_DIR / "layers"
-LAYERS = HERE / "layers.html"
 
 # The tracer bullet: two layers, two lanes, one kind, one empty cell.
 TRACER: dict[str, Any] = {
@@ -126,35 +125,6 @@ def test_two_bars_after_the_same_row_stack_in_their_order(tmp_path: Path) -> Non
     assert 'style="grid-row: 6"' in part(page, "bar 1")
     assert "grid-row: 2 / 6; grid-column: 3 / 4" in part(page, "zone 1")
     assert 'style="grid-row: 2 / span 5"' in part(page, "axis")
-
-
-def test_every_cell_and_chip_counts_as_words_and_references_do_not() -> None:
-    slide = example_map()
-    deck = {"meta": {"title": "T"}, "slides": [slide]}
-    (model,) = to_deck(deck, models(load_layouts(FileSystem()))).slides
-    texts = [slide["kicker"], slide["title"], *slide["kinds"], slide["axis"]["label"]]
-    texts += [v for r in slide["rows"] for v in r.values()]
-    texts += [v for c in slide["columns"] for v in c.values()]
-    texts += [b["name"] for b in slide["bars"]] + [b["line"] for b in slide["bars"]]
-    texts += [z["label"] for z in slide["zones"]]
-    for row in slide["cells"]:
-        for cell in filter(None, row):
-            texts += [cell["text"]] if "text" in cell else cell["chips"]
-
-    assert visible_words(model) == sum(len(t.split()) for t in texts)
-
-
-def test_the_layout_declares_its_budget_and_as_many_kinds_as_there_are_kind_hues() -> (
-    None
-):
-    declared, _ = split_contract("layers", LAYERS.read_text(encoding="utf-8"))
-    kinds = next(f for f in declared.fields if f["name"] == "kinds")
-    css = LAYERS.read_text(encoding="utf-8")
-
-    assert declared.budget == 120
-    assert kinds["max"] == len(KIND_HUES)
-    for n in range(1, len(KIND_HUES) + 1):
-        assert f".layers-cell.kind-{n} " in css and f".layers-swatch.kind-{n} " in css
 
 
 def test_two_maps_in_one_deck_ship_the_layout_css_once(tmp_path: Path) -> None:

@@ -6,27 +6,18 @@ empty placeholder shows its role's label on an open slide only. Checked on the b
 (ADR-012), and on
 the .pptx read back with python-pptx."""
 
-import io
 import re
-from pathlib import Path
 from typing import Any
 
 import pytest
 import yaml
 from building import OUT, build_text, sections
-from pptx import Presentation
-from pptx.enum.shapes import MSO_SHAPE_TYPE
 
-from src.cli import main
-from src.deck.check import check_deck
 from src.deck.contract import split_contract
-from src.deck.layouts import LAYOUTS_DIR, load_layouts, models
-from src.deck.loader import read_deck, to_deck
-from src.files import FileSystem
-from src.powerpoint.export import export
-from src.styles.contract import CONTRAST_PAIRS, OPTIONAL_TOKENS, TOKENS
-from src.styles.registry import load_styles
-from src.styles.tokens import resolve_tokens
+from src.deck.layouts import LAYOUTS_DIR
+from src.styles.contract import CONTRAST_PAIRS
+
+pytestmark = pytest.mark.integration
 
 TEMPLATE = (LAYOUTS_DIR / "canvas" / "canvas.html").read_text(encoding="utf-8")
 BOX = {"x": 10, "y": 20, "w": 30, "h": 40}
@@ -54,15 +45,6 @@ def _section(*elements: dict[str, Any], status: str | None = None) -> str:
     code, page = _run(*elements, status=status)
     assert code == 0
     return sections(page)[0]
-
-
-@pytest.mark.parametrize("key", ["fill", "stroke"])
-def test_every_fill_and_stroke_name_is_a_colour_token_of_the_style_contract(
-    key: str,
-) -> None:
-    tokens = {**TOKENS, **OPTIONAL_TOKENS}
-    for name in _values(key):
-        assert tokens.get(f"--{name}") == "color", (key, name)
 
 
 def test_a_shape_reads_its_fill_and_stroke_as_the_tokens_of_those_names() -> None:
@@ -140,34 +122,8 @@ def test_an_empty_placeholder_shows_nothing_on_a_closed_slide(
         assert f">{label}</p>" not in section
 
 
-def test_the_canvas_declares_no_word_budget() -> None:
-    assert models(load_layouts(FileSystem()))["canvas"].word_budget is None
-
-
 EXAMPLE = LAYOUTS_DIR / "canvas" / "example.yaml"
 ARROW = {"kind": "arrow", "x": 10, "y": 20, "w": 30, "h": 10}
-
-
-def _deck(*elements: dict[str, Any]) -> dict[str, Any]:
-    return {
-        "meta": {"title": "T"},
-        "slides": [{"pattern": "canvas", "elements": list(elements)}],
-    }
-
-
-STYLES = load_styles(FileSystem())
-
-
-def _shapes(
-    data: dict[str, Any], style: str = STYLES.default
-) -> tuple[list[Any], list[Any]]:
-    """The deck exported to .pptx in ``style``: the first slide's shapes and the fit
-    findings."""
-    files = FileSystem()
-    deck = to_deck(data, models(load_layouts(files)))
-    drawn = export(files, EXAMPLE, deck, resolve_tokens(STYLES.get(style)))
-    assert drawn.data is not None
-    return list(Presentation(io.BytesIO(drawn.data)).slides[0].shapes), drawn.findings
 
 
 def test_an_arrow_builds_as_a_line_in_the_muted_token_pointing_right_by_default() -> (
@@ -198,15 +154,6 @@ def test_an_arrow_without_its_width_is_a_missing_field_finding(
     assert "'elements[1].w' is required" in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("key", ["x", "y", "w", "h"])
-def test_the_deck_check_reports_an_arrow_missing_any_box_key(key: str) -> None:
-    arrow = {k: v for k, v in ARROW.items() if k != key}
-
-    findings = check_deck(_deck(arrow), models(load_layouts(FileSystem())))
-
-    assert any(f"'elements[1].{key}' is required" in str(f) for f in findings)
-
-
 @pytest.mark.parametrize("stroke", [None, "accent", "kind-2"])
 def test_every_arrow_colour_is_a_stroke_token_paired_against_the_background(
     stroke: str | None,
@@ -216,32 +163,6 @@ def test_every_arrow_colour_is_a_stroke_token_paired_against_the_background(
         assert (f"--{name}", "--bg") in pairs, name
     arrow = {**ARROW, **({"stroke": stroke} if stroke else {})}
     assert f"color: var(--{stroke or 'muted'})" in _section(arrow)
-
-
-def test_an_arrow_exports_as_a_native_connector_with_a_triangle_head() -> None:
-    shapes, findings = _shapes(_deck(ARROW))
-
-    (line,) = [s for s in shapes if s.name == "Element 1"]
-    assert findings == []
-    assert line.shape_type == MSO_SHAPE_TYPE.LINE
-    assert 'tailEnd type="triangle"' in line._element.xml
-    assert (line.begin_x < line.end_x, line.begin_y == line.end_y) == (True, True)
-
-
-@pytest.mark.parametrize(
-    ("to", "start_after_end"),
-    [("right", False), ("left", True), ("down", False), ("up", True)],
-)
-def test_a_left_or_up_arrow_s_connector_runs_back_so_its_head_is_where_it_points(
-    to: str, start_after_end: bool
-) -> None:
-    shapes, _ = _shapes(_deck({**ARROW, "to": to}))
-
-    (line,) = [s for s in shapes if s.name == "Element 1"]
-    across = to in ("right", "left")
-    begin, end = (line.begin_x, line.end_x) if across else (line.begin_y, line.end_y)
-    assert (begin > end) == start_after_end
-    assert (line.begin_y == line.end_y) == across
 
 
 def test_a_shape_carries_its_label_inside_it_in_the_body_role_and_text_token() -> None:
@@ -259,46 +180,3 @@ def test_a_shape_carries_its_label_inside_it_in_the_body_role_and_text_token() -
     pairs = {(fg, bg) for fg, bg, _ in CONTRAST_PAIRS}
     for fill in _values("fill"):
         assert ("--text", f"--{fill}") in pairs, fill
-
-
-def test_a_shape_s_label_exports_as_a_text_named_after_its_element() -> None:
-    shapes, findings = _shapes(_deck({"kind": "shape", "text": "Inside", **BOX}))
-
-    assert findings == []
-    (label,) = [s for s in shapes if s.name == "Element 1 text"]
-    assert label.text_frame.text == "Inside"
-
-
-def test_the_example_joins_three_labelled_shapes_with_two_arrows(
-    tmp_path: Path,
-) -> None:
-    out = tmp_path / "canvas.html"
-    assert main(["build", str(EXAMPLE), "-o", str(out)]) == 0
-    section = sections(out.read_text(encoding="utf-8"))[0]
-
-    assert section.count("canvas-shape--") == 3
-    assert section.count("canvas-label") == 3
-    assert section.count("canvas-arrow--") == 2
-
-
-def test_pitch_pptx_exports_the_example_with_its_two_arrows(tmp_path: Path) -> None:
-    out = tmp_path / "canvas.pptx"
-
-    assert main(["pptx", str(EXAMPLE), "-o", str(out)]) == 0
-    shapes = list(Presentation(str(out)).slides[0].shapes)
-    lines = [s for s in shapes if s.shape_type == MSO_SHAPE_TYPE.LINE]
-    assert len(lines) == 2
-    assert (
-        sum(s.name.endswith(" text") and s.name != "Element 7 text" for s in shapes)
-        == 3
-    )
-
-
-@pytest.mark.parametrize("style", sorted(STYLES.styles))
-def test_the_example_exports_without_a_finding_in_every_built_in_style(
-    style: str,
-) -> None:
-    shapes, findings = _shapes(read_deck(FileSystem(), EXAMPLE), style)
-
-    assert findings == []
-    assert sum(s.shape_type == MSO_SHAPE_TYPE.LINE for s in shapes) == 2

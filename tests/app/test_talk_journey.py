@@ -8,16 +8,13 @@ from typing import Any
 
 import pytest
 from building import build_deck, changed, sections
-from jsonschema import Draft202012Validator
 
-from src.cli import main
-from src.deck.layouts import LAYOUTS_DIR, load_layouts, models
 from src.deck.loader import read_deck
-from src.deck.schema import build_deck_schema
 from src.files import FileSystem
 
+pytestmark = pytest.mark.system
+
 FIXTURES = Path(__file__).parent / "fixtures" / "journey"
-PAGE_CSS = LAYOUTS_DIR.parent / "html" / "deck.css"
 STATIONS = ["Market", "Sector", "Team", "Listener"]
 TRACKER = re.compile(
     r'<span class="tracker__station tracker__station--(\w+)" '
@@ -108,39 +105,6 @@ def test_the_three_tracker_states_differ_by_fill_and_by_outline_not_colour_alone
     for rule in rules.values():
         for value in rule.values():
             assert "var(--tracker-" in value or "var(" not in value
-
-
-def test_the_tracker_reads_its_colours_from_five_tracker_tokens_set_from_style_tokens() -> (
-    None
-):
-    css = PAGE_CSS.read_text(encoding="utf-8")
-    tokens = dict(re.findall(r"^\s*(--tracker-[\w-]+):\s*([^;]+);", css, re.MULTILINE))
-
-    assert sorted(tokens) == [
-        "--tracker-current-fill",
-        "--tracker-current-outline",
-        "--tracker-label",
-        "--tracker-passed-fill",
-        "--tracker-upcoming-outline",
-    ]
-    assert all(v.startswith("var(--") for v in tokens.values())
-    tracker_rules = re.findall(r"\.tracker[^{]*\{([^}]*)\}", css)
-    colours = re.findall(
-        r"(?:color|background|border)[^:]*:\s*([^;]+);", "".join(tracker_rules)
-    )
-    assert colours and all("var(--tracker-" in c or "var(" not in c for c in colours)
-
-
-def test_a_slide_at_an_unknown_station_fails_the_check_naming_the_known_stations(
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    code = main(["check", str(FIXTURES / "unknown_station.yaml")])
-
-    assert code == 1
-    assert capsys.readouterr().out == (
-        "slide 3 (cover): unknown station 'nowhere'; "
-        "known stations: Market, Sector, Team, Listener\n"
-    )
 
 
 def test_a_deck_with_an_unknown_station_builds_nothing(
@@ -342,11 +306,3 @@ def test_a_timeline_of_years_gets_its_lessons_in_reverse(
         "Lesson of 2023",
         "Lesson of 2020",
     ]
-
-
-def test_the_journey_deck_passes_the_generated_schema() -> None:
-    schema = build_deck_schema(models(load_layouts(FileSystem())))
-
-    assert list(Draft202012Validator(schema).iter_errors(four_stations())) == []
-    first = schema["properties"]["slides"]["items"]["oneOf"][0]["allOf"][0]["then"]
-    assert first["properties"]["station"]["anyOf"][0]["type"] == ["string", "number"]

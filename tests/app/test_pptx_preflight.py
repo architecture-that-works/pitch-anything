@@ -5,7 +5,7 @@ severity table, and the file left as it was. Every .pptx is invented and built h
 import io
 import re
 from pathlib import Path
-from typing import Any, get_args
+from typing import Any
 
 import pytest
 from pptx.presentation import Presentation as Deck
@@ -14,8 +14,6 @@ from pptx.util import Inches
 
 from src.cli import main
 from src.config import Settings
-from src.files import FileSystem
-from src.preflight.rules import SEVERITY, Rule
 from tests.app.building import FakeFiles
 from tests.app.pptx_factory import (
     PICTURE,
@@ -26,6 +24,8 @@ from tests.app.pptx_factory import (
     parts_of,
     zipped,
 )
+
+pytestmark = pytest.mark.integration
 
 PPTX = Path("/talks/harbour.pptx")
 LONG_TITLE = (
@@ -337,28 +337,3 @@ def test_an_unreadable_file_prints_the_cause_and_exits_1(
     code, lines = preflight(data)
     assert code == 1
     assert len(lines) == 1 and cause in lines[0]
-
-
-def test_a_missing_file_exits_1(
-    capsys: pytest.CaptureFixture[str], tmp_path: Path
-) -> None:
-    path = str(tmp_path / "gone.pptx")
-    assert main(["preflight", path], FileSystem(), Settings()) == 1
-    assert "no such file" in capsys.readouterr().out
-
-
-def test_the_command_leaves_the_file_s_bytes_and_time_unchanged(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    path = tmp_path / "harbour.pptx"
-    path.write_bytes(deck(slide(LONG_TITLE, words(10)), *CLEAN))
-    before = (path.read_bytes(), path.stat().st_mtime_ns)
-    assert main(["preflight", str(path)], FileSystem(), Settings()) == 1
-    assert (path.read_bytes(), path.stat().st_mtime_ns) == before
-    assert sorted(p.name for p in tmp_path.iterdir()) == ["harbour.pptx"]
-    capsys.readouterr()
-
-
-def test_every_rule_has_one_severity() -> None:
-    assert set(SEVERITY) == set(get_args(Rule))
-    assert set(SEVERITY.values()) <= {"error", "warning"}

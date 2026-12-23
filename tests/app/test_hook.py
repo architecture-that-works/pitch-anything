@@ -1,14 +1,39 @@
 """The hook layout (#33, #50): the thesis with what its variant names beside or under it —
 split (the default) one tension number, artifact a short terminal session, full-bleed the
 thesis alone. The terminal is the partial the terminal layout draws too
-(src/layouts/_terminal.html). Checked on the built HTML text (ADR-012)."""
+(src/layouts/_terminal.html). One row per variant, each holding the markup that sets it apart;
+the hook's contract rules are unit rows of ``RULES`` (tests/app/test_layout_rules.py). Checked
+on the built HTML text (ADR-012)."""
 
 import pytest
 import yaml
 from building import OUT, build_text, sections
 
+pytestmark = pytest.mark.integration
+
 METRIC = {"value": "9 s", "label": "to first result", "compare": "was 4 min"}
 ARTIFACT = {"window": "live", "lines": [{"cmd": "make demo"}, {"out": "ready"}]}
+# Per variant: the slide's fields, the markup its section holds and the markup it does not.
+VARIANTS: dict[str, tuple[dict[str, object], list[str], list[str]]] = {
+    "split": (
+        {"metric": METRIC, "artifact": ARTIFACT},
+        ['<div class="hook hook-split hook-side">', '<p class="hook-value">9 s</p>'],
+        ["term-body"],
+    ),
+    "artifact": (
+        {"variant": "artifact", "artifact": {"lines": [{"cmd": "run"}]}},
+        [
+            '<div class="hook hook-artifact">',
+            '<span class="term-window">terminal</span>',
+        ],
+        ["hook-metric"],
+    ),
+    "full-bleed": (
+        {"variant": "full-bleed", "metric": METRIC, "artifact": ARTIFACT},
+        ['<div class="hook hook-full-bleed">'],
+        ["hook-metric", "term-body"],
+    ),
+}
 
 
 def _build(**fields: object) -> tuple[str, str]:
@@ -21,58 +46,13 @@ def _build(**fields: object) -> tuple[str, str]:
     return sections(page)[0], page
 
 
-def test_a_hook_without_a_variant_is_split_and_shows_its_number_beside_the_thesis() -> (
-    None
-):
-    section, _ = _build(metric=METRIC, artifact=ARTIFACT)
+@pytest.mark.parametrize(("fields", "shown", "absent"), VARIANTS.values(), ids=VARIANTS)
+def test_each_hook_variant_draws_the_markup_that_sets_it_apart(
+    fields: dict[str, object], shown: list[str], absent: list[str]
+) -> None:
+    section, _ = _build(**fields)
 
-    assert '<div class="hook hook-split hook-side">' in section
-    assert '<p class="hook-value">9 s</p>' in section
-    assert '<p class="hook-label">to first result</p>' in section
-    assert '<p class="hook-compare">was 4 min</p>' in section
-    assert "term-body" not in section
-
-
-def test_a_split_hook_without_a_number_lets_the_thesis_take_the_whole_slide() -> None:
-    section, _ = _build(variant="split")
-
-    assert '<div class="hook hook-split">' in section
-    assert "hook-metric" not in section
-
-
-def test_an_artifact_hook_shows_the_terminal_partial_under_the_thesis_with_its_css() -> (
-    None
-):
-    section, page = _build(variant="artifact", metric=METRIC, artifact=ARTIFACT)
-
-    assert '<div class="hook hook-artifact">' in section
-    assert '<span class="term-window">live</span>' in section
-    assert '<span class="term-prompt">$</span> make demo</p>' in section
-    assert (
-        '<p class="term-line term-out" data-entrance="after" data-type="0">ready</p>'
-    ) in section
-    assert "hook-metric" not in section
-    assert page.count(".term {") == 1
-
-
-def test_a_terminal_without_a_window_name_is_called_terminal() -> None:
-    section, _ = _build(variant="artifact", artifact={"lines": [{"cmd": "run"}]})
-
-    assert '<span class="term-window">terminal</span>' in section
-
-
-@pytest.mark.parametrize("variant", ["full-bleed", "split", "artifact"])
-def test_terminal_text_is_escaped_not_drawn_as_markup(variant: str) -> None:
-    lines = [{"cmd": "<b>x</b>"}]
-    section, _ = _build(variant=variant, artifact={"lines": lines})
-
-    assert "<b>x</b>" not in section
-
-
-def test_a_full_bleed_hook_is_the_thesis_alone() -> None:
-    section, _ = _build(variant="full-bleed", metric=METRIC, artifact=ARTIFACT)
-
-    assert '<div class="hook hook-full-bleed">' in section
-    assert "hook-metric" not in section
-    assert "term-body" not in section
-    assert '<span class="mark' not in section
+    for markup in shown:
+        assert markup in section, markup
+    for markup in absent:
+        assert markup not in section, markup

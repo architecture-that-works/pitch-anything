@@ -14,6 +14,8 @@ from building import DECK, OUT, FakeFiles
 from src.cli import main
 from src.html.media import EMBED_LIMIT
 
+pytestmark = pytest.mark.integration
+
 POSTER = b"<svg xmlns='http://www.w3.org/2000/svg'/>"
 POINTS = [{"label": f"Point {i}", "line": f"Watch step {i}."} for i in range(1, 5)]
 

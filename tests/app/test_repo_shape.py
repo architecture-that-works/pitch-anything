@@ -6,9 +6,13 @@ module, layout or style."""
 import re
 from pathlib import Path
 
+import pytest
+
 from src.deck.layouts import LAYOUTS_DIR
 from src.deck.loader import read_deck
 from src.files import FileSystem
+
+pytestmark = pytest.mark.system
 
 ROOT = Path(__file__).parents[2]
 CACHE = "__pycache__"

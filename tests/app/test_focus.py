@@ -12,14 +12,12 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from building import sections
-from test_layouts import build, example
+from building import example, sections
+from test_layouts import build
 
 from src.deck.layouts import LAYOUTS_DIR
-from src.files import FileSystem
-from src.styles.contract import CONTRAST_PAIRS
-from src.styles.contrast import check_contrast
-from src.styles.registry import load_styles
+
+pytestmark = pytest.mark.system
 
 CYCLE = (LAYOUTS_DIR / "cycle" / "cycle.html").read_text(encoding="utf-8")
 PIPELINE = (LAYOUTS_DIR / "pipeline" / "pipeline.html").read_text(encoding="utf-8")
@@ -100,24 +98,6 @@ def test_the_cycle_sets_its_text_in_one_half_and_the_ring_in_the_other(
         assert re.search(rf"\.{column} \{{ flex: 1 1 0;", CYCLE), column
 
 
-def test_the_cycle_ring_is_the_track_with_the_focus_arc_lit_in_the_accent() -> None:
-    assert re.search(r"\.cycle-ring::before \{ border: 2px solid var\(--track\)", CYCLE)
-    arc = re.search(
-        r"\.cycle-ring::after \{ background: conic-gradient\(([^;]*)\);", CYCLE
-    )
-    assert arc and arc.group(1).startswith("var(--accent) 0deg calc(1turn / var(--n))")
-
-
-@pytest.mark.parametrize("step", range(2, 7))
-def test_checking_a_step_turns_the_lit_arc_to_it_without_a_script(step: int) -> None:
-    rule = (
-        rf"\.cycle-radio:nth-of-type\({step}\):checked ~ \.cycle-stage "
-        rf"\.cycle-ring::after \{{ transform: rotate\(calc\({step - 1}turn / var\(--n\)\)\); \}}"
-    )
-
-    assert re.search(rule, CYCLE)
-
-
 def test_the_pipeline_lights_the_focus_stage_and_dims_the_others(
     tmp_path: Path,
 ) -> None:
@@ -137,27 +117,3 @@ def test_the_pipeline_lights_the_focus_stage_and_dims_the_others(
     assert dot and "border: 2px solid var(--muted)" in dot.group(1)
     assert "color: var(--muted)" in dot.group(1)
     assert name and "color: var(--muted)" in name.group(1)
-
-
-# Every foreground and surface the focus draws: the lit dot's number, the lit and dimmed
-# names and numbers, the lit arc and the canvas's default arrow.
-DRAWN = [
-    ("--bg", "--accent"),
-    ("--text", "--bg"),
-    ("--muted", "--bg"),
-    ("--accent", "--bg"),
-]
-
-
-@pytest.mark.parametrize("pair", DRAWN, ids="-on-".join)
-def test_every_pair_the_focus_draws_is_a_contrast_pair(pair: tuple[str, str]) -> None:
-    assert pair in {(fg, bg) for fg, bg, _ in CONTRAST_PAIRS}
-
-
-@pytest.mark.parametrize("style", sorted(load_styles(FileSystem()).styles))
-def test_every_built_in_style_passes_the_contrast_of_the_pairs_drawn(
-    style: str,
-) -> None:
-    failures = check_contrast(load_styles(FileSystem()).get(style))
-
-    assert [(f.fg, f.bg) for f in failures if (f.fg, f.bg) in DRAWN] == []

@@ -10,6 +10,8 @@ from building import DECK, OUT, FakeFiles, build_text, sections
 
 from src.cli import main
 
+pytestmark = pytest.mark.integration
+
 TEAM = Path(__file__).parent / "fixtures" / "open_slides" / "team.yaml"
 
 ALL_FINAL = """\

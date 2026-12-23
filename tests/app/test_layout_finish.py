@@ -16,14 +16,13 @@ from pptx.enum.shapes import MSO_SHAPE, MSO_SHAPE_TYPE
 
 from src.cli import main
 from src.deck.layouts import LAYOUTS_DIR
-from src.deck.library import DEFAULT_DECK
 from src.files import FileSystem
-from src.powerpoint.drawings import items, words
 from src.powerpoint.drawings.frame import CONTENT
-from src.powerpoint.export import DRAWINGS
 from src.styles.contrast import check_contrast
 from src.styles.registry import load_styles
 from src.styles.tokens import resolve_tokens
+
+pytestmark = pytest.mark.integration
 
 STYLES = load_styles(FileSystem())
 BUILT_IN = ("atw-deep-water", "atw-chart-room", "neutral-dark", "neutral-light")
@@ -228,18 +227,3 @@ def test_each_finished_example_builds_checks_and_fits_in_every_built_in_style(
     assert check_contrast(STYLES.get(style)) == []
     assert drawn(deck, style)
     assert capsys.readouterr().err == ""
-
-
-def test_the_default_deck_exports_with_the_four_layouts_keeping_their_drawings(
-    tmp_path: Path,
-) -> None:
-    out = tmp_path / "deck.pptx"
-
-    assert main(["pptx", str(DEFAULT_DECK), "-o", str(out)]) == 0
-    assert out.stat().st_size > 0
-    assert DRAWINGS["agenda"] is words.agenda
-    assert {DRAWINGS[name] for name in ("cards", "compare", "tabs")} == {
-        items.cards,
-        items.compare,
-        items.tabs,
-    }

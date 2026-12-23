@@ -9,6 +9,8 @@ from typing import Any
 import yaml
 
 from src.cli import main
+from src.deck.layouts import LAYOUTS_DIR
+from src.deck.loader import read_deck
 from src.files import FileSystem
 
 DECK = Path("/decks/deck.yaml")
@@ -79,6 +81,17 @@ def build_deck(folder: Path, deck: dict[str, Any]) -> tuple[int, str]:
     out = folder / "deck.html"
     code = main(["build", str(source), "-o", str(out)])
     return code, out.read_text(encoding="utf-8") if out.exists() else ""
+
+
+def example(name: str) -> dict[str, Any]:
+    """The example of layout ``name``: a deck of one slide."""
+    return read_deck(FileSystem(), LAYOUTS_DIR / name / "example.yaml")
+
+
+def single(name: str, slide: dict[str, Any] | None = None) -> dict[str, Any]:
+    """The example deck of layout ``name``, or the same deck with ``slide`` in its place."""
+    held = example(name)
+    return held if slide is None else {**held, "slides": [slide]}
 
 
 def sections(page: str) -> list[str]:
