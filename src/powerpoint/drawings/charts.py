@@ -51,6 +51,8 @@ def scorecard(slide: Any, p: Painter) -> None:
     track, its target and its last values; the measure that needs attention under them."""
     rest = heading(p, slide)
     focus = value(slide, "focus")
+    # A quarter of the room: a larger share leaves the cards with a spark line too short for
+    # their target.
     foot = rest.h // 4 if focus is not None else 0
     row = Box(rest.x, rest.y, rest.w, rest.h - foot - GAP * (foot > 0))
     metrics = value(slide, "metrics")
@@ -63,14 +65,24 @@ def scorecard(slide: Any, p: Painter) -> None:
     p.shape(where.name, box, "--inset", "--accent", "rounded")
     about = value(focus, "metric")
     said = "Focus" + (f" · {about}" if about else "")
+    # The label and the owner share the panel's first line, the owner at its right; the
+    # focus text takes the room under them.
+    inner = inset(box)
+    left, right = columns(Box(inner.x, inner.y, inner.w, inner.h // 2), 2)
+    owner = value(focus, "owner")
+    used = max(
+        p.stack([Text(field_of("focus", sub="metric"), said, "label", MUTED)], left, 0),
+        p.stack(
+            [text(field_of("focus", sub="owner"), owner, "label", MUTED, "right")],
+            right,
+            0,
+        ),
+    )
+    top = inner.y + used + GAP // 4
     p.stack(
-        [
-            Text(field_of("focus", sub="metric"), said, "label", MUTED),
-            text(field_of("focus", sub="text"), value(focus, "text"), "body", TEXT),
-            text(field_of("focus", sub="owner"), value(focus, "owner"), "label", MUTED),
-        ],
-        inset(box),
-        GAP // 4,
+        [text(field_of("focus", sub="text"), value(focus, "text"), "body", TEXT)],
+        Box(inner.x, top, inner.w, inner.bottom - top),
+        0,
     )
 
 

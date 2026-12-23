@@ -61,20 +61,6 @@ NOT_SHOWN = {
     "trend": {"decimals"},
 }
 PPTX_OUT = Path("/decks/build/deck.pptx")
-# The examples whose text does not fit the PowerPoint drawing's boxes in any style (found when
-# this table first exported every example): the case is expected to fail, strictly, until the
-# example or the drawing is fixed; then the mark goes.
-DOES_NOT_FIT_PPTX = {
-    "bricks": "bricks[n].use and bricks[n].limit do not fit at 11pt",
-    "options": "options[2].note does not fit at 9pt",
-    "scorecard": "focus.owner does not fit at 9pt",
-}
-
-
-def case(name: str, fmt: str) -> Any:
-    reason = DOES_NOT_FIT_PPTX.get(name) if fmt == "pptx" else None
-    marks = [pytest.mark.xfail(strict=True, reason=reason)] if reason else []
-    return pytest.param(name, fmt, id=f"{name}-{fmt}", marks=marks)
 
 
 def shown(
@@ -106,7 +92,9 @@ def build_pptx(path: Path, *flags: str) -> tuple[int, Any]:
     return code, None if data is None else Presentation(io.BytesIO(data))
 
 
-@pytest.mark.parametrize(("name", "fmt"), [case(n, f) for n in KNOWN for f in FORMATS])
+@pytest.mark.parametrize(
+    ("name", "fmt"), [pytest.param(n, f, id=f"{n}-{f}") for n in KNOWN for f in FORMATS]
+)
 def test_the_example_of_a_layout_builds_and_shows_its_text(
     name: str, fmt: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
