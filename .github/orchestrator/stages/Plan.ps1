@@ -282,7 +282,6 @@ function Set-PRDSection {
     # rather than through Set-IssueBodySection — that helper would wrap a SECOND
     # marker pair around it.
     $body = Read-IssueBody -IssueNumber $IssueNumber -What 'PRD section'
-    if ($null -eq $body) { return }
     $newBody = Update-BodySection -Body $body -BeginMarker $KanbanPrdBeginMarker `
         -EndMarker $KanbanPrdEndMarker -Section (Format-PRDSection -Prd $Prd)
     $null = Write-IssueBody -IssueNumber $IssueNumber -Body $newBody -What 'Lean PRD'
@@ -745,14 +744,14 @@ function Invoke-Plan {
     $planMd = ConvertFrom-PlanRun -Run $run
     $result = $run.Answer
 
-    $docsRead = Format-DocsReadSection -DocsRead $result.docs_read -ApprovedHosts @($OrchestratorConfig.AllowedWebDomains)
+    $docsRead = Format-DocsReadSection -DocsRead $result.docs_read -ApprovedHosts @($EngineConfig.AllowedWebDomains)
 
     $section = "## Implementation Plan`n`n$planMd`n`n$docsRead"
     $ok = Set-IssueBodySection -IssueNumber $Number `
         -BeginMarker $KanbanPlanBeginMarker -EndMarker $KanbanPlanEndMarker -Markdown $section
     if ($ok) { Write-Log "  Implementation Plan written to issue #$Number body." -Color DarkGray }
 
-    Set-PlanningReadiness -IssueNumber $Number -Stage 'planned' -StageLabel 'plan' -PopulatedBy "plan ($($OrchestratorConfig.Engine))"
+    Set-PlanningReadiness -IssueNumber $Number -Stage 'planned' -StageLabel 'plan' -PopulatedBy "plan ($($EngineConfig.Engine))"
 
     # Writable-path gate: a plan that touches a path outside WritablePaths cannot be
     # auto-implemented. Paths outside WritablePaths are a *proposal*, not a question

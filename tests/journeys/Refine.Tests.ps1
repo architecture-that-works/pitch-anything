@@ -454,6 +454,38 @@ Describe 'Refine journey' {
         Assert-JourneyClean
     }
 
+    It 'processes nothing while the author of an answered issue cannot be read, and records the answer on the next run' {
+        Add-FakeIssue -Number 26 -Title 'Greet the visitor by name' -Body (New-WaitingIssueBody -Number 26) -Labels @('human:decision')
+        Add-FakeComment -Issue 26 -Body 'ok'
+        Set-FakeGhFailure -Match 'issues/26 --jq .*association' -Times 3
+        $before = @(Get-FakeComments 26).Count
+
+        # GitHub fails the author read on every attempt: the run ends red, before anything is written.
+        { Invoke-Orchestration -IssueNumber 26 -From comment } | Should -Throw '*Could not read the author of issue #26 after 3 attempts:*HTTP 503*'
+
+        Get-FakeStateLabel 26 | Should -Be 'human:decision' -Because (Get-JourneyStory 26)
+        @(Get-FakeComments 26).Count | Should -Be $before
+        @(Get-FakeComments 26 | Where-Object { $_.Body -like '*outside contributor*' -or $_.Body -like '🤖❌*' }) | Should -BeNullOrEmpty
+        Get-FakeEngineCalls | Should -BeNullOrEmpty
+
+        # GitHub is healthy again: the next run reads the owner's comment that stayed and records it.
+        Add-EngineResult -Task Refine -Answer (New-AnswerCheckAnswer -Answers @(
+            [ordered]@{ id = 1; status = 'answered'; decision = 'Greet by first name.' }
+            [ordered]@{ id = 2; status = 'answered'; decision = 'The greeting of today.' }))
+        Add-RefineEstimate
+        Add-EngineResult -Task Refine -Answer (New-QuestioningAnswer)
+        Add-EngineResult -Task Architect -Answer (New-ArchitectAnswer)
+        Add-EngineResult -Task Plan -Answer (New-PlanAnswer)
+
+        $null = Invoke-Orchestration -IssueNumber 26 -From comment
+
+        Get-FakeStateLabel 26 | Should -Be 'agent:backlog' -Because (Get-JourneyStory 26)
+        @((Get-CarrierState 26).decided_questions.decision) | Should -Contain 'Greet by first name.'
+        @((Get-CarrierState 26).decided_questions.decision) | Should -Contain 'The greeting of today.'
+        (Get-FakeIssue 26).Body | Should -Match 'Greet by first name or full name\? → Greet by first name\.'
+        Assert-JourneyClean
+    }
+
     It 'posts the Orchestrator Error comment even when setting the failed state throws' {
         Add-FakeIssue -Number 25 -Title 'Greet the visitor by name' -Body (New-WaitingIssueBody -Number 25) -Labels @('human:decision')
         Add-FakeComment -Issue 25 -Body 'ok'
@@ -1225,7 +1257,7 @@ Describe 'Refine journey' {
 
     It 'writes the Docs read entries of the checked plan as a subsection of the Implementation Plan' {
         $docsHost = 'docs.pydantic.dev'
-        @(Get-OrchestratorSetting -Name AllowedWebDomains) | Should -Contain $docsHost -Because 'the journey needs an approved documentation site'
+        @(Get-EngineSetting -Name AllowedWebDomains) | Should -Contain $docsHost -Because 'the journey needs an approved documentation site'
         $url   = "https://$docsHost/2.16/concepts/pydantic_settings/"
         $entry = [pscustomobject]@{ package = 'pydantic-settings'; version = '2.16.4'; url = $url; practice = 'Declare the setting as a typed field.' }
         Add-FakeIssue -Number 26 -Title 'Greet the visitor by name' -Body (New-IssueBody)
@@ -1286,13 +1318,13 @@ Describe 'Refine journey' {
         $questioning = @(Get-FakeEngineCalls -Task Refine | Where-Object Label -eq 'Questioning')
         $questioning.Count | Should -Be 1 -Because (Get-JourneyStory 15)
         $questioning[0].Tools | Should -Be @('Read', 'Glob', 'Grep')
-        $questioning[0].MaxTurns | Should -Be (Get-OrchestratorSetting -Name MaxTurns_Refine)
+        $questioning[0].MaxTurns | Should -Be (Get-EngineSetting -Name MaxTurns_Refine)
         Assert-JourneyClean
     }
 
     It 'reports a questioning that ends on its turn budget, and hands the issue over after the attempts' {
         $retries = Get-OrchestratorSetting -Name MaxRetries
-        $turns   = Get-OrchestratorSetting -Name MaxTurns_Refine
+        $turns   = Get-EngineSetting -Name MaxTurns_Refine
         Add-FakeIssue -Number 16 -Title 'Greet the visitor by name' -Body (New-IssueBody)
         Add-RefineEstimate
         foreach ($i in 1..$retries) { Add-EngineResult -Task Refine -Outcome max_turns -Reply 'Still reading the handlers…' }
