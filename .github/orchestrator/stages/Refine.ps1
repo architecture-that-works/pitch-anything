@@ -13,11 +13,14 @@
         Invoke-Refine        structure the body, estimate and priority, then the
                              questioning: Agent Brief plus open / decided questions
         Request-Decisions    ask the open questions in the issue (human:decision)
-        Invoke-AnswerCheck   read the owner's reply back into decided_questions
+        Invoke-AnswerCheck   read the owner's reply back into decided_questions, and
+                             rewrite the Requirements / Acceptance Criteria lines a
+                             decision changes (body_changes)
         Invoke-Questioning   refine's questioning: the checked answer for the issue
 
-    Both model answers here are checked by the engine against the schemas beside the
-    refine skill: answer.schema.json (the questioning) and answer-check.schema.json.
+    Every model answer here is checked by the engine against a schema beside the
+    refine skill: structure.schema.json (the body rewrite, estimate and priority),
+    answer.schema.json (the questioning) and answer-check.schema.json.
 
     Every artefact lives in the issue body, the only cross-runtime state; there are no local planning files.
 #>
@@ -27,135 +30,337 @@ $ErrorActionPreference = 'Stop'
 # Not dot-sourced individually; declares no top-level param(): dot-sourcing runs it in the caller's scope.
 
 # -- Refine (Backlog toll-gate) ------------------------------------------------
-function Invoke-Refine {
-    param([int]$Number)
-    Write-Log "  Refine -- issue #$Number" -Color Yellow
+# Every function below is a pure decision (inputs in, a value out: no gh, engine, file,
+# clock or log call) or a thin edge that does its effects and switches only on the value
+# a decision returned. The decisions are private and sit directly above their edge.
 
-    $issue    = gh issue view $Number --repo $KanbanRepo --json title,body,comments | ConvertFrom-Json
-    # The issue template is the one source of an issue's headings (#369). A missing or
-    # empty template throws here, out of Invoke-Refine, before anything is written.
-    $template = Get-IssueTemplate
+# The body is missing a heading when it lacks **<Name>**.
+function Get-MissingIssueHeadings {
+    param($Body, $HeadingNames)
+    @($HeadingNames | Where-Object { $Body -notmatch [regex]::Escape("**$_**") })
+}
 
-    # Determine what needs work: the body is missing a heading when it lacks **<Name>**.
-    $missing         = @(@(Get-IssueHeadings).Name | Where-Object { "$($issue.body)" -notmatch [regex]::Escape("**$_**") })
-    $needsBodyRefine = $missing.Count -gt 0
+# Short-circuit: a prior pass that completed refinement posts a "· refined —" comment
+# AND injects the AGENT-BRIEF marker via refine's questioning. Both must be present —
+# the marker proves the questioning ran on the current carrier, the comment proves
+# estimate/priority were addressed. Returns 'skip' or 'proceed'.
+function Get-RefineShortCircuit {
+    param($Missing, $CommentBodies, $Body, [string]$BriefBeginMarker)
+    $hasRefinedMarker = @($CommentBodies | Where-Object { $_ -like '* refined*' }).Count -gt 0
+    $hasBriefMarker   = $Body -like "*$BriefBeginMarker*"
+    if (@($Missing).Count -eq 0 -and $hasRefinedMarker -and $hasBriefMarker) { 'skip' } else { 'proceed' }
+}
 
-    # Short-circuit: a prior pass that completed refinement posts a "· refined —" comment
-    # AND injects the AGENT-BRIEF marker via refine's questioning. Both must
-    # be present — the marker proves the questioning ran on the current
-    # carrier, the comment proves estimate/priority were addressed.
-    $hasRefinedMarker = @($issue.comments | Where-Object { $_.body -like '* refined*' }).Count -gt 0
-    $hasBriefMarker   = $issue.body -like "*$KanbanBriefBeginMarker*"
-    if (-not $needsBodyRefine -and $hasRefinedMarker -and $hasBriefMarker) {
-        Write-Log "  Issue already fully refined (body + Agent Brief present) — skipping." -Color DarkGray
+# The estimate -Value holds when it is on -EstimateScale, as an integer; else $null.
+function Get-EstimateOnScale {
+    param($Value, $EstimateScale)
+    if ("$Value" -in @($EstimateScale | ForEach-Object { "$_" })) { return [int]"$Value" }
+    return $null
+}
+
+# What the structure call must do. Fields is the project's field values, or $null when
+# they could not be read (gh failed, or the issue is not on the board): then the board is
+# left alone, so known-good manual values are never overwritten and nothing is written to
+# a board the issue is not on. The estimate is still asked for when the carrier records
+# none (CarrierEstimate), and recorded in the carrier only (#564): plan's epic test reads
+# the carrier. A value off its scale (an old P0, an estimate of 4) counts as unset.
+# boardEstimate is the on-scale estimate the board holds, which refine records too.
+function Get-RefineFieldNeeds {
+    param($Missing, $Fields, $EstimateScale, $PriorityScale, $CarrierEstimate = $null)
+    $needsBody = @($Missing).Count -gt 0
+    if ($null -eq $Fields) {
+        $boardEstimate    = $null
+        $needsEstimate    = $null -eq (Get-EstimateOnScale -Value $CarrierEstimate -EstimateScale $EstimateScale)
+        $needsPriority    = $false
+        $fieldsUnreadable = $true
+    } else {
+        $boardEstimate    = Get-EstimateOnScale -Value $Fields.estimate -EstimateScale $EstimateScale
+        $needsEstimate    = $null -eq $boardEstimate
+        $needsPriority    = "$($Fields.priority)" -cnotin $PriorityScale
+        $fieldsUnreadable = $false
+    }
+    [pscustomobject]@{
+        needsBody          = $needsBody
+        needsEstimate      = $needsEstimate
+        needsPriority      = $needsPriority
+        # Body, estimate and priority all set: no structure call, the questioning still runs.
+        needsStructureCall = $needsBody -or $needsEstimate -or $needsPriority
+        fieldsUnreadable   = $fieldsUnreadable
+        boardEstimate      = $boardEstimate
+    }
+}
+
+# The estimate refine records in the carrier, or $null for no write: the one the engine
+# just set (NewEstimate), else the on-scale one found on the board (BoardEstimate) —
+# never a write that changes nothing (CarrierEstimate).
+function Get-RefineCarrierEstimate {
+    param($NewEstimate, $BoardEstimate, $CarrierEstimate)
+    $value = if ($null -ne $NewEstimate) { $NewEstimate } else { $BoardEstimate }
+    if ($null -eq $value -or "$value" -eq "$CarrierEstimate") { return $null }
+    return [int]$value
+}
+
+# The carrier's recorded estimate, or $null when it records none.
+function Get-CarrierEstimateValue {
+    param($State)
+    if ($State -and $State.PSObject.Properties['estimate']) { return $State.estimate }
+    return $null
+}
+
+# Records -Estimate in the issue's carrier (`estimate`), the one record plan's epic test
+# reads. A carrier that cannot be read is logged and left alone.
+function Save-RefineEstimate {
+    param([int]$IssueNumber, [int]$Estimate)
+    $state = Get-IssueState -IssueNumber $IssueNumber
+    if ($null -eq $state) {
+        Write-Log "  ⚠️ Could not load planning state for #${IssueNumber} — estimate $Estimate not recorded." -Color Yellow
         return
     }
+    $state | Add-Member -NotePropertyName estimate -NotePropertyValue $Estimate -Force
+    Set-PlanningState -IssueNumber $IssueNumber -State $state
+}
 
-    # Estimate and Priority are GitHub Project fields — not labels.
-    # Get-ProjectFieldValues returns $null for two distinct cases:
-    #   1. gh call failed (rate limit, network, missing scope) — we DON'T know the current values
-    #   2. Issue is not on the project board — we can't write back anyway
-    # In either case, refining estimate/priority via LLM would either overwrite
-    # known-good manual values (case 1) or write to a board the issue isn't on
-    # (case 2). Treat null as "skip field refine" — body refine still runs.
-    $projectFields = Get-ProjectFieldValues -IssueNumber $Number
-    if ($null -eq $projectFields) {
-        Write-Log "  ⚠️ Could not read project fields — skipping estimate/priority refine (any manual values preserved)." -Color Yellow
-        $needsEstimate = $false
-        $needsPriority = $false
+# The already-refined pass records the estimate when the carrier has none: the board's
+# on-scale value, else one estimate-only engine call, written to the carrier only.
+function Complete-RefinedEstimate {
+    param([int]$IssueNumber, $Issue)
+    $state = Get-IssueState -IssueNumber $IssueNumber
+    if ($null -eq $state -or $null -ne (Get-EstimateOnScale -Value (Get-CarrierEstimateValue -State $state) -EstimateScale $EstimateScale)) { return }
+    $fields   = Get-ProjectFieldValues -IssueNumber $IssueNumber
+    $estimate = if ($fields) { Get-EstimateOnScale -Value $fields.estimate -EstimateScale $EstimateScale } else { $null }
+    if ($null -eq $estimate) {
+        $prompt = Get-RefineStructurePrompt -Title $Issue.title -Body $Issue.body -Template '' `
+            -NeedsBody $false -NeedsEstimate $true -NeedsPriority $false `
+            -EstimateScale $EstimateScale -PriorityScale $PriorityScale -EstimatePoints $EstimatePoints
+        $run = Invoke-EngineTask -Task 'Refine' -Prompt $prompt -Label 'Refine estimate' `
+            -Schema (Get-StageSchema -Stage refine -Name Structure)
+        Stop-StageOnUsageLimit -Run $run -Label 'Refine estimate'
+        $runError = Get-RefineRunError -Run $run
+        if ($runError) { throw $runError }
+        $reply = Get-RefineStructureReply -Answer $run.Answer -NeedsBody $false -NeedsEstimate $true -NeedsPriority $false `
+            -EstimateScale $EstimateScale -PriorityScale $PriorityScale
+        foreach ($w in @($reply.warnings.parse, $reply.warnings.estimate)) { if ($w) { Write-Log $w -Color Yellow } }
+        $estimate = $reply.estimate
+    }
+    if ($null -ne $estimate) { Save-RefineEstimate -IssueNumber $IssueNumber -Estimate $estimate }
+}
+
+# The prompt of the 'Refine body' structure call. Its answer is checked against the
+# refine skill's structure.schema.json: the shape is the schema's, never the prompt's.
+function Get-RefineStructurePrompt {
+    param(
+        $Title, $Body, $Template,
+        [bool]$NeedsBody, [bool]$NeedsEstimate, [bool]$NeedsPriority,
+        $EstimateScale, $PriorityScale, $EstimatePoints
+    )
+    $bodyInstruction = if ($NeedsBody) {
+        "REWRITE the body to match this field structure exactly (fill all fields from the raw issue — do not invent requirements):`n`n$Template"
     } else {
-        # A value off its scale (an old P0, an estimate of 4) counts as unset.
-        $needsEstimate = "$($projectFields.estimate)" -notin @($EstimateScale | ForEach-Object { "$_" })
-        $needsPriority = "$($projectFields.priority)" -cnotin $PriorityScale
+        "Body is already structured — copy it unchanged into the 'body' field."
     }
 
-    # If body/estimate/priority are all set, skip the structured-output Claude
-    # pass but still drive the questioning so the Agent Brief gets
-    # populated. The questioning runs at the bottom of this function — fall
-    # through to it.
-    $needsClaudeStructureCall = $needsBodyRefine -or $needsEstimate -or $needsPriority
-    $parsed      = $null
-    $newEstimate = $null
-    $newPriority = $null
+    $estimateInstruction = if ($NeedsEstimate) {
+        "ASSIGN estimate using exactly one of: $($EstimateScale -join ', ') (Fibonacci story points — $(($EstimatePoints | ForEach-Object { "$($_.Points)=$($_.Meaning)" }) -join ', '))."
+    } else {
+        'Estimate already set — output null.'
+    }
 
-    if ($needsClaudeStructureCall) {
-        $bodyInstruction = if ($needsBodyRefine) {
-            "REWRITE the body to match this field structure exactly (fill all fields from the raw issue — do not invent requirements):`n`n$template"
-        } else {
-            "Body is already structured — copy it unchanged into the 'body' field."
-        }
+    # The scale, never the board's options: a board that kept an old P0 never offers it.
+    $priorityInstruction = if ($NeedsPriority) {
+        "ASSIGN priority using exactly one of: $($PriorityScale -join ', ') ($($PriorityScale[0]) is the highest)."
+    } else {
+        'Priority already set — output null.'
+    }
 
-        $estimateInstruction = if ($needsEstimate) {
-            "ASSIGN estimate using exactly one of: $($EstimateScale -join ', ') (Fibonacci story points — $(($EstimatePoints | ForEach-Object { "$($_.Points)=$($_.Meaning)" }) -join ', '))."
-        } else {
-            'Estimate already set — output null.'
-        }
-
-        # The scale, never the board's options: a board that kept an old P0 never offers it.
-        $priorityInstruction = if ($needsPriority) {
-            "ASSIGN priority using exactly one of: $($PriorityScale -join ', ') ($($PriorityScale[0]) is the highest)."
-        } else {
-            'Priority already set — output null.'
-        }
-
-        $prompt = @"
+    @"
 You are refining a GitHub issue so it is fully specified before implementation begins.
 
-ISSUE TITLE: $($issue.title)
+ISSUE TITLE: $Title
 CURRENT BODY:
-$($issue.body)
+$Body
 
 TASKS:
 1. Body: $bodyInstruction
 2. Estimate: $estimateInstruction
 3. Priority: $priorityInstruction
-
-Return ONLY valid JSON — no markdown fences, no explanation:
-{"body":"<full issue body>","estimate":<number or null>,"priority":"<one of the allowed values or null>"}
 "@
+}
 
-        $run = Invoke-EngineTask -Task 'Refine' -Prompt $prompt -Label 'Refine body'
-        Stop-StageOnUsageLimit -Run $run -Label 'Refine body'
-        if ($run.Outcome -ne 'finished') { throw "The engine's refinement failed: $($run.Cause)`n$($run.Output)" }
-        $raw = $run.Reply
+# The thrown message for a structure call that failed, or $null when it finished — with
+# or without a checked answer: a run without one (no_answer) falls through to the
+# questioning (Get-RefineStructureReply's parse warning). A usage limit pauses before this.
+function Get-RefineRunError {
+    param($Run)
+    if ($Run.Outcome -notin 'finished', 'no_answer') { return "The engine's refinement failed: $($Run.Cause)`n$($Run.Output)" }
+    return $null
+}
 
-        $json = $raw.Trim()
-        if ($json -match '(?s)```(?:json)?\s*(\{.+\})\s*```') { $json = $Matches[1] }
-        $parsed = $json | ConvertFrom-Json -ErrorAction SilentlyContinue
-        if (-not $parsed) {
-            Write-Log "  ⚠️ Refine: could not parse structured-output response — falling through to the questioning." -Color Yellow
-        }
+# Only an estimate on its scale is set; anything else the engine replies is dropped,
+# with a warning unless it replied null. Returns { value; warning }.
+function Get-RefineReplyEstimate {
+    param($Parsed, [bool]$NeedsEstimate, $EstimateScale)
+    $estimate = $null
+    $warning  = $null
+    if ($Parsed -and $NeedsEstimate -and $null -ne $Parsed.estimate) {
+        $value = "$($Parsed.estimate)"
+        if ($value -in @($EstimateScale | ForEach-Object { "$_" })) { $estimate = [int]$value }
+        elseif ($value -ne 'null') { $warning = "  ⚠️ Refine: estimate '$value' is not on the scale ($($EstimateScale -join ', ')) — not set." }
+    }
+    [pscustomobject]@{ value = $estimate; warning = $warning }
+}
 
-        if ($parsed -and $needsBodyRefine -and $parsed.body) {
-            $tmp = New-TemporaryFile
-            try {
-                $parsed.body.Trim() | Out-File $tmp.FullName -Encoding utf8
-                gh issue edit $Number --repo $KanbanRepo --body-file $tmp.FullName 2>&1 | Out-Null
-            } finally {
-                Remove-Item $tmp.FullName -ErrorAction SilentlyContinue
+# Only a priority on its scale is set. Returns { value; warning }.
+function Get-RefineReplyPriority {
+    param($Parsed, [bool]$NeedsPriority, $PriorityScale)
+    $priority = $null
+    $warning  = $null
+    if ($Parsed -and $NeedsPriority -and $Parsed.priority) {
+        $value = "$($Parsed.priority)"
+        if ($value -cin $PriorityScale) { $priority = $value }
+        elseif ($value -ne 'null') { $warning = "  ⚠️ Refine: priority '$value' is not on the scale ($($PriorityScale -join ', ')) — not set." }
+    }
+    [pscustomobject]@{ value = $priority; warning = $warning }
+}
+
+# The structure call's checked answer, read: { parsed; bodyStructured; body; estimate;
+# priority; warnings }. -Answer is the run's checked answer (structure.schema.json), or
+# $null when the run gave none; the reply text is never read. body is the engine's body
+# (untrimmed) when the body is to be rewritten, else $null; warnings holds the parse,
+# estimate and priority log texts, each or $null.
+function Get-RefineStructureReply {
+    param($Answer, [bool]$NeedsBody, [bool]$NeedsEstimate, [bool]$NeedsPriority, $EstimateScale, $PriorityScale)
+    $parsed = $Answer
+
+    $parseWarning = if (-not $parsed) {
+        "  ⚠️ Refine: could not parse structured-output response — falling through to the questioning."
+    } else { $null }
+    $bodyStructured = [bool]($NeedsBody -and $parsed -and $parsed.body)
+    $estimate = Get-RefineReplyEstimate -Parsed $parsed -NeedsEstimate $NeedsEstimate -EstimateScale $EstimateScale
+    $priority = Get-RefineReplyPriority -Parsed $parsed -NeedsPriority $NeedsPriority -PriorityScale $PriorityScale
+
+    [pscustomobject]@{
+        parsed         = $parsed
+        bodyStructured = $bodyStructured
+        body           = if ($bodyStructured) { $parsed.body } else { $null }
+        estimate       = $estimate.value
+        priority       = $priority.value
+        warnings       = [ordered]@{ parse = $parseWarning; estimate = $estimate.warning; priority = $priority.warning }
+    }
+}
+
+# The body refine writes, or $null when the body already holds every heading. Refine is
+# the one gate for the issue format, however the issue was opened (#539): the engine's
+# body when it gave one, otherwise the current body, gets every template heading it
+# still lacks (Add-MissingIssueHeadings, with the placeholder line). The owner-wait note
+# outlives the rewrite (Format-RefinedBody): refine reads it below, and on any later run.
+function Get-RefineNewBody {
+    param([bool]$NeedsBody, [bool]$BodyStructured, $EngineBody, $CurrentBody, [object[]]$Headings)
+    if (-not $NeedsBody) { return $null }
+    $newBody = if ($BodyStructured) { "$EngineBody".Trim() } else { "$CurrentBody".Trim() }
+    $withHeadings = Add-MissingIssueHeadings -Body $newBody -Headings $Headings
+    Format-RefinedBody -Body $withHeadings -OriginalBody "$CurrentBody"
+}
+
+# The change list of the '· refined — …' comment and the success log line.
+function Get-RefineChangeSummary {
+    param([bool]$NeedsBody, [bool]$BodyStructured, $NewEstimate, $NewPriority, [int]$OpenCount)
+    $changes = @()
+    if ($BodyStructured)        { $changes += 'body structured' }
+    elseif ($NeedsBody)         { $changes += 'headings added' }
+    if ($null -ne $NewEstimate) { $changes += "estimate=$NewEstimate" }
+    if ($NewPriority)           { $changes += "priority=$NewPriority" }
+    $changes += "open_questions=$OpenCount"
+    $changes -join ', '
+}
+
+function Invoke-Refine {
+    param([int]$Number)
+    Write-Log "  Refine -- issue #$Number" -Color Yellow
+
+    # Reading the issue and its template fails before any engine call (#565).
+    try {
+        $issue    = gh issue view $Number --repo $KanbanRepo --json title,body,comments | ConvertFrom-Json
+        # The issue template is the one source of an issue's headings (#369). A missing or
+        # empty template throws here, out of Invoke-Refine, before anything is written.
+        $template = Get-IssueTemplate
+
+        $headings = @(Get-IssueHeadings)
+        $missing  = @(Get-MissingIssueHeadings -Body "$($issue.body)" -HeadingNames $headings.Name)
+        $shortCircuit = Get-RefineShortCircuit -Missing $missing -CommentBodies @($issue.comments | ForEach-Object { $_.body }) `
+            -Body $issue.body -BriefBeginMarker $KanbanBriefBeginMarker
+
+        if ($shortCircuit -ne 'skip') {
+            # Estimate and Priority are GitHub Project fields — not labels. The estimate is also
+            # recorded in the carrier, the one record plan's epic test reads (#564).
+            $carrierEstimate = Get-CarrierEstimateValue -State (Get-IssueState -IssueNumber $Number)
+            $needs = Get-RefineFieldNeeds -Missing $missing -Fields (Get-ProjectFieldValues -IssueNumber $Number) `
+                -EstimateScale $EstimateScale -PriorityScale $PriorityScale -CarrierEstimate $carrierEstimate
+            if ($needs.fieldsUnreadable) {
+                Write-Log "  ⚠️ Could not read project fields — the board is left alone (any manual values preserved); the estimate goes to the carrier only." -Color Yellow
             }
+            # The copy read when the module was imported, never the branch's.
+            $structureSchema = Get-StageSchema -Stage refine -Name Structure
         }
+    } catch { Set-BeforeAgent -ErrorRecord $_; throw }
 
-        # Only a value on its scale is set; anything else the engine replies is dropped.
-        if ($parsed -and $needsEstimate -and $null -ne $parsed.estimate) {
-            $value = "$($parsed.estimate)"
-            if ($value -in @($EstimateScale | ForEach-Object { "$_" })) { $newEstimate = [int]$value }
-            elseif ($value -ne 'null') { Write-Log "  ⚠️ Refine: estimate '$value' is not on the scale ($($EstimateScale -join ', ')) — not set." -Color Yellow }
-        }
-        if ($null -ne $newEstimate) { Set-ProjectEstimate -IssueNumber $Number -Estimate $newEstimate }
+    if ($shortCircuit -eq 'skip') {
+        Write-Log "  Issue already fully refined (body + Agent Brief present) — skipping." -Color DarkGray
+        # The pass an answered issue takes before architect and plan re-run: an issue
+        # refined before the carrier recorded estimates gets one now (#564). Outside the
+        # before-agent block: it may call the engine.
+        Complete-RefinedEstimate -IssueNumber $Number -Issue $issue
+        return
+    }
 
-        if ($parsed -and $needsPriority -and $parsed.priority) {
-            $value = "$($parsed.priority)"
-            if ($value -cin $PriorityScale) { $newPriority = $value }
-            elseif ($value -ne 'null') { Write-Log "  ⚠️ Refine: priority '$value' is not on the scale ($($PriorityScale -join ', ')) — not set." -Color Yellow }
-        }
+    $bodyStructured = $false
+    $engineBody     = $null
+    $newEstimate    = $null
+    $newPriority    = $null
+
+    if ($needs.needsStructureCall) {
+        $prompt = Get-RefineStructurePrompt -Title $issue.title -Body $issue.body -Template $template `
+            -NeedsBody $needs.needsBody -NeedsEstimate $needs.needsEstimate -NeedsPriority $needs.needsPriority `
+            -EstimateScale $EstimateScale -PriorityScale $PriorityScale -EstimatePoints $EstimatePoints
+
+        $run = Invoke-EngineTask -Task 'Refine' -Prompt $prompt -Label 'Refine body' -Schema $structureSchema
+        Stop-StageOnUsageLimit -Run $run -Label 'Refine body'
+        $runError = Get-RefineRunError -Run $run
+        if ($runError) { throw $runError }
+
+        $reply = Get-RefineStructureReply -Answer $run.Answer -NeedsBody $needs.needsBody `
+            -NeedsEstimate $needs.needsEstimate -NeedsPriority $needs.needsPriority `
+            -EstimateScale $EstimateScale -PriorityScale $PriorityScale
+        $bodyStructured = $reply.bodyStructured
+        $engineBody     = $reply.body
+        $newEstimate    = $reply.estimate
+        $newPriority    = $reply.priority
+
+        if ($reply.warnings.parse) { Write-Log $reply.warnings.parse -Color Yellow }
+
+        if ($reply.warnings.estimate) { Write-Log $reply.warnings.estimate -Color Yellow }
+        # The board only when it could be read; the carrier always, below.
+        if ($null -ne $newEstimate -and -not $needs.fieldsUnreadable) { Set-ProjectEstimate -IssueNumber $Number -Estimate $newEstimate }
+
+        if ($reply.warnings.priority) { Write-Log $reply.warnings.priority -Color Yellow }
         if ($newPriority) { Set-ProjectPriority -IssueNumber $Number -Priority $newPriority }
     }
 
-    $changes = @()
-    if ($needsBodyRefine -and $parsed -and $parsed.body) { $changes += 'body structured' }
-    if ($null -ne $newEstimate)                          { $changes += "estimate=$newEstimate" }
-    if ($newPriority)                                    { $changes += "priority=$newPriority" }
+    # The body is written once, before the questioning reads it.
+    $newBody = Get-RefineNewBody -NeedsBody $needs.needsBody -BodyStructured $bodyStructured `
+        -EngineBody $engineBody -CurrentBody $issue.body -Headings $headings
+    if ($null -ne $newBody) {
+        $tmp = New-TemporaryFile
+        try {
+            $newBody | Out-File $tmp.FullName -Encoding utf8
+            gh issue edit $Number --repo $KanbanRepo --body-file $tmp.FullName 2>&1 | Out-Null
+        } finally {
+            Remove-Item $tmp.FullName -ErrorAction SilentlyContinue
+        }
+    }
+
+    # After the body write, which rewrites the body read above: the carrier's estimate.
+    $record = Get-RefineCarrierEstimate -NewEstimate $newEstimate -BoardEstimate $needs.boardEstimate -CarrierEstimate $carrierEstimate
+    if ($null -ne $record) { Save-RefineEstimate -IssueNumber $Number -Estimate $record }
 
     # ── Refine's questioning — AFK alignment phase (issue #85) ────────────────
     # The questioning reads the codebase, writes the Agent Brief and splits the issue's
@@ -171,19 +376,65 @@ Return ONLY valid JSON — no markdown fences, no explanation:
     Set-AgentBrief -IssueNumber $Number -Brief $questioningResult.agent_brief -PopulatedBy 'refine'
     $open    = @($questioningResult.open_questions)
     $decided = @($questioningResult.decided_questions)
+    # A follow-up that waits on the owner (#536) never reaches agent:backlog by itself:
+    # with nothing else open, its owner-wait note becomes the one open question.
+    # A wait the owner already answered is not asked again.
+    $known        = Get-IssueState -IssueNumber $Number
+    $answered     = if ($known) { @($known.decided_questions) } else { @() }
+    $waitQuestion = Get-OwnerWaitQuestion -Body $refreshed.body -Open $open -Decided (@($answered) + @($decided))
+    if ($waitQuestion) { $open = @($waitQuestion) }
     # Open questions stay IN this issue — the orchestrator renders them into the body
     # and asks the owner in a comment; no separate decision issues.
     Set-PlanningQuestions -IssueNumber $Number -Open $open -Decided $decided
-    $changes += "open_questions=$($open.Count)"
 
     # Mark readiness.refined in the issue-carried state block (cross-runtime carrier).
     Set-PlanningReadiness -IssueNumber $Number -Stage 'refined' -StageLabel 'refine' -PopulatedBy 'refine'
 
-    Add-Comment -Number $Number -Body "· refined — $($changes -join ', ')"
-    Write-Log "  Issue #$Number refined: $($changes -join ', ')" -Color Green
+    $summary = Get-RefineChangeSummary -NeedsBody $needs.needsBody -BodyStructured $bodyStructured -NewEstimate $newEstimate `
+        -NewPriority $newPriority -OpenCount $open.Count
+    Add-Comment -Number $Number -Body "· refined — $summary"
+    Write-Log "  Issue #$Number refined: $summary" -Color Green
+}
+
+# The body refine writes: its new body, with the original's owner-wait note
+# (Format-OwnerWaitNote, lib/GitHub.ps1) appended when the rewrite dropped it.
+function Format-RefinedBody {
+    param([string]$Body, [string]$OriginalBody)
+    $reason = Get-OwnerWait -Body $OriginalBody
+    $text   = "$Body".Trim()
+    if ($null -eq $reason -or $null -ne (Get-OwnerWait -Body $text)) { return $text }
+    return "$text`n`n$(Format-OwnerWaitNote -Reason $reason)"
+}
+
+# The open question an owner-wait note asks when the questioning left nothing open, or
+# $null — no note, a question already open that stops the issue at human:decision, or
+# the same question already decided (-Decided). The recommended answer keeps the issue
+# waiting; the owner's reply releases it.
+function Get-OwnerWaitQuestion {
+    param([string]$Body, [object[]]$Open = @(), [object[]]$Decided = @())
+    $reason = Get-OwnerWait -Body $Body
+    if ($null -eq $reason -or @($Open | Where-Object { $_ }).Count -gt 0) { return $null }
+    $wait = if ($reason) { $reason.TrimEnd('.') } else { 'the owner confirms it before it is built' }
+    $text = "This follow-up waits on you: $wait. Is it met?"
+    if (@($Decided | Where-Object { $_ -and "$($_.text)" -eq $text }).Count -gt 0) { return $null }
+    return [pscustomobject]@{
+        text         = $text
+        raised_by    = 'refine'
+        decision     = 'Wait until the owner confirms it is met — because the issue says it waits on you'
+        alternatives = @('It is met now — build it as described', 'Close it — it is no longer needed')
+    }
 }
 
 # ── Asking the owner ──────────────────────────────────────────────────────────
+# The 🤖⏸ comment that lists the open questions: a thank-you head once answers were
+# recorded, then the questions, then the reply guide.
+function Get-DecisionRequestComment {
+    param([object[]]$Open, [int]$Answered, [string]$ReplyGuide)
+    $head = if ($Answered -gt 0) { "🤖⏸ Thanks — $Answered answer(s) recorded. Still needed:" }
+            else { "🤖⏸ Needs your decision — $(@($Open).Count) question(s) before this can be built:" }
+    "$head`n`n$(Format-DecisionQuestions -Questions $Open)`n`n$ReplyGuide"
+}
+
 # Puts the open questions to the owner IN the issue: stamps questions_asked_at (only
 # later comments count as answers), renders the "## Decisions" body section, labels
 # the issue human:decision and posts one 🤖⏸ comment listing what is needed.
@@ -199,9 +450,7 @@ function Request-Decisions {
     Set-DecisionSection -IssueNumber $IssueNumber -State $state
     Set-AgentState -IssueNumber $IssueNumber -Label 'human:decision'
 
-    $head = if ($Answered -gt 0) { "🤖⏸ Thanks — $Answered answer(s) recorded. Still needed:" }
-            else { "🤖⏸ Needs your decision — $($open.Count) question(s) before this can be built:" }
-    Add-Comment -Number $IssueNumber -Body "$head`n`n$(Format-DecisionQuestions -Questions $open)`n`n$KanbanReplyGuide"
+    Add-Comment -Number $IssueNumber -Body (Get-DecisionRequestComment -Open $open -Answered $Answered -ReplyGuide $KanbanReplyGuide)
 }
 
 # ── Answer check: the owner's reply, read back from the issue ────────────────
@@ -211,45 +460,64 @@ function Request-Decisions {
 # question: answered (the decision is recorded in decided_questions, attributed to
 # the owner), or still open with a follow-up saying exactly what is missing. It
 # never invents an answer. No new comment → no model call.
-#
-# Returns [pscustomobject]@{ Evaluated; Answered; Open; Error; Outcome; ResumeAt }.
-# Outcome is a stage outcome ($StageOutcomes, lib/Config.ps1): 'done' when the check
-# ran or had nothing to check, 'usage_limit' (with the engine's ResumeAt) when its
-# model call met a spent allowance, 'failed' when it could not check (Error says why).
-function Invoke-AnswerCheck {
-    param([int]$IssueNumber)
 
-    $state = Get-IssueState -IssueNumber $IssueNumber
-    $open  = if ($state -and $state.open_questions) { @($state.open_questions | Where-Object { $_ }) } else { @() }
-    if ($open.Count -eq 0) {
-        return [pscustomobject]@{ Evaluated = $false; Answered = 0; Open = 0; Error = $null; Outcome = 'done'; ResumeAt = $null }
-    }
-    $since = if ($state.PSObject.Properties['questions_asked_at']) { $state.questions_asked_at } else { $null }
-    # A failed read is an error, never "no reply" — otherwise the owner's answer is
-    # dropped silently and the issue waits forever.
-    try   { $comments = @(Get-OwnerComments -IssueNumber $IssueNumber -Since $since -Strict) }
-    catch { return [pscustomobject]@{ Evaluated = $false; Answered = 0; Open = $open.Count; Error = $_.Exception.Message; Outcome = 'failed'; ResumeAt = $null } }
-    if ($comments.Count -eq 0) {
-        return [pscustomobject]@{ Evaluated = $false; Answered = 0; Open = $open.Count; Error = $null; Outcome = 'done'; ResumeAt = $null }
-    }
+# One answer-check result record.
+function Get-AnswerCheckResult {
+    param([string]$Outcome, [int]$Open = 0, $ErrorText = $null, $ResumeAt = $null, [bool]$Evaluated = $false, [int]$Answered = 0)
+    [pscustomobject]@{ Evaluated = $Evaluated; Answered = $Answered; Open = $Open; Error = $ErrorText; Outcome = $Outcome; ResumeAt = $ResumeAt }
+}
 
-    $issue = gh issue view $IssueNumber --repo $KanbanRepo --json title,body | ConvertFrom-Json
-    $qText = for ($i = 0; $i -lt $open.Count; $i++) {
-        $q = $open[$i]
+# The state's open questions and when they were last asked: { open; since; result }.
+# result is the 'done' record when nothing is open (nothing to check), else $null.
+function Get-AnswerCheckOpen {
+    param($State)
+    $open  = if ($State -and $State.open_questions) { @($State.open_questions | Where-Object { $_ }) } else { @() }
+    $since = if ($open.Count -gt 0 -and $State.PSObject.Properties['questions_asked_at']) { $State.questions_asked_at } else { $null }
+    $result = if ($open.Count -eq 0) { Get-AnswerCheckResult -Outcome 'done' } else { $null }
+    [pscustomobject]@{ open = @($open); since = $since; result = $result }
+}
+
+# The 'done' record when the owner posted no new comment (no model call), else $null.
+function Get-AnswerCheckCommentsResult {
+    param([int]$OpenCount, [int]$CommentCount)
+    if ($CommentCount -eq 0) { return Get-AnswerCheckResult -Outcome 'done' -Open $OpenCount }
+    return $null
+}
+
+# The record for an answer-check run that gave no checked answer, else $null.
+function Get-AnswerCheckEarlyResult {
+    param($Run, [int]$OpenCount)
+    if ($Run.Outcome -eq 'usage_limit') {
+        return Get-AnswerCheckResult -Outcome 'usage_limit' -Open $OpenCount -ErrorText "$($Run.Cause)" -ResumeAt $Run.ResumeAt
+    }
+    # No checked answer (no_answer, failed, …) is a check that could not run: the caller
+    # posts "Could not check your reply" and the questions stay open.
+    if ($Run.Outcome -ne 'finished' -or $null -eq $Run.Answer) {
+        $why = if ($Run.Cause) { $Run.Cause } else { "the run ended on $($Run.Outcome) without a checked answer" }
+        return Get-AnswerCheckResult -Outcome 'failed' -Open $OpenCount -ErrorText "answer check returned no usable result: $why"
+    }
+    return $null
+}
+
+# The answer-check prompt: the issue, its open questions as options, the owner's comments.
+function Get-AnswerCheckPrompt {
+    param($Title, $Body, [object[]]$Open, [object[]]$Comments)
+    $qText = for ($i = 0; $i -lt $Open.Count; $i++) {
+        $q = $Open[$i]
         $line = "Q$($i + 1). $($q.text)`n    A (recommended): $($q.decision)"
         $letter = [int][char]'B'
         foreach ($alt in @($q.alternatives | Where-Object { $_ })) { $line += "`n    $([char]$letter): $alt"; $letter++ }
         if ($q.PSObject.Properties['follow_up'] -and $q.follow_up) { $line += "`n    Already asked as follow-up: $($q.follow_up)" }
         $line
     }
-    $cText = $comments | ForEach-Object { "[$($_.login), $($_.created_at)]`n$($_.body)" }
+    $cText = $Comments | ForEach-Object { "[$($_.login), $($_.created_at)]`n$($_.body)" }
 
-    $prompt = @"
+    @"
 You check whether the owner of a GitHub issue has answered its open questions.
 
-ISSUE TITLE: $($issue.title)
+ISSUE TITLE: $Title
 ISSUE BODY:
-$($issue.body)
+$Body
 
 OPEN QUESTIONS:
 $($qText -join "`n")
@@ -264,6 +532,9 @@ RULES:
 - A question is "answered" only when the comments (or the issue body) give a clear decision
   an engineer can act on. Restate that decision in one or two sentences: the chosen option's
   full text, adjusted by anything the owner added.
+- When an answered question's decision is one of its offered options (A, B or C) unchanged,
+  give that option's letter in "option" ("ok" accepts A); leave "option" out when the owner
+  answered in their own words.
 - "ok", "agree", "all recommended" and similar accept option A for every question the reply
   does not otherwise address.
 - If a reply is ambiguous, defers the choice, contradicts itself, or opens a trade-off the owner
@@ -272,61 +543,213 @@ RULES:
 - If the replies raise a new decision, add it to new_questions with your recommendation and
   two genuine alternatives.
 - Never invent an answer the owner did not give.
+- When a question you mark "answered" decides something a line under the issue's
+  Requirements or Acceptance Criteria heading says otherwise, add an item to body_changes:
+  the question's number, the whole line copied exactly from the issue body as "old" (list
+  marker and checkbox included), and the full line that states the decision as "new",
+  keeping its marker. Give an empty "new" to remove a line the decision drops. Never add
+  lines, never change a line under Goal or Description, and never change a line for a
+  question you leave "open". Leave body_changes empty when the decisions agree with the body.
 
 Your answer is checked against the refine skill's answer-check.schema.json: one item in
-answers per question, by its number, and the new decisions in new_questions.
+answers per question, by its number, the new decisions in new_questions, and the lines the
+decisions change in body_changes.
 "@
+}
 
-    $schema = Get-RefineSchema -Name 'answer-check.schema.json'
-    $run    = Invoke-EngineTask -Task 'Refine' -Prompt $prompt -Label 'Answer check' -Schema $schema
-    if ($run.Outcome -eq 'usage_limit') {
-        return [pscustomobject]@{ Evaluated = $false; Answered = 0; Open = $open.Count; Error = "$($run.Cause)"; Outcome = 'usage_limit'; ResumeAt = $run.ResumeAt }
-    }
-    # No checked answer (no_answer, failed, …) is a check that could not run: the caller
-    # posts "Could not check your reply" and the questions stay open.
-    if ($run.Outcome -ne 'finished' -or $null -eq $run.Answer) {
-        $why = if ($run.Cause) { $run.Cause } else { "the run ended on $($run.Outcome) without a checked answer" }
-        return [pscustomobject]@{ Evaluated = $false; Answered = 0; Open = $open.Count; Error = "answer check returned no usable result: $why"; Outcome = 'failed'; ResumeAt = $null }
-    }
-    $parsed = $run.Answer
-
-    $author    = $comments[-1].login
-    $now       = (Get-Date).ToUniversalTime().ToString('o')
-    $stillOpen = [System.Collections.Generic.List[object]]::new()
-    $decided   = [System.Collections.Generic.List[object]]::new()
-    foreach ($q in @($state.decided_questions)) { if ($q) { $decided.Add($q) } }
-
-    for ($i = 0; $i -lt $open.Count; $i++) {
-        $q   = $open[$i]
-        $ans = @($parsed.answers) | Where-Object { [int]$_.id -eq ($i + 1) } | Select-Object -First 1
-        if ($ans -and $ans.status -eq 'answered' -and $ans.decision) {
-            $decided.Add([pscustomobject]@{
-                text = $q.text; raised_by = $q.raised_by; decided_by = $author
-                decision = "$($ans.decision)".Trim(); timestamp = $now
-            })
-        } else {
-            if ($ans -and $ans.follow_up) {
-                $q | Add-Member -NotePropertyName follow_up -NotePropertyValue "$($ans.follow_up)".Trim() -Force
-            }
-            $stillOpen.Add($q)
-        }
-    }
-    foreach ($nq in @($parsed.new_questions)) {
+# The new questions the owner's reply raised, as open questions.
+function Get-AnswerCheckNewQuestions {
+    param($NewQuestions)
+    foreach ($nq in @($NewQuestions)) {
         if ($nq -and $nq.text) {
-            $stillOpen.Add([pscustomobject]@{
+            [pscustomobject]@{
                 text = "$($nq.text)".Trim(); raised_by = 'answer-check'; decided_by = $null
                 decision = "$($nq.recommendation)".Trim(); timestamp = $null
                 alternatives = @($nq.alternatives | Where-Object { $_ } | ForEach-Object { "$_".Trim() })
-            })
+            }
         }
     }
-    $answered = $decided.Count - @($state.decided_questions | Where-Object { $_ }).Count
+}
 
-    $state | Add-Member -NotePropertyName open_questions     -NotePropertyValue @($stillOpen) -Force
-    $state | Add-Member -NotePropertyName decided_questions  -NotePropertyValue @($decided)   -Force
-    $state | Add-Member -NotePropertyName questions_asked_at -NotePropertyValue $now          -Force
+# The follow-up for a reply to plan's question (raised_by plan) that picked none of its
+# options: plan acts on the chosen option only, read from the recorded field (#564).
+$KanbanPlanChoiceFollowUp = 'Pick one of the three choices — reply with A, B or C for this question; plan acts on the option chosen, not on your own words.'
+
+# The checked answer merged into the questions: { stillOpen; decided; answered }. An
+# answered question moves to decided, attributed to Author at Now, with the option the
+# owner chose (chosen_option) when the answer names one; any other stays open, with its
+# follow-up on a copy of the question. An answer to plan's question that names no option
+# stays open with the choice follow-up. The inputs are never changed.
+function Get-AnswerCheckMerge {
+    param($State, [object[]]$Open, $Answer, $Author, $Now)
+    $stillOpen = [System.Collections.Generic.List[object]]::new()
+    $decided   = [System.Collections.Generic.List[object]]::new()
+    foreach ($q in @($State.decided_questions)) { if ($q) { $decided.Add($q) } }
+
+    for ($i = 0; $i -lt $Open.Count; $i++) {
+        $q   = $Open[$i]
+        $ans = @($Answer.answers) | Where-Object { [int]$_.id -eq ($i + 1) } | Select-Object -First 1
+        $option = if ($ans -and $ans.PSObject.Properties['option'] -and "$($ans.option)" -cin 'A', 'B', 'C') { "$($ans.option)" } else { $null }
+        $answered = $ans -and $ans.status -eq 'answered' -and $ans.decision
+        if ($answered -and "$($q.raised_by)" -eq 'plan' -and -not $option) {
+            $copy = $q.psobject.Copy()
+            $copy | Add-Member -NotePropertyName follow_up -NotePropertyValue $KanbanPlanChoiceFollowUp -Force
+            $stillOpen.Add($copy)
+        } elseif ($answered) {
+            $record = [pscustomobject]@{
+                text = $q.text; raised_by = $q.raised_by; decided_by = $Author
+                decision = "$($ans.decision)".Trim(); timestamp = $Now
+            }
+            if ($option) { $record | Add-Member -NotePropertyName chosen_option -NotePropertyValue $option }
+            # Plan's dedupe question keeps the action behind each option and the issue its
+            # fold closes into (`dedupe`), which plan reads with chosen_option.
+            if ($q.PSObject.Properties['dedupe']) { $record | Add-Member -NotePropertyName dedupe -NotePropertyValue $q.dedupe }
+            $decided.Add($record)
+        } elseif ($ans -and $ans.follow_up) {
+            $copy = $q.psobject.Copy()
+            $copy | Add-Member -NotePropertyName follow_up -NotePropertyValue "$($ans.follow_up)".Trim() -Force
+            $stillOpen.Add($copy)
+        } else {
+            $stillOpen.Add($q)
+        }
+    }
+    foreach ($nq in @(Get-AnswerCheckNewQuestions -NewQuestions $Answer.new_questions)) { $stillOpen.Add($nq) }
+
+    [pscustomobject]@{
+        stillOpen = $stillOpen
+        decided   = $decided
+        answered  = $decided.Count - @($State.decided_questions | Where-Object { $_ }).Count
+    }
+}
+
+# The question numbers (Q1 = 1) of the open questions the merge decided this round: the
+# ones whose text is now in decided, stamped Now.
+function Get-AnswerCheckDecidedNumbers {
+    param([object[]]$Open, $Decided, $Now)
+    for ($i = 0; $i -lt $Open.Count; $i++) {
+        $text = "$($Open[$i].text)"
+        if (@($Decided | Where-Object { $_ -and "$($_.text)" -eq $text -and "$($_.timestamp)" -eq "$Now" }).Count -gt 0) { $i + 1 }
+    }
+}
+
+# The issue body with the lines the owner's decisions change rewritten (#589):
+# { body; applied; unapplied }. A body_changes item applies only when its question was
+# decided this round (-Answered) and its `old` is exactly one whole line, not yet changed
+# by an earlier item, inside a list section of the issue template (Get-IssueSectionLines:
+# Requirements and Acceptance Criteria, never Goal or Description, never past the first
+# orchestrator section). It replaces that line with `new`, or removes it when `new` is
+# empty. Lines are never added: a `new` that spans lines does not apply. Every other line
+# comes back byte for byte. A missing or $null -BodyChanges is empty.
+function Get-BodyRewrite {
+    param([string]$Body = '', [Parameter(Mandatory)][object[]]$Headings, $BodyChanges, [int[]]$Answered = @())
+    $lines     = @("$Body" -split "`n")
+    $editable  = [bool[]]::new($lines.Count)
+    foreach ($r in @(Get-IssueSectionLines -Body $Body -Headings $Headings)) {
+        for ($i = $r.Start; $i -le $r.End; $i++) { $editable[$i] = $true }
+    }
+    $drop      = [bool[]]::new($lines.Count)
+    $applied   = [System.Collections.Generic.List[object]]::new()
+    $unapplied = [System.Collections.Generic.List[object]]::new()
+
+    foreach ($c in @($BodyChanges | Where-Object { $_ })) {
+        $q   = 0; $null = [int]::TryParse("$($c.question)", [ref]$q)
+        $old = "$($c.old)".TrimEnd("`r")
+        $new = "$($c.new)".TrimEnd()
+        $hits = @(if ($q -in $Answered -and $old.Trim() -and $new -notmatch '[\r\n]') {
+            for ($i = 0; $i -lt $lines.Count; $i++) {
+                if ($editable[$i] -and $lines[$i].TrimEnd("`r") -ceq $old) { $i }
+            }
+        })
+        if ($hits.Count -ne 1) { $unapplied.Add($c); continue }
+        $at = $hits[0]
+        $editable[$at] = $false
+        if ($new) { $lines[$at] = $new + $(if ($lines[$at].EndsWith("`r")) { "`r" } else { '' }) }
+        else      { $drop[$at] = $true }
+        $applied.Add([pscustomobject]@{ question = $q; old = $old; new = $new })
+    }
+
+    $kept = for ($i = 0; $i -lt $lines.Count; $i++) { if (-not $drop[$i]) { $lines[$i] } }
+    [pscustomobject]@{ body = (@($kept) -join "`n"); applied = $applied.ToArray(); unapplied = $unapplied.ToArray() }
+}
+
+# The 🤖✏️ signal comment listing each applied body change as old → new (or → removed),
+# with the question (-Open, by its number) and the decision recorded for it (-Decided,
+# by the question's text). $null when nothing applied.
+function Get-BodyRewriteComment {
+    param([object[]]$Applied = @(), [object[]]$Open = @(), [object[]]$Decided = @())
+    $applied = @($Applied | Where-Object { $_ })
+    if ($applied.Count -eq 0) { return $null }
+    # A double-backtick code span, so a line holding a single backtick still renders.
+    $code = { param($text) '`` ' + $text + ' ``' }
+    $items = foreach ($c in $applied) {
+        $q    = if ($c.question -ge 1 -and $c.question -le $Open.Count) { $Open[$c.question - 1] } else { $null }
+        $text = if ($q) { "$($q.text)" } else { "Question $($c.question)" }
+        $rec  = @($Decided | Where-Object { $_ -and "$($_.text)" -eq $text }) | Select-Object -Last 1
+        $to   = if ($c.new) { & $code $c.new } else { '_removed_' }
+        $why  = if ($rec) { "$text → $($rec.decision)" } else { $text }
+        "- $(& $code $c.old) → $to`n  Decision: $why"
+    }
+    "🤖✏️ Requirements updated to match your decision:`n`n$($items -join "`n")"
+}
+
+# Returns [pscustomobject]@{ Evaluated; Answered; Open; Error; Outcome; ResumeAt }.
+# Outcome is a stage outcome ($StageOutcomes, lib/Config.ps1): 'done' when the check
+# ran or had nothing to check, 'usage_limit' (with the engine's ResumeAt) when its
+# model call met a spent allowance, 'failed' when it could not check (Error says why).
+function Invoke-AnswerCheck {
+    param([int]$IssueNumber)
+
+    $state   = Get-IssueState -IssueNumber $IssueNumber
+    $pending = Get-AnswerCheckOpen -State $state
+    if ($pending.result) { return $pending.result }
+    $open = $pending.open
+    # A failed read is an error, never "no reply" — otherwise the owner's answer is
+    # dropped silently and the issue waits forever.
+    try   { $comments = @(Get-OwnerComments -IssueNumber $IssueNumber -Since $pending.since -Strict) }
+    catch { return Get-AnswerCheckResult -Outcome 'failed' -Open $open.Count -ErrorText $_.Exception.Message }
+    $noComments = Get-AnswerCheckCommentsResult -OpenCount $open.Count -CommentCount $comments.Count
+    if ($noComments) { return $noComments }
+
+    # Everything up to the engine call fails before the agent runs (#565). The schema is
+    # the copy read when the module was imported, never the branch's.
+    try {
+        $issue  = gh issue view $IssueNumber --repo $KanbanRepo --json title,body | ConvertFrom-Json
+        $prompt = Get-AnswerCheckPrompt -Title $issue.title -Body $issue.body -Open $open -Comments $comments
+        $schema = Get-StageSchema -Stage refine -Name AnswerCheck
+    } catch { Set-BeforeAgent -ErrorRecord $_; throw }
+    $run    = Invoke-EngineTask -Task 'Refine' -Prompt $prompt -Label 'Answer check' -Schema $schema
+    $early  = Get-AnswerCheckEarlyResult -Run $run -OpenCount $open.Count
+    if ($early) { return $early }
+
+    $now   = (Get-Date).ToUniversalTime().ToString('o')
+    $merge = Get-AnswerCheckMerge -State $state -Open $open -Answer $run.Answer -Author $comments[-1].login -Now $now
+
+    $state | Add-Member -NotePropertyName open_questions     -NotePropertyValue @($merge.stillOpen) -Force
+    $state | Add-Member -NotePropertyName decided_questions  -NotePropertyValue @($merge.decided)   -Force
+    $state | Add-Member -NotePropertyName questions_asked_at -NotePropertyValue $now                -Force
     Set-PlanningState -IssueNumber $IssueNumber -State $state
-    return [pscustomobject]@{ Evaluated = $true; Answered = $answered; Open = $stillOpen.Count; Error = $null; Outcome = 'done'; ResumeAt = $null }
+    Update-DecidedBodyLines -IssueNumber $IssueNumber -Open $open -Answer $run.Answer -Decided @($merge.decided) -Now $now
+    return Get-AnswerCheckResult -Outcome 'done' -Evaluated $true -Answered $merge.answered -Open $merge.stillOpen.Count
+}
+
+# Rewrites the Requirements and Acceptance Criteria lines this round's decisions change
+# (Get-BodyRewrite on the checked answer's body_changes, #589): one body write and one
+# 🤖✏️ comment when a change applies, nothing when none does. A change that does not
+# apply is logged to the run log only; the decision stays recorded.
+function Update-DecidedBodyLines {
+    param([int]$IssueNumber, [object[]]$Open, $Answer, [object[]]$Decided, $Now)
+    $changes = if ($Answer -and $Answer.PSObject.Properties['body_changes']) { @($Answer.body_changes | Where-Object { $_ }) } else { @() }
+    if ($changes.Count -eq 0) { return }
+    $body = Read-IssueBody -IssueNumber $IssueNumber -What 'decided requirements'
+    if ($null -eq $body) { return }
+    $answered = @(Get-AnswerCheckDecidedNumbers -Open $Open -Decided $Decided -Now $Now)
+    $rewrite  = Get-BodyRewrite -Body $body.TrimEnd("`r", "`n") -Headings @(Get-IssueHeadings) -BodyChanges $changes -Answered $answered
+    foreach ($skip in @($rewrite.unapplied)) {
+        Write-Log "  · #${IssueNumber}: body change for Q$($skip.question) not applied — its line is not one decided Requirements or Acceptance Criteria line: $($skip.old)" -Color DarkGray
+    }
+    if (@($rewrite.applied).Count -eq 0) { return }
+    if (-not (Write-IssueBody -IssueNumber $IssueNumber -Body $rewrite.body -What 'decided requirements')) { return }
+    Add-Comment -Number $IssueNumber -Body (Get-BodyRewriteComment -Applied $rewrite.applied -Open $Open -Decided $Decided)
 }
 
 # ── Refine's questioning ──────────────────────────────────────────────────────
@@ -437,20 +860,15 @@ TASK:
    signature, CLI command, schema or event), never by its source path — even
    when the issue itself names the file. A command run from a script is named
    by what it does ("the hand-run implement command", "the full test run"),
-   never by the script's file name.
+   never by the script's file name. Each interface's testability note names,
+   by behaviour and with no path, the existing test or table that gains rows,
+   and proposes a new test only for new behaviour (the test strategy in
+   .agents/skills/implement/REFERENCE.md § Test Strategy).
 4. Before answering, scan every agent_brief field for source-code paths
    (src/, tests/, .github/, *.py, *.ps1) — a bare script name such as
    orchestrator.ps1 or test.ps1 included — and rewrite each one in contract terms.
 5. Give your answer.
 "@
-}
-
-# The schema text of one of the refine skill's checked answers, as Invoke-EngineTask
-# takes it: answer.schema.json (the questioning) or answer-check.schema.json.
-function Get-RefineSchema {
-    param([Parameter(Mandatory)][string]$Name)
-    Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot "../../../.agents/skills/refine/$Name") |
-        ConvertFrom-Json | ConvertTo-Json -Depth 20 -Compress
 }
 
 # The end of the questioning's reply, for an error message that lands in the issue's
@@ -463,6 +881,21 @@ function Get-QuestioningOutputTail {
     return '…' + $text.Substring($text.Length - $MaxChars)
 }
 
+# Why a questioning run gave no answer, as the message thrown for it, or $null when the
+# run finished with a checked answer. A run that stops on its turn budget has none.
+function Get-QuestioningRunVerdict {
+    param($Run, $MaxTurns)
+    if ($Run.Outcome -eq 'max_turns') {
+        return "The questioning stopped with 'error_max_turns' after its turn budget ($MaxTurns turn(s)):`n$(Get-QuestioningOutputTail -Raw $Run.Reply)"
+    }
+    # no_answer (the engine found no checked answer) and failed alike: no result.
+    if ($Run.Outcome -ne 'finished' -or $null -eq $Run.Answer) {
+        $why = if ($Run.Cause) { $Run.Cause } else { "the run ended on $($Run.Outcome) without a checked answer" }
+        return "The questioning gave no result ($why):`n$(Get-QuestioningOutputTail -Raw "$($Run.Output)`n$($Run.Reply)")"
+    }
+    return $null
+}
+
 function Invoke-Questioning {
     [CmdletBinding()]
     param(
@@ -473,8 +906,13 @@ function Invoke-Questioning {
         [switch]$Trace
     )
 
-    $userPrompt = Get-QuestioningPrompt -Title $Title -Body $Body
-    $fullPrompt = "$QuestioningSystemPrompt`n`n---`n`n$userPrompt"
+    # Everything up to the engine call fails before the agent runs (#565). The schema is
+    # the copy read when the module was imported, never the branch's.
+    try {
+        $userPrompt = Get-QuestioningPrompt -Title $Title -Body $Body
+        $fullPrompt = "$QuestioningSystemPrompt`n`n---`n`n$userPrompt"
+        $schema     = Get-StageSchema -Stage refine -Name Questioning
+    } catch { Set-BeforeAgent -ErrorRecord $_; throw }
 
     # The questioning is the Refine task, on the Engine setting like every model call.
     $MaxTurns = $OrchestratorConfig.MaxTurns_Refine   # the one questioning budget
@@ -483,18 +921,12 @@ function Invoke-Questioning {
     # the working tree; the orchestrator alone owns mutations. The run's ending says
     # whether there is an answer: a run that stops on its turn budget has none.
     $run = Invoke-EngineTask -Task 'Refine' -Prompt $fullPrompt -Label 'Questioning' `
-        -Tools 'Read', 'Glob', 'Grep' -MaxTurns $MaxTurns -Schema (Get-RefineSchema -Name 'answer.schema.json')
+        -Tools 'Read', 'Glob', 'Grep' -MaxTurns $MaxTurns -Schema $schema
 
     # A spent allowance is the orchestrator's to pause on, never a failed questioning.
     Stop-StageOnUsageLimit -Run $run -Label 'Questioning'
-    if ($run.Outcome -eq 'max_turns') {
-        throw "The questioning stopped with 'error_max_turns' after its turn budget ($MaxTurns turn(s)):`n$(Get-QuestioningOutputTail -Raw $run.Reply)"
-    }
-    # no_answer (the engine found no checked answer) and failed alike: no result.
-    if ($run.Outcome -ne 'finished' -or $null -eq $run.Answer) {
-        $why = if ($run.Cause) { $run.Cause } else { "the run ended on $($run.Outcome) without a checked answer" }
-        throw "The questioning gave no result ($why):`n$(Get-QuestioningOutputTail -Raw "$($run.Output)`n$($run.Reply)")"
-    }
+    $verdict = Get-QuestioningRunVerdict -Run $run -MaxTurns $MaxTurns
+    if ($verdict) { throw $verdict }
 
     $result = $run.Answer
     if ($Trace) { return [pscustomobject]@{ result = $result; tools_called = @($run.ToolsCalled) } }
