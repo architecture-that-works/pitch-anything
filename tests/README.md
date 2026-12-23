@@ -55,7 +55,8 @@ The coverage floor is 80% (`--cov-fail-under=80`); the `test` job fails below it
 ## The application's tests: time, guards and rules
 
 **Time.** The quick pass takes about 17 seconds on an idle laptop and has a budget of 20; the
-whole pytest run takes about 5 seconds in CI and has a budget of 15. A busy machine doubles the
+whole pytest run with coverage takes about 26 seconds on the CI runner (measured on #121) and
+has a budget of 15, which it does not meet yet. A busy machine doubles the
 laptop number, so CI is the measure. A new layout may add 0.3 seconds: its two cases in `test_examples.py`, each under 0.3. The four style cases there build the whole default deck twice and have their own ceiling of 1.5 seconds each, about 3 seconds of the budget together. A test slower than one
 second says why in its docstring. Each case of `test_pitch_verbs.py` has a budget of 1 second,
 and its one case that starts a process of its own (a check where the settings cannot be read,
