@@ -661,14 +661,16 @@ uv run pitch build src/layouts/<name>/example.yaml -o build/<name>.html
 ```
 
 **The tests** live in `tests/app/`, never in the folder. `tests/app/test_layouts.py` builds
-every example and looks for its text on the page without naming the layout. It has two tables
-for what only your layout needs:
+every example and looks for its text on the page without naming the layout, and
+`tests/app/test_layout_rules.py` runs every example through the strict check without a build.
+Two tables hold what only your layout needs:
 
-- `BREAKS`: a change to the example slide that must fail the build. A row is the path changed
-  (such as `cards.1.tag`, positions counted from 0), the value put there (`None` leaves the
-  field out) and the one line the build must then print.
-- `NOT_SHOWN`: a field that steers the layout or names a file or a link target, so its value
-  is not text on the slide.
+- `RULES` (`test_layout_rules.py`): a change to the example slide that its contract refuses,
+  one row per rule, at least one per layout. A row is the path changed (such as `cards.1.tag`,
+  positions counted from 0), the value put there (`None` leaves the field out), the one
+  message the check must then report and the field that finding names.
+- `NOT_SHOWN` (`test_layouts.py`): a field that steers the layout or names a file or a link
+  target, so its value is not text on the slide.
 
 **The default slide.** A new layout adds one default slide to the library in the same pull
 request, `src/library/<kind>/<variant>.yaml` with invented content (ADR-009), and the default
@@ -681,7 +683,8 @@ PowerPoint drawing: a function in `src/powerpoint/drawings/` and an entry in `DR
 every style, and fails, naming the layout, while it has no drawing. A drawing places each field
 through the `Painter`, by text role and colour token, never a colour or a font of its own.
 
-Behaviour only this layout has gets a test file of its own, `tests/app/test_<name>.py`. Code
+What this layout draws that no other does is a case in `tests/app/test_layout_rendering.py`,
+the file named for that behaviour; no test file is named after one layout. Code
 that a template calls, such as a geometry helper, is a function of the renderer in
 `src/html/`, not a file in the folder. `src/html/charts.py` holds the ones there are:
 `chart(lines, count, zero, target, event)` turns the values of one or more lines into SVG path
@@ -691,10 +694,10 @@ ticks the scale widens to) and where each line's end label sits, with whether th
 filter writes a number as written or with a set number of decimals.
 
 Then run the layout tests. They build the example, look for its text on the page, run each
-`BREAKS` row and check that the CSS reads tokens only and sizes text by role only:
+`RULES` row and check that the CSS reads tokens only and sizes text by role only:
 
 ```bash
-uv run pytest tests/app/test_layouts.py tests/app/test_type_scale.py tests/app/test_library.py tests/app/test_repo_shape.py
+uv run pytest tests/app/test_layouts.py tests/app/test_layout_rules.py tests/app/test_layouts_unit.py tests/app/test_type_scale.py tests/app/test_library.py tests/app/test_repo_shape.py
 ```
 
 ## Add a style

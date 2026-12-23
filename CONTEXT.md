@@ -81,7 +81,7 @@ For each kind of work, read these files before opening anything else. If an unex
 
 | Working on... | Read first (nothing else unless surprised) |
 |---|---|
-| new layout | `docs/guide.md` § Add a layout, `src/layouts/statement/statement.html` and `src/layouts/statement/example.yaml` (a small one to copy), `tests/app/test_layouts.py` (reads every folder; `BREAKS` and `NOT_SHOWN` hold a layout's own rows), `tests/app/test_layout_rules.py` (`RULES`: a layout's contract rules as unit rows over `check_deck`, the hook's first) |
+| new layout | `docs/guide.md` § Add a layout, `src/layouts/statement/statement.html` and `src/layouts/statement/example.yaml` (a small one to copy), `tests/app/test_layouts.py` (builds every folder's example; `NOT_SHOWN` holds a layout's fields shown as no text), `tests/app/test_layout_rules.py` (`RULES`: a layout's contract rules as unit rows over `check_deck`, at least one per layout), `tests/app/building.py` (`example`, `changed`: the in-memory example a row changes) |
 | layout contract grammar (a new field kind or rule) | `src/deck/contract.py`, `src/deck/rules.py`, `src/deck/rule_checks.py`, `src/deck/structure.py`, `tests/app/test_contract.py` |
 | new style family | `docs/guide.md` § Add a style, `src/styles/styles.yaml`, `src/styles/contract.py`, `tests/app/test_styles.py` |
 | brand pack | `src/styles/packs.py`, `src/styles/faces.py`, `docs/guide.md` § Load a brand pack, `tests/app/test_brand_packs.py` |
@@ -89,7 +89,7 @@ For each kind of work, read these files before opening anything else. If an unex
 | build or CLI change | `src/cli.py`, `src/html/render.py`, `tests/app/test_build.py`, `tests/app/building.py` (the in-memory files its tests build from), `pyproject.toml` (`[project.scripts]`) |
 | strict check or a new finding | `src/deck/check.py`, `src/deck/findings.py`, `src/deck/structure.py`, `tests/app/test_check.py` |
 | the page: keys, style switch, motion, tracker | `src/html/deck.js`, `src/html/deck.css`, `src/html/shell.html`, `tests/app/test_motion.py` |
-| posters and clips | `src/html/media.py`, `src/layouts/demo/demo.html`, `tests/app/test_demo.py` |
+| posters and clips | `src/html/media.py`, `src/layouts/demo/demo.html`, `tests/app/test_media.py`, `tests/app/test_media_unit.py` |
 | open slides, `--final`, `pitch owners` | `src/deck/open_slides.py`, `src/html/shell.html`, `src/cli.py`, `tests/app/test_open_slides.py` |
 | journey: stations, tracker, overview | `src/deck/journey.py`, `src/deck/structure.py`, `src/layouts/journey/journey.html`, `tests/app/test_talk_journey.py` |
 | JSON Schema of a deck | `src/deck/schema.py`, `src/deck/structure.py`, `tests/app/test_check.py` |

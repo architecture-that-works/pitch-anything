@@ -3,7 +3,9 @@ catalog (the library's default deck and its open brief, every layout at least on
 its drawing) exports in every built-in style, and reading the file back finds every title in its
 title placeholder, every text, every note, native shapes with the same names in every style, and
 colours and fonts only from the style's tokens. Text that does not fit, an existing file, an unknown style and a
-layout without a drawing each write nothing and exit 1. No browser and no PowerPoint: the file
+layout without a drawing each write nothing and exit 1. The finished agenda, cards, compare and
+tabs (#93) keep their rail, grid, arrows and pills in the drawing, and each of their examples
+builds, checks and fits in every built-in style. No browser and no PowerPoint: the file
 is read back with python-pptx (ADR-012)."""
 
 import io
@@ -11,10 +13,10 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from building import DECK, FakeFiles
+from building import DECK, FakeFiles, build_text, example_text
 from PIL import Image
 from pptx import Presentation
-from pptx.enum.shapes import MSO_SHAPE_TYPE
+from pptx.enum.shapes import MSO_SHAPE, MSO_SHAPE_TYPE
 
 from src.cli import main
 from src.config import Settings
@@ -26,6 +28,7 @@ from src.powerpoint.look import look_of
 from src.styles.contract import (
     TEXT_ROLES,
 )
+from src.styles.contrast import check_contrast
 from src.styles.registry import load_styles
 from src.styles.tokens import resolve_tokens
 
@@ -378,3 +381,119 @@ def test_an_unknown_start_style_writes_nothing_even_with_a_style(
     assert capsys.readouterr().err.strip() == (
         f"start_style 'nope' is unknown; known styles: {', '.join(STYLES.names())}"
     )
+
+
+# The finish of agenda, cards, compare and tabs (#93) in the drawing.
+
+BUILT_IN = ("atw-deep-water", "atw-chart-room", "neutral-dark", "neutral-light")
+FINISHED = ("agenda", "cards", "compare", "tabs")
+
+
+def drawn(deck_text: str, style: str = "neutral-light") -> dict[str, Any]:
+    """The shapes of the one slide ``pitch pptx`` draws, by name."""
+    files = FakeFiles({DECK: deck_text})
+    assert main(["pptx", str(DECK), "--style", style, "-o", str(OUT)], files) == 0
+    (slide,) = Presentation(io.BytesIO(files.binary[OUT])).slides
+    return {shape.name: shape for shape in slide.shapes}
+
+
+def colour(token: str, style: str = "neutral-light") -> str:
+    return resolve_tokens(STYLES.get(style)).colour(token).lstrip("#").upper()
+
+
+def text_colour(shape: Any) -> str:
+    return str(shape.text_frame.paragraphs[0].runs[0].font.color.rgb)
+
+
+def fill_of(shape: Any) -> str | None:
+    return str(shape.fill.fore_color.rgb) if shape.fill.type == 1 else None
+
+
+def test_the_agenda_drawing_has_a_rail_and_lights_the_current_part() -> None:
+    shapes = drawn(example_text("agenda"))  # four points, current: 2
+    rail = shapes["Points"]
+    assert rail.shape_type == MSO_SHAPE_TYPE.LINE
+    assert str(rail.line.color.rgb) == colour("--track")
+    marker = shapes["Point 2 marker"]
+    assert fill_of(marker) == colour("--accent")
+    assert (
+        marker.left < shapes["Point 2"].left and rail.begin_x < shapes["Point 1"].left
+    )
+    assert [text_colour(shapes[f"Point {n}"]) for n in range(1, 5)] == [
+        colour("--muted"),
+        colour("--accent-text"),
+        colour("--text"),
+        colour("--text"),
+    ]
+
+
+def test_an_agenda_drawing_without_current_lights_and_dims_nothing() -> None:
+    deck = example_text("agenda").replace("    current: 2\n", "")
+
+    shapes = drawn(deck)
+    assert not any(name.endswith("marker") for name in shapes)
+    assert {text_colour(shapes[f"Point {n}"]) for n in range(1, 5)} == {
+        colour("--text")
+    }
+
+
+def test_four_cards_stand_two_by_two_in_the_drawing() -> None:
+    shapes = drawn(example_text("cards"))
+    cards = [shapes[f"Card {n}"] for n in range(1, 5)]
+    assert len({card.top for card in cards}) == 2
+    assert len({card.left for card in cards}) == 2
+    assert cards[0].top == cards[1].top < cards[2].top == cards[3].top
+
+
+def test_each_compare_row_is_drawn_as_two_boxes_and_one_arrow_the_right_lit() -> None:
+    shapes = drawn(example_text("compare"))
+    arrows = [name for name in shapes if name.endswith("arrow")]
+    assert arrows == ["Row 1 arrow", "Row 2 arrow"]
+    for n in (1, 2):
+        arrow = shapes[f"Row {n} arrow"]
+        assert arrow.auto_shape_type == MSO_SHAPE.RIGHT_ARROW
+        assert fill_of(arrow) == colour("--accent")
+        left, right = shapes[f"Row {n} left box"], shapes[f"Row {n} right box"]
+        assert (
+            left.left + left.width < arrow.left < arrow.left + arrow.width < right.left
+        )
+        assert fill_of(right) == colour("--accent-fill")
+        assert str(right.line.color.rgb) == colour("--accent")
+        assert fill_of(left) == colour("--card")
+
+
+def test_the_tabs_are_drawn_as_pills_the_chosen_filled_above_full_width_panels() -> (
+    None
+):
+    shapes = drawn(example_text("tabs"))
+    first, second = shapes["Tab 1 label pill"], shapes["Tab 2 label pill"]
+    assert first.auto_shape_type == MSO_SHAPE.ROUNDED_RECTANGLE
+    assert fill_of(first) == colour("--accent") and fill_of(second) is None
+    assert text_colour(shapes["Tab 1 label"]) == colour("--bg")
+    assert text_colour(shapes["Tab 2 label"]) == colour("--muted")
+    panels = [shapes["Tab 1"], shapes["Tab 2"]]
+    assert all(p.left == CONTENT.x and p.width == CONTENT.w for p in panels)
+    assert first.top + first.height < panels[0].top < panels[1].top
+
+
+def test_five_tabs_fit_the_drawing_with_every_panel_shown() -> None:
+    tab = '      - {label: Option, title: A panel of its own, body: "One or two lines here."}\n'
+    deck = example_text("tabs").split("    tabs:\n")[0] + "    tabs:\n" + tab * 5
+
+    shapes = drawn(deck)
+
+    assert [f"Tab {n}" in shapes for n in range(1, 6)] == [True] * 5
+
+
+@pytest.mark.parametrize("style", BUILT_IN)
+@pytest.mark.parametrize("name", FINISHED)
+def test_each_finished_example_builds_checks_and_fits_in_every_built_in_style(
+    name: str, style: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    deck = example_text(name).replace("meta:\n", f"meta:\n  style: {style}\n", 1)
+
+    code, _ = build_text(deck)
+    assert code == 0
+    assert check_contrast(STYLES.get(style)) == []
+    assert drawn(deck, style)
+    assert capsys.readouterr().err == ""

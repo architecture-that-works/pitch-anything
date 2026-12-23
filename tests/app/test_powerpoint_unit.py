@@ -1,6 +1,6 @@
 """The PowerPoint export drawn in memory (src/powerpoint/): the catalog in every built-in
 style with every title, text and note, colours and fonts from the style only, and the text
-measurement."""
+measurement; the canvas's arrows as native connectors and its labelled shapes."""
 
 import io
 import re
@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from building import CANVAS_ARROW, CANVAS_BOX, CANVAS_EXAMPLE
 from pptx import Presentation
 from pptx.enum.shapes import MSO_SHAPE_TYPE
 from pptx.presentation import Presentation as Pres
@@ -300,3 +301,70 @@ class _Text:
 
     def exists(self, path: Path) -> bool:
         return False
+
+
+# The canvas: arrows as native connectors, a shape's label as its own text.
+
+
+def _canvas_deck(*elements: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "meta": {"title": "T"},
+        "slides": [{"pattern": "canvas", "elements": list(elements)}],
+    }
+
+
+def _canvas_shapes(
+    data: dict[str, Any], style: str = STYLES.default
+) -> tuple[list[Any], list[Any]]:
+    """The deck exported to .pptx in ``style``: the first slide's shapes and the fit
+    findings."""
+    deck = to_deck(data, models(load_layouts(FILES)))
+    drawn = export(FILES, CANVAS_EXAMPLE, deck, resolve_tokens(STYLES.get(style)))
+    assert drawn.data is not None
+    return list(Presentation(io.BytesIO(drawn.data)).slides[0].shapes), drawn.findings
+
+
+def test_an_arrow_exports_as_a_native_connector_with_a_triangle_head() -> None:
+    shapes, findings = _canvas_shapes(_canvas_deck(CANVAS_ARROW))
+
+    (line,) = [s for s in shapes if s.name == "Element 1"]
+    assert findings == []
+    assert line.shape_type == MSO_SHAPE_TYPE.LINE
+    assert 'tailEnd type="triangle"' in line._element.xml
+    assert (line.begin_x < line.end_x, line.begin_y == line.end_y) == (True, True)
+
+
+@pytest.mark.parametrize(
+    ("to", "start_after_end"),
+    [("right", False), ("left", True), ("down", False), ("up", True)],
+)
+def test_a_left_or_up_arrow_s_connector_runs_back_so_its_head_is_where_it_points(
+    to: str, start_after_end: bool
+) -> None:
+    shapes, _ = _canvas_shapes(_canvas_deck({**CANVAS_ARROW, "to": to}))
+
+    (line,) = [s for s in shapes if s.name == "Element 1"]
+    across = to in ("right", "left")
+    begin, end = (line.begin_x, line.end_x) if across else (line.begin_y, line.end_y)
+    assert (begin > end) == start_after_end
+    assert (line.begin_y == line.end_y) == across
+
+
+def test_a_shape_s_label_exports_as_a_text_named_after_its_element() -> None:
+    shapes, findings = _canvas_shapes(
+        _canvas_deck({"kind": "shape", "text": "Inside", **CANVAS_BOX})
+    )
+
+    assert findings == []
+    (label,) = [s for s in shapes if s.name == "Element 1 text"]
+    assert label.text_frame.text == "Inside"
+
+
+@pytest.mark.parametrize("style", sorted(STYLES.styles))
+def test_the_canvas_example_exports_without_a_finding_in_every_built_in_style(
+    style: str,
+) -> None:
+    shapes, findings = _canvas_shapes(read_deck(FILES, CANVAS_EXAMPLE), style)
+
+    assert findings == []
+    assert sum(s.shape_type == MSO_SHAPE_TYPE.LINE for s in shapes) == 2
