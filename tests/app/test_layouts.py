@@ -538,8 +538,9 @@ def test_the_default_deck_builds_one_page_in_which_each_slide_shows_its_text(
         assert f'data-pattern="{pattern}"' in section
         for text in shown(slide, HIDDEN_KEYS | NOT_SHOWN.get(pattern, set())):
             assert str(escape(text)) in section, (pattern, text)
-    for resource in ("<link", "@import", "url("):
+    for resource in ("<link", "@import"):
         assert resource not in page
+    assert page.count("url(") == page.count('url("data:')
     assert page.count(" src=") == page.count(' src="data:')
 
 

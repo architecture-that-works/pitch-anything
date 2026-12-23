@@ -522,17 +522,29 @@ def test_an_example_built_in_atw_deep_water_carries_its_layouts_backdrop(
     assert f"--deep: {deep};" in deep_water.group(1)
 
 
-def test_the_library_deck_carries_no_font_face_and_requests_nothing_from_outside(
+def test_the_library_deck_inlines_the_three_atw_faces_and_requests_nothing_from_outside(
     tmp_path: Path,
 ) -> None:
-    # No built-in family names a font file yet (#90): its styles show system fonts.
+    # The atw family names three font files in the registry (#98); neutral names none.
+    faces = load_styles(FileSystem()).families[0].fonts
+    assert len(faces) == 3
     out = tmp_path / "deck.html"
 
     code = main(["build", str(ROOT / "src/library/deck.yaml"), "-o", str(out)])
 
     assert code == 0
     page = out.read_text(encoding="utf-8")
-    assert "@font-face" not in page
+    rules = re.findall(r"@font-face \{[^}]*\}", page)
+    assert len(rules) == 3
+    for face in faces.values():
+        [rule] = [r for r in rules if face.uri in r]
+        assert 'src: url("data:font/woff2;base64,' in rule and 'format("woff2")' in rule
+        assert f"font-weight: {face.weight};" in rule
+        assert face.name and face.weight and face.uri.startswith("data:font/woff2")
+    named = yaml.safe_load(Path(STYLES_PATH).read_text(encoding="utf-8"))
+    for entry in named["families"]["atw"]["fonts"].values():
+        licence = Path(STYLES_PATH).parent / entry["file"]
+        assert licence.with_suffix(".OFL.txt").is_file()
     # What a page loads, as against a link the audience may follow (the closing slide's).
     loads = r"""(url\(|src=|<link[^>]*href=|@import\s*)["']?(https?:)?//"""
     assert not re.search(loads, page)

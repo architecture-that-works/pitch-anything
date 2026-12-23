@@ -833,14 +833,14 @@ def test_a_weight_range_is_written_as_the_faces_weight_range(tmp_path: Path) -> 
     assert "font-weight: 400 600;" in face
 
 
-def test_a_pack_without_fonts_and_the_built_in_styles_carry_no_font_face(
+def test_a_pack_without_fonts_carries_no_font_face_and_the_built_in_styles_three(
     tmp_path: Path,
 ) -> None:
     code, _, out = build(tmp_path, "--brand-pack", str(write_pack(tmp_path / "p")))
     assert code == 0 and font_faces(out.read_text(encoding="utf-8")) == []
 
     code, _, out = build(tmp_path)
-    assert code == 0 and font_faces(out.read_text(encoding="utf-8")) == []
+    assert code == 0 and len(font_faces(out.read_text(encoding="utf-8"))) == 3
 
 
 @pytest.mark.parametrize(
