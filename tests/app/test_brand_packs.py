@@ -283,7 +283,7 @@ def test_without_a_pack_the_built_in_styles_show_no_mark(tmp_path: Path) -> None
 
     assert code == 0
     page = out.read_text(encoding="utf-8")
-    assert "fernhollow" not in page and "atw-night" in page
+    assert "fernhollow" not in page and "atw-deep-water" in page
     assert '<span class="mark' not in page and "--mark-primary:" not in page
 
 

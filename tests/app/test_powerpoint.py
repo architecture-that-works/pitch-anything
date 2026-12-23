@@ -28,6 +28,7 @@ from src.deck.loader import read_deck, to_deck
 from src.deck.uses import resolve_uses
 from src.files import FileSystem
 from src.powerpoint.canvas import SLIDE_HEIGHT, SLIDE_WIDTH
+from src.powerpoint.drawings.frame import CONTENT, columns
 from src.powerpoint.export import DRAWINGS, draw_deck, export
 from src.powerpoint.look import Font, Look, look_of
 from src.powerpoint.measure import EMU_PER_PT, count_lines, measure, width
@@ -146,7 +147,7 @@ def test_the_journey_slides_show_the_stations_of_the_deck(
     names = [s["name"] for s in data["meta"]["journey"]["stations"]]
     journeys = [
         slide
-        for slide, d in zip(exported["atw-night"].slides, data["slides"])
+        for slide, d in zip(exported["atw-deep-water"].slides, data["slides"])
         if d["pattern"] == "journey"
     ]
 
@@ -173,16 +174,16 @@ def test_two_styles_differ_only_in_colours_and_fonts(
             for slide in presentation.slides
         ]
 
-    night, light = exported["atw-night"], exported["neutral-light"]
+    deep_water, light = exported["atw-deep-water"], exported["neutral-light"]
 
-    assert outline(night) == outline(light)
-    names = [s.name for slide in night.slides for s in slide.shapes]
+    assert outline(deep_water) == outline(light)
+    names = [s.name for slide in deep_water.slides for s in slide.shapes]
     assert {
         "Title", "Kicker", "Card 2 body", "Cell 1 1 text", "Stage 2 name",
         "Branch 1 leaves", "Metric 1 direction", "Series 1", "Element 2",
         "Terminal line 1 cmd", "Artifact line 2 out", "Situation label",
     } <= set(names)  # fmt: skip
-    for slide in night.slides:
+    for slide in deep_water.slides:
         own = [s.name for s in slide.shapes]
         assert len(own) == len(set(own)), own
 
@@ -291,7 +292,7 @@ def test_an_existing_file_is_never_overwritten(tmp_path: Path) -> None:
     deck = tmp_path / "deck.yaml"
     deck.write_text(COVER, encoding="utf-8")
     out = tmp_path / "deck.pptx"
-    args = ["pptx", str(deck), "--style", "atw-night", "-o", str(out)]
+    args = ["pptx", str(deck), "--style", "atw-deep-water", "-o", str(out)]
     assert main(args) == 0
     before = out.read_bytes()
 
@@ -453,6 +454,79 @@ slides:
     }
 
 
+def test_a_cycle_sets_its_words_and_its_ring_in_equal_halves() -> None:
+    deck = """meta: {title: Cycle}
+slides:
+  - pattern: cycle
+    title: Round
+    focus: 2
+    nodes:
+      - {name: One, detail: First.}
+      - {name: Two, detail: Second.}
+      - {name: Three, detail: Third.}
+      - {name: Four, detail: Fourth.}
+"""
+    code, files = run(deck)
+
+    assert code == 0
+    (slide,) = Presentation(io.BytesIO(files.binary[OUT])).slides
+    shapes = {s.name: s for s in slide.shapes}
+    words, ring = columns(CONTENT, 2)
+    assert (shapes["Title"].left, shapes["Title"].width) == (words.x, words.w)
+    top = shapes["Node 1"]
+    assert top.left + top.width // 2 == ring.x + ring.w // 2
+    assert min(shapes[f"Node {n}"].left for n in range(1, 5)) >= ring.x
+
+
+def colour_of(shape: Any) -> str:
+    return f"#{shape.text_frame.paragraphs[0].runs[0].font.color.rgb}"
+
+
+def test_the_trend_example_names_each_line_at_its_end_as_live_text() -> None:
+    example = Path(__file__).resolve().parents[2] / "src/layouts/trend/example.yaml"
+    code, files = run(example.read_text(encoding="utf-8"))
+
+    assert code == 0
+    (slide,) = Presentation(io.BytesIO(files.binary[OUT])).slides
+    shapes: dict[str, Any] = {s.name: s for s in slide.shapes}
+    look = look_of(resolve_tokens(STYLES.get("neutral-light")))
+    first, second = shapes["Series 1 name"], shapes["Series 2 name"]
+    assert first.has_text_frame and first.shape_type == MSO_SHAPE_TYPE.TEXT_BOX
+    assert text_of(first) == "Self-service requests · 72.5%"
+    assert colour_of(first) == look.colour("--accent-text").upper()
+    assert text_of(second) == "Manual tickets · 27.5%"
+    assert colour_of(second) == look.colour("--muted").upper()
+    # Each label sits right of the plot, by the end of its line: the higher line's higher.
+    line = shapes["Series 1"]
+    assert first.left >= line.left + line.width
+    assert first.top < second.top
+    assert shapes["Axis"].width < SLIDE_WIDTH * 0.7  # the plot leaves room for them
+    assert [s.name for s in slide.shapes].count("Series 1 name") == 1
+    assert {"Target label", "Event label"} <= shapes.keys()
+
+
+def test_a_trend_with_a_name_past_the_limit_draws_the_legend_instead() -> None:
+    deck = """meta: {title: Trend}
+slides:
+  - pattern: trend
+    title: Up
+    x: [Q1, Q2, Q3]
+    series:
+      - {name: Sales, values: [1, 2, 4], focal: true}
+      - {name: Returns counted across every region, values: [3, 2, 1]}
+"""
+    code, files = run(deck)
+
+    assert code == 0
+    (slide,) = Presentation(io.BytesIO(files.binary[OUT])).slides
+    shapes: dict[str, Any] = {s.name: s for s in slide.shapes}
+    assert text_of(shapes["Series 1 name"]) == "Sales"
+    assert text_of(shapes["Series 2 name"]) == "Returns counted across every region"
+    # The legend row sits above the plot, which keeps its full width.
+    assert shapes["Series 1 name"].top < shapes["Series 1"].top
+    assert shapes["Axis"].width > SLIDE_WIDTH * 0.8
+
+
 # Text measurement: pure, conservative.
 
 
@@ -578,8 +652,8 @@ def test_without_style_the_start_style_setting_names_the_style() -> None:
     fake = FakeFiles({DECK: COVER})
     args = ["pptx", str(DECK), "-o", str(OUT)]
 
-    assert main(args, fake, Settings(start_style="atw-chartroom")) == 0
-    look = look_of(resolve_tokens(STYLES.get("atw-chartroom")))
+    assert main(args, fake, Settings(start_style="atw-chart-room")) == 0
+    look = look_of(resolve_tokens(STYLES.get("atw-chart-room")))
     assert accent_of(fake.binary[OUT]) == look.colour("--accent-text").upper()
 
 

@@ -31,20 +31,25 @@ fields:
       at: {type: str, required: true, in: x, use: "the point, one of x"}
       label: {type: str, use: "what happened there"}
 -->
-{% set c = chart(s.series|map(attribute="values")|list, s.x|length, s.zero is not false, s.target.value if s.target else none, s.x.index(s.event.at) if s.event else none) %}<div class="trend">
+{% set c = trend_chart(s.series, s.x|length, s.zero is not false, s.target.value if s.target else none, s.x.index(s.event.at) if s.event else none) %}<div class="trend">
 {% set title_role = "heading" %}{% include "_heading" %}  <figure class="trend-figure">
-{% if s.series|length > 1 %}    <p class="trend-legend">{% for se in s.series %}<span class="trend-key{% if se.focal %} focal{% endif %}"><i aria-hidden="true"></i>{{ se.name }}</span>{% endfor %}</p>
-{% endif %}    <div class="trend-plot">
-      <svg class="trend-svg" viewBox="{{ c.view }}" preserveAspectRatio="none" aria-hidden="true">
-        <line class="trend-axis" x1="0" y1="{{ c.baseline }}" x2="1000" y2="{{ c.baseline }}"></line>
-{% if c.target_y %}        <line class="trend-target" x1="0" x2="1000" y1="{{ c.target_y }}" y2="{{ c.target_y }}"></line>
-{% endif %}{% if c.event_x %}        <line class="trend-event" x1="{{ c.event_x }}" x2="{{ c.event_x }}" y1="0" y2="{{ c.baseline }}"></line>
-{% endif %}{% for se in s.series %}        <path class="trend-line{% if se.focal or s.series|length == 1 %} focal{% endif %}" d="{{ c.paths[loop.index0] }}"></path>
-{% endfor %}      </svg>
-{% if s.target %}      <span class="trend-note trend-target-label" style="bottom: {{ '%.1f'|format((400 - c.target_y|float) / 4) }}%">{% if s.target.label %}{{ s.target.label }} · {% endif %}{{ s.target.value|shown(s.decimals, s.prefix, s.suffix) }}</span>
-{% endif %}{% if s.event and s.event.label %}      <span class="trend-note trend-event-label" style="left: {{ '%.1f'|format(c.event_x|float / 10) }}%">{{ s.event.label }}</span>
-{% endif %}    </div>
-    <p class="trend-x">{% for label in s.x %}<span>{{ label }}</span>{% endfor %}</p>
+{% if not c.ends_fit and s.series|length > 1 %}    <p class="trend-legend">{% for se in s.series %}<span class="trend-key{% if se.focal %} focal{% endif %}"><i aria-hidden="true"></i>{{ se.name }}</span>{% endfor %}</p>
+{% endif %}    <div class="trend-chart">
+      <p class="trend-ticks" aria-hidden="true">{% for value, y in c.ticks %}<span class="trend-tick" style="top: {{ '%.1f'|format(y|float / 4) }}%">{{ value|shown(s.decimals, s.prefix, s.suffix) }}</span>{% endfor %}</p>
+      <div class="trend-plot">
+        <svg class="trend-svg" viewBox="{{ c.view }}" preserveAspectRatio="none" aria-hidden="true">
+{% for value, y in c.ticks %}          <line class="trend-grid" x1="0" x2="1000" y1="{{ y }}" y2="{{ y }}"></line>
+{% endfor %}          <line class="trend-axis" x1="0" y1="{{ c.baseline }}" x2="1000" y2="{{ c.baseline }}"></line>
+{% if c.target_y %}          <line class="trend-target" x1="0" x2="1000" y1="{{ c.target_y }}" y2="{{ c.target_y }}"></line>
+{% endif %}{% if c.event_x %}          <line class="trend-event" x1="{{ c.event_x }}" x2="{{ c.event_x }}" y1="0" y2="{{ c.baseline }}"></line>
+{% endif %}{% for se in s.series %}          <path class="trend-line{% if se.focal or s.series|length == 1 %} focal{% endif %}" d="{{ c.paths[loop.index0] }}"></path>
+{% endfor %}        </svg>
+{% if s.target %}        <span class="trend-note trend-target-label" style="bottom: {{ '%.1f'|format((400 - c.target_y|float) / 4) }}%">{% if s.target.label %}{{ s.target.label }} · {% endif %}{{ s.target.value|shown(s.decimals, s.prefix, s.suffix) }}</span>
+{% endif %}{% if s.event and s.event.label %}        <span class="trend-note trend-event-label" style="left: {{ '%.1f'|format(c.event_x|float / 10) }}%">{{ s.event.label }}</span>
+{% endif %}      </div>
+{% if c.ends_fit %}      <p class="trend-ends" aria-hidden="true">{% for se in s.series %}<span class="trend-end{% if se.focal or s.series|length == 1 %} focal{% endif %}" style="top: {{ '%.1f'|format(c.ends[loop.index0]|float / 4) }}%">{{ se.name }} · {{ se.values[-1]|shown(s.decimals, s.prefix, s.suffix) }}</span>{% endfor %}</p>
+{% endif %}      <p class="trend-x">{% for label in s.x %}<span>{{ label }}</span>{% endfor %}</p>
+    </div>
     <table class="trend-table">
       <caption>{{ s.title|plain }}</caption>
       <tr><th scope="col"></th>{% for se in s.series %}<th scope="col">{{ se.name }}</th>{% endfor %}</tr>
@@ -58,7 +63,19 @@ fields:
 .trend-key i { display: inline-block; width: 1.4em; margin-right: 0.5em; vertical-align: middle; border-top: 3px solid var(--muted); }
 .trend-key.focal { color: var(--text); }
 .trend-key.focal i { border-top-color: var(--accent); }
-.trend-plot { position: relative; height: calc(23.62 * var(--u)); }
+/* The value axis, the plot and the end labels side by side; the x labels under the plot only. */
+.trend-chart { display: grid; grid-template-columns: auto 1fr auto; grid-template-rows: calc(23.62 * var(--u)) auto; column-gap: 1em; row-gap: 0.6em; font: 500 var(--t-label)/1.2 var(--font-mono); }
+.trend-plot { position: relative; grid-area: 1 / 2; }
+/* Ticks and end labels share one cell each, every label centred on its y, so the column is as
+   wide as its widest label. */
+.trend-ticks, .trend-ends { display: grid; margin: 0; color: var(--muted); white-space: nowrap; }
+.trend-ticks { grid-area: 1 / 1; justify-items: end; }
+.trend-ends { grid-area: 1 / 3; justify-items: start; }
+.trend-tick, .trend-end { grid-area: 1 / 1; align-self: start; position: relative; transform: translateY(-50%); }
+.trend-tick { color: var(--muted); }
+.trend-end { color: var(--muted); }
+.trend-end.focal { color: var(--accent-text); }
+.trend-grid { stroke: var(--track); stroke-width: 1; }
 .trend-svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .trend-svg line, .trend-svg path { fill: none; vector-effect: non-scaling-stroke; }
 .trend-axis { stroke: var(--track); stroke-width: 2; }
@@ -70,7 +87,7 @@ fields:
 .trend-target-label { right: 0; transform: translateY(-0.3em); }
 .trend-event-label { top: 0; transform: translateX(0.5em); }
 /* Each label is centred on its point: zero-width boxes spread from the first point to the last. */
-.trend-x { display: flex; justify-content: space-between; margin: 0; font: 500 var(--t-label)/1.2 var(--font-mono); color: var(--muted); }
+.trend-x { grid-area: 2 / 2; display: flex; justify-content: space-between; margin: 0; font: 500 var(--t-label)/1.2 var(--font-mono); color: var(--muted); }
 .trend-x span { flex: 0 0 0; display: flex; justify-content: center; white-space: nowrap; }
 /* The values as a table for a screen reader: the chart itself is a picture. */
 .trend-table { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

@@ -31,9 +31,10 @@ fields:
 <style>
 .tabs-box { position: relative; display: flex; flex-direction: column; gap: 1.4em; }
 .tabs-radio { position: absolute; width: 1px; height: 1px; margin: 0; opacity: 0; pointer-events: none; }
-.tabs-labels { display: flex; gap: 0.4em; border-bottom: 1px solid var(--track); }
-.tabs-label { cursor: pointer; padding: 0.6em 1.1em; margin-bottom: -1px; border-bottom: 3px solid transparent; font: 500 var(--t-kicker)/1.2 var(--font-mono); text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
-.tabs-panel { display: none; flex-direction: column; gap: 0.5em; max-width: calc(65 * var(--u)); padding: 1.6em; background: var(--card); border: 1px solid var(--card-border); border-radius: 6px; }
+.tabs-labels { display: flex; flex-wrap: wrap; gap: 0.6em; }
+/* The tabs are pills; the chosen one is filled with the accent, its text on it in --bg. */
+.tabs-label { cursor: pointer; padding: 0.6em 1.3em; border: 1px solid var(--track); border-radius: 999px; font: 500 var(--t-kicker)/1.2 var(--font-mono); text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.tabs-panel { display: none; flex-direction: column; gap: 0.5em; padding: 1.6em; background: var(--card); border: 1px solid var(--card-border); border-radius: 6px; }
 .tabs-panel h3 { font-size: var(--t-heading); line-height: 1.15; margin: 0; }
 .tabs-body { font-size: var(--t-body); line-height: 1.5; color: var(--muted); margin: 0; }
 /* The checked radio opens its panel and marks its label: switching without a script. */
@@ -46,5 +47,5 @@ fields:
 .tabs-radio:nth-of-type(2):checked ~ .tabs-labels .tabs-label:nth-child(2),
 .tabs-radio:nth-of-type(3):checked ~ .tabs-labels .tabs-label:nth-child(3),
 .tabs-radio:nth-of-type(4):checked ~ .tabs-labels .tabs-label:nth-child(4),
-.tabs-radio:nth-of-type(5):checked ~ .tabs-labels .tabs-label:nth-child(5) { color: var(--accent-text); border-bottom-color: var(--accent); }
+.tabs-radio:nth-of-type(5):checked ~ .tabs-labels .tabs-label:nth-child(5) { background: var(--accent); border-color: var(--accent); color: var(--bg); }
 </style>

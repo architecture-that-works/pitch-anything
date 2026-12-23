@@ -155,7 +155,7 @@ def _foot(p: Painter, slide: Any, kinds: list[str], box: Box) -> None:
     if axis is None:
         return
     arrow = Box(x + GAP, box.y + box.h // 2, box.w // 6, 0)
-    p.rule(field_of("axis").name, arrow, "--muted", arrow=True)
+    p.rule(field_of("axis").name, arrow, "--muted", "forward")
     label = text(field_of("axis", sub="label"), axis.label, "label", MUTED)
     p.stack(
         [label],

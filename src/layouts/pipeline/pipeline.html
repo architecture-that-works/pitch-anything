@@ -13,10 +13,11 @@ fields:
     items:
       name: {type: str, required: true, use: "the stage"}
       detail: {type: str, required: true, use: "one line on what happens there"}
+  - {name: focus, type: int, within: stages, use: "the stage in focus, counted from 1: lit, the others dimmed; 1 when left out"}
 -->
 <div class="pipeline">
 {% include "_heading" %}  <ol class="pipeline-stages">
-{% for st in s.stages %}    <li class="pipeline-stage" data-step>
+{% for st in s.stages %}    <li class="pipeline-stage{% if loop.index == (s.focus or 1) %} pipeline-stage--focus{% endif %}" data-step>
       <span class="pipeline-dot" aria-hidden="true">{{ loop.index }}</span>
       <p class="pipeline-name">{{ st.name }}</p>
       <p class="pipeline-detail">{{ st.detail }}</p>
@@ -27,7 +28,11 @@ fields:
 .pipeline-stages { position: relative; list-style: none; padding: 0; margin: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: calc(1.6 * var(--u)); }
 .pipeline-stages::before { content: ""; position: absolute; top: 1em; left: 1em; right: 1em; border-top: 2px solid var(--accent); }
 .pipeline-stage { position: relative; display: flex; flex-direction: column; gap: 0.5em; }
-.pipeline-dot { display: grid; place-items: center; width: 2em; height: 2em; border-radius: 50%; border: 2px solid var(--accent); background: var(--bg-gradient); font: 500 var(--t-label)/1 var(--font-mono); color: var(--accent-text); }
-.pipeline-name { margin: 0.3em 0 0; font: 600 var(--t-body)/1.2 var(--font-display); color: var(--title); }
+/* Every stage dimmed in the muted token; the stage in focus lit: its dot filled with the
+   accent, its number in the paper colour, its name in the text colour. */
+.pipeline-dot { display: grid; place-items: center; width: 2em; height: 2em; border-radius: 50%; border: 2px solid var(--muted); background: var(--bg-gradient); font: 500 var(--t-label)/1 var(--font-mono); color: var(--muted); }
+.pipeline-name { margin: 0.3em 0 0; font: 600 var(--t-body)/1.2 var(--font-display); color: var(--muted); }
+.pipeline-stage--focus .pipeline-dot { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+.pipeline-stage--focus .pipeline-name { color: var(--text); }
 .pipeline-detail { margin: 0; font-size: var(--t-body); line-height: 1.4; color: var(--muted); }
 </style>

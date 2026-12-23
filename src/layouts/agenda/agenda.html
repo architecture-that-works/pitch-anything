@@ -12,10 +12,11 @@ fields:
 {% endfor %}  </ol>
 </div>
 <style>
-.agenda-list { list-style: none; counter-reset: part; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5em; }
-.agenda-list li { counter-increment: part; display: flex; gap: 1em; align-items: baseline; font: 600 var(--t-heading)/1.2 var(--font-display); color: var(--muted); }
+/* The rail down the left of the list; the current part lit on it, the parts before it done. */
+.agenda-list { list-style: none; counter-reset: part; margin: 0; padding: 0 0 0 calc(2 * var(--u)); border-left: 2px solid var(--track); display: flex; flex-direction: column; gap: 0.5em; }
+.agenda-list li { position: relative; counter-increment: part; display: flex; gap: 1em; align-items: baseline; font: 600 var(--t-heading)/1.2 var(--font-display); color: var(--text); }
 .agenda-list li::before { content: counter(part, decimal-leading-zero); font: 500 var(--t-kicker) var(--font-mono); color: var(--muted); }
-.agenda-list li.now { color: var(--text); }
-.agenda-list li.now::before { color: var(--accent-text); }
 .agenda-list li.done { color: var(--muted); }
+.agenda-list li.now, .agenda-list li.now::before { color: var(--accent-text); }
+.agenda-list li.now::after { content: ""; position: absolute; top: 0; bottom: 0; left: calc(-2 * var(--u) - 4px); width: 6px; border-radius: 3px; background: var(--accent); }
 </style>

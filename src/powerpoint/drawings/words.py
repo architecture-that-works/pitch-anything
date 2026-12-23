@@ -4,6 +4,7 @@ is ``title``, or ``text`` for a statement and a quote."""
 
 from typing import Any
 
+from src.powerpoint.canvas import Box
 from src.powerpoint.drawings.frame import (
     GAP,
     KICKER,
@@ -17,6 +18,8 @@ from src.powerpoint.drawings.frame import (
     value,
 )
 from src.powerpoint.paint import Painter, Text, field_of
+
+_MARKER = 54_864  # the width of the current part's marker on the rail, 0.06 in
 
 
 def cover(slide: Any, p: Painter) -> None:
@@ -93,19 +96,27 @@ def closing(slide: Any, p: Painter) -> None:
 
 
 def agenda(slide: Any, p: Painter) -> None:
-    """Each point in order; the parts before ``current`` muted as done, ``current`` in the
-    accent."""
+    """A rail in the track down the left of the points, each point in order beside it; the
+    parts before ``current`` muted as done, ``current`` in the accent with a marker on the
+    rail."""
     rest = heading(p, slide)
     current = value(slide, "current") or 0
 
     def colour(n: int) -> str:
         return MUTED if n < current else KICKER if n == current else TEXT
 
-    points = [
-        text(field_of("points", n), point, "lede", colour(n))
-        for n, point in enumerate(value(slide, "points"), 1)
-    ]
-    p.stack(points, rest, GAP)
+    beside = Box(rest.x + 2 * GAP, rest.y, rest.w - 2 * GAP, rest.h)
+    y = beside.y
+    for n, point in enumerate(value(slide, "points"), 1):
+        where = field_of("points", n)
+        room = Box(beside.x, y, beside.w, max(beside.bottom - y, 0))
+        height = p.text(Text(where, str(point), "lede", colour(n)), room)
+        if n == current:
+            marker = Box(rest.x - _MARKER // 2, y, _MARKER, height)
+            p.shape(f"{where.name} marker", marker, "--accent", None, "rect")
+        y += height + GAP
+    rail = Box(rest.x, rest.y, 0, y - GAP - rest.y)
+    p.rule(field_of("points").name, rail, "--track")
 
 
 def brief(slide: Any, p: Painter) -> None:

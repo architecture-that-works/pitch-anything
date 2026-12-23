@@ -2,7 +2,8 @@
 <#
     Held journeys — a pull request held for the owner (human:approval), or left by a
     failed issue, and what the owner does with it. Enters as the workflow does: an owner comment through
-    Invoke-Orchestration -From comment, then the implement round it queued
+    Invoke-Orchestration -From comment (a review on the PR with -PRNumber and -ReviewId, as
+    the pr-feedback job passes them), then the implement round it queued
     (-From implement); a ship the owner runs by hand through Invoke-Ship and Resolve-PR,
     as the workflow's stage=ship job does; a merge or close of the PR through
     Complete-HeldPR, with the arguments the pull_request-closed step passes. Asserts
@@ -13,6 +14,18 @@ BeforeAll {
     . (Join-Path $PSScriptRoot 'Journey.ps1')
 
     $script:Row = '| Journey | A test that follows an issue through the orchestrator |'
+
+    # Rewrites the issue's carrier with its held_for_approval record replaced by -Record,
+    # or removed when -Record is $null — the carrier a hold left, or one that never had it.
+    function Set-HoldRecord {
+        param([int]$Number, $Record)
+        $state = Get-CarrierState $Number
+        $state.PSObject.Properties.Remove('held_for_approval')
+        if ($null -ne $Record) { $state | Add-Member -NotePropertyName held_for_approval -NotePropertyValue $Record }
+        $block = & (Get-Module Orchestrator) { param($s) Format-CarrierBlock -State $s } $state
+        $issue = Get-FakeIssue $Number
+        $issue.Body = [regex]::Replace($issue.Body, '(?s)<!-- AGENT-STATE:BEGIN -->.*?<!-- AGENT-STATE:END -->', { param($m) $block })
+    }
 }
 
 Describe 'Held journey' {
@@ -59,6 +72,43 @@ Describe 'Held journey' {
             Assert-JourneyClean
         }
 
+        It 'starts a revision on the same pull request when the owner requests changes in a review on it' {
+            # The owner reviews the held PR: a body, and one inline comment with a suggestion.
+            $suggestion = "``````suggestion`n| Journey | A test that asserts only what the owner sees |`n``````"
+            $review = Add-FakeReview -PR $pr.Number -State CHANGES_REQUESTED -Body 'Please also say that a journey asserts only what the owner sees.' `
+                -Comments @(@{ Path = 'CONTEXT.md'; Line = 7; Body = $suggestion })
+
+            # The relay's dispatch, as the pr-feedback job routes it.
+            $routed = Invoke-Orchestration -IssueNumber 50 -From comment -PRNumber $pr.Number -ReviewId $review
+
+            $routed | Should -BeTrue
+            Get-FakeStateLabel 50 | Should -Be 'agent:backlog' -Because (Get-JourneyStory 50)
+            (Get-CarrierState 50).approval_required | Should -BeTrue
+            (Get-FakeCommentHeadings 50)[-1] | Should -Be "· revision queued at agent:backlog — the implement run will pick up the owner's change request"
+            @(Get-FakeCommentHeadings $pr.Number) | Should -Be @('· Feedback routed to #50, see the issue.')
+            @(Get-FakeRuns | ForEach-Object Name) | Should -Be @('implement #50 Name the journeys in the glossary')
+
+            # The queued implement run.
+            $revised = Get-GlossaryText -Rows "| Journey | A test that follows an issue through the orchestrator and asserts only what the owner sees |"
+            Add-ImplementRun -Edits @{ 'CONTEXT.md' = $revised } -Message 'docs(#50): say what a journey asserts'
+            Add-ReviewVerdict
+
+            Invoke-Orchestration -IssueNumber 50 -From implement
+
+            Get-FakeStateLabel 50 | Should -Be 'human:approval' -Because (Get-JourneyStory 50)
+            @($global:FakeGitHub.PullRequests).Count | Should -Be 1
+            $pr.State | Should -Be 'OPEN'
+            Get-RemoteCommits $repo -Branch $pr.Head | Should -Be @('docs(#50): say what a journey asserts', 'docs(#50): name the journeys in the glossary')
+            # The round read the review and its inline comment, the suggestion verbatim.
+            $prompt = (Get-FakeEngineCalls -Task ImplementSmall)[-1].Prompt
+            $prompt | Should -Match 'Please also say that a journey asserts only what the owner sees\.'
+            $prompt | Should -Match ([regex]::Escape("CONTEXT.md:7`n$suggestion"))
+            # The record stays on the issue; the PR still has its one line.
+            @(Get-FakeCommentHeadings 50 | Where-Object { $_ -eq '🤖⏸ Held for human approval' }).Count | Should -Be 2
+            @(Get-FakeCommentHeadings $pr.Number) | Should -Be @('· Feedback routed to #50, see the issue.')
+            Assert-JourneyClean
+        }
+
         It 'keeps a queued revision queued when the owner runs ship by hand, and holds the PR again once the revision''s run is lost' {
             Add-FakeComment -Issue 50 -Body 'Please also say that a journey asserts only what the owner sees.'
             $null = Invoke-Orchestration -IssueNumber 50 -From comment
@@ -86,6 +136,44 @@ Describe 'Held journey' {
             $pr.State   | Should -Be 'OPEN'
             $pr.IsDraft | Should -BeFalse
             Get-RemoteFileContent $repo -Branch main -Path 'CONTEXT.md' | Should -Be (Get-GlossaryText).TrimEnd("`n")
+            Assert-JourneyClean
+        }
+
+        It 'records the hold in the carrier, and a ship the owner runs again on the held PR adds nothing' {
+            $record = (Get-CarrierState 50).held_for_approval
+            $record.pr  | Should -Be $pr.Number
+            $record.sha | Should -Match '^[0-9a-f]{40}$'
+            ([datetime]$record.at).ToUniversalTime() | Should -BeLessOrEqual (Get-Date).ToUniversalTime()
+            $comments = @(Get-FakeComments 50).Count
+
+            $merged = Invoke-Ship -IssueNumber 50 -PRNumber (Resolve-PR -IssueNumber 50)
+
+            $merged | Should -BeFalse
+            Get-FakeStateLabel 50 | Should -Be 'human:approval' -Because (Get-JourneyStory 50)
+            @(Get-FakeComments 50).Count | Should -Be $comments
+            $pr.State | Should -Be 'OPEN'
+            Assert-JourneyClean
+        }
+
+        # Already held is the label and the carrier's record for this PR — never a comment's
+        # text: a hold comment with no record behind it is announced again.
+        It 'holds and announces the PR again when the owner runs ship and <Case>' -ForEach @(
+            @{ Case = 'the carrier records no hold, though a comment carries the hold heading'; Record = 'none' }
+            @{ Case = 'the carrier records the hold of another PR';                             Record = 'other' }
+        ) {
+            $value = if ($Record -eq 'other') { [pscustomobject]@{ pr = $pr.Number + 100; sha = ('0' * 40); at = '2026-11-01T10:00:00.0000000Z' } } else { $null }
+            Set-HoldRecord -Number 50 -Record $value
+            Add-FakeComment -Issue 50 -Body "🤖⏸ Held for human approval`n`nAs the orchestrator said above."
+            @(Get-FakeComments 50 | Where-Object { $_.Body -like '🤖⏸ Held for human approval*' }).Count | Should -Be 2
+
+            $merged = Invoke-Ship -IssueNumber 50 -PRNumber (Resolve-PR -IssueNumber 50)
+
+            $merged | Should -BeFalse
+            Get-FakeStateLabel 50 | Should -Be 'human:approval' -Because (Get-JourneyStory 50)
+            @(Get-FakeCommentHeadings 50 | Where-Object { $_ -eq '🤖⏸ Held for human approval' }).Count | Should -Be 3 -Because 'the orchestrator announced it again'
+            (Get-FakeComments 50)[-1].Body | Should -Match "PR #$($pr.Number) is green on commit"
+            (Get-CarrierState 50).held_for_approval.pr | Should -Be $pr.Number
+            $pr.State | Should -Be 'OPEN'
             Assert-JourneyClean
         }
 

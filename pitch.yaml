@@ -9,7 +9,7 @@
 brand_packs: []
 
 # The style a deck starts in when it sets no `meta.style`: a built-in style (neutral-light,
-# atw-night, ...) or a style of a loaded brand pack. Unset (null), a deck starts in the
+# atw-deep-water, ...) or a style of a loaded brand pack. Unset (null), a deck starts in the
 # registry's default, or in the first brand pack's light style when packs are loaded.
 start_style: null
 

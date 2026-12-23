@@ -16,6 +16,7 @@ from src.deck.journey import check_journey
 from src.deck.numbers import shown_number
 from src.deck.structure import LINK, REF, DeckMeta, SlideBase, describe, unwrap
 from src.deck.titles import word_count
+from src.styles.retired import RETIRED_STYLES
 
 _TOP = ("meta", "slides")
 _EMPTY: tuple[Any, ...] = (None, "", [])
@@ -36,6 +37,12 @@ def check_deck(deck: Any, layouts: Mapping[str, type[SlideBase]]) -> list[Findin
         findings.append(_DECK.finding("meta", "bad-type", "map"))
     elif isinstance(meta, Mapping):
         findings += _fields(DeckMeta, meta, At(0, "meta"))
+        style = meta.get("style")
+        if isinstance(style, str) and style in RETIRED_STYLES:
+            renamed = RETIRED_STYLES[style]
+            findings.append(
+                At(0, "meta").finding("style", "renamed-style", renamed, style)
+            )
     slides = deck.get("slides")
     if slides not in _EMPTY and not isinstance(slides, list):
         findings.append(_DECK.finding("slides", "bad-type", "list"))

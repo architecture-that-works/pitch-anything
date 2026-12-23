@@ -6,6 +6,7 @@ slides:
   - pattern: pipeline
     kicker: The flow
     title: How a talk gets made
+    focus: 2
     stages:
       - {name: Brief, detail: "The room, the one message and the time you have."}
       - {name: Storyline, detail: "One idea per slide, written as deck.yaml."}

@@ -56,12 +56,15 @@ NOT_SHOWN = {
     "bignum": {"decimals"},
     # A brick's ring is shown as its word (Adopt), not as the raw value.
     "bricks": {"ring"},
-    "canvas": {"kind", "x", "y", "w", "h", "shape", "fill", "stroke", "role"},
+    "canvas": {"kind", "x", "y", "w", "h", "shape", "fill", "stroke", "role", "to"},
     "closing": {"url"},
+    # The step in focus is lit, not written.
+    "cycle": {"focus"},
     "demo": {"poster"},
     "execsummary": {"signal"},
     "hook": {"variant"},
     "layers": {"kind"},
+    "pipeline": {"focus"},
     "scorecard": {"direction", "health", "spark"},
     "split": {"kind"},
     "trend": {"decimals"},
@@ -440,8 +443,9 @@ BREAKS: dict[str, dict[str, tuple[str, Any, str]]] = {
         "missing record key": ("events.0.title", "", "'events[1].title' is required"),
     },
 }
-# The layouts that switch without a script: one radio and label per item, the first checked
-# (#54), and the list that holds the items.
+# The layouts that switch without a script: one radio and label per item, the one in focus
+# checked (the first when the slide sets no ``focus``) (#54, #95), and the list that holds the
+# items.
 SWITCHING = {"tabs": "tabs", "cycle": "nodes"}
 
 
@@ -589,6 +593,7 @@ def test_a_switching_layout_holds_one_radio_per_item_named_by_the_slide_index(
 ) -> None:
     deck = single(name)
     items = deck["slides"][0][SWITCHING[name]]
+    focus = deck["slides"][0].get("focus", 1)
     # Second in the deck: the ids follow the slide's index, never its style or text.
     deck = {**deck, "slides": [{"pattern": "statement", "text": "First"}, _slide(name)]}
 
@@ -603,7 +608,7 @@ def test_a_switching_layout_holds_one_radio_per_item_named_by_the_slide_index(
         assert 'name="slide-2-choice"' in radio
         assert f'id="slide-2-choice-{i}"' in radio
         assert f'for="slide-2-choice-{i}"' in section
-        assert radio.endswith(" checked>") == (i == 1)
+        assert radio.endswith(" checked>") == (i == focus)
     assert re.search(rf"\.{name}-radio:nth-of-type\(1\):checked ~ ", page)
     for text in shown_by(name):
         assert str(escape(text)) in section, text

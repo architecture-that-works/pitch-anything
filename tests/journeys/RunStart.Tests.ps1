@@ -84,6 +84,21 @@ Describe 'Run-start journey' {
         Assert-JourneyClean
     }
 
+    It 'starts no <Run> run on a parent split into child issues' -ForEach @(
+        @{ Run = 'refine' }
+        @{ Run = 'implement' }
+    ) {
+        Add-FakeIssue -Number 86 -Title 'Greet visitors on every page' -Body (New-PlannedIssueBody -Number 86 -State @{ children = @(87, 88, 89) }) -Labels @('agent:split')
+        $before = Get-IssueSnapshot 86
+
+        $started = Invoke-Orchestration -IssueNumber 86 -From $Run
+
+        $started | Should -BeFalse
+        Assert-Unchanged -Number 86 -Before $before
+        Get-FakeRuns | Should -BeNullOrEmpty
+        Assert-JourneyClean
+    }
+
     It 're-enters a failed issue once when a refine run finds it, with the failed run''s error notes' {
         $failed = @{ failed_at = 'plan'; failed_reason = 'Plan returned no paths to modify.' }
         Add-FakeIssue -Number 83 -Title 'Greet the visitor by name' -Body (New-PlannedIssueBody -Number 83 -Unplanned -State $failed) -Labels @('agent:failed')
@@ -150,6 +165,25 @@ Describe 'Run-start journey' {
         $last | Should -Match 'Plan returned no paths to modify, again\.'
         Get-FakeDispatches | Should -BeNullOrEmpty
         Get-FakeEngineCalls | Should -BeNullOrEmpty
+        Assert-JourneyClean
+    }
+
+    It 'stops an implement run on a blocked issue with no branch and no attempt, and posts one note a repeat start does not repeat' {
+        Add-FakeIssue -Number 30 -Title 'Build the shared fake'
+        Add-FakeIssue -Number 90 -Title 'Name the journeys' -Body (New-PlannedIssueBody -Number 90) -Labels @('agent:backlog') -BlockedBy 30
+        $before = Get-IssueSnapshot 90
+
+        $started = Invoke-Orchestration -IssueNumber 90 -From implement
+
+        $started | Should -BeFalse
+        Assert-Unchanged -Number 90 -Before $before -NewComments 1
+        @(Get-FakeComments 90)[-1].Body | Should -BeLike '🤖⏸ Build waits on open blockers*- #30 — Build the shared fake*'
+        @((Get-CarrierState 90).attempts | Where-Object { $_ }) | Should -BeNullOrEmpty
+        git -C $script:repo.Work branch --list 'feature/90-*' | Should -BeNullOrEmpty
+
+        $again = Get-IssueSnapshot 90
+        $null = Invoke-Orchestration -IssueNumber 90 -From implement
+        Assert-Unchanged -Number 90 -Before $again
         Assert-JourneyClean
     }
 }

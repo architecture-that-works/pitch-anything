@@ -10,32 +10,47 @@ fields:
     required: true
     min: 3
     max: 6
-    use: "the steps of the loop, in order round the ring; the first is open, a click opens another"
+    use: "the steps of the loop, in order round the ring; the one in focus is open, a click opens another"
     items:
       name: {type: str, required: true, use: "the step's name on the ring"}
       detail: {type: str, required: true, use: "one or two lines shown when the step is picked"}
+  - {name: focus, type: int, within: nodes, use: "the step in focus, counted from 1: its arc of the ring is lit and its detail open at load; 1 when left out"}
 -->
+{%- set focus = s.focus or 1 %}
 <div class="cycle">
-{% include "_heading" %}  <div class="cycle-box">
-{% for c in s.nodes %}    <input type="radio" class="cycle-radio" name="slide-{{ n }}-choice" id="slide-{{ n }}-choice-{{ loop.index }}"{% if loop.first %} checked{% endif %}>
-{% endfor %}    <div class="cycle-ring count-{{ s.nodes|length }}">
-{% for c in s.nodes %}      <label class="cycle-node" for="slide-{{ n }}-choice-{{ loop.index }}">{{ c.name }}</label>
-{% endfor %}{% if s.center %}      <p class="cycle-center">{{ s.center }}</p>
-{% endif %}    </div>
-    <div class="cycle-details">
-{% for c in s.nodes %}      <div class="cycle-detail">
-        <h3>{{ c.name }}</h3>
-        <p class="cycle-body">{{ c.detail }}</p>
-      </div>
-{% endfor %}    </div>
+  <div class="cycle-box">
+{% for c in s.nodes %}    <input type="radio" class="cycle-radio" name="slide-{{ n }}-choice" id="slide-{{ n }}-choice-{{ loop.index }}"{% if loop.index == focus %} checked{% endif %}>
+{% endfor %}    <div class="cycle-text">
+{% include "_heading" %}
+      <div class="cycle-details">
+{% for c in s.nodes %}        <div class="cycle-detail">
+          <h3>{{ c.name }}</h3>
+          <p class="cycle-body">{{ c.detail }}</p>
+        </div>
+{% endfor %}      </div>
+    </div>
+    <div class="cycle-stage">
+      <div class="cycle-ring count-{{ s.nodes|length }}" style="--n: {{ s.nodes|length }}">
+{% for c in s.nodes %}        <label class="cycle-node" for="slide-{{ n }}-choice-{{ loop.index }}">{{ c.name }}</label>
+{% endfor %}{% if s.center %}        <p class="cycle-center">{{ s.center }}</p>
+{% endif %}      </div>
+    </div>
   </div>
 </div>
 <style>
-.cycle-box { position: relative; display: flex; align-items: center; gap: calc(6 * var(--u)); }
+/* The heading and the open step's detail in one half, the ring in the other. */
+.cycle-box { position: relative; display: flex; align-items: center; gap: calc(4 * var(--u)); }
 .cycle-radio { position: absolute; width: 1px; height: 1px; margin: 0; opacity: 0; pointer-events: none; }
-.cycle-ring { position: relative; flex: none; width: calc(21 * var(--u)); aspect-ratio: 1; margin: 2em; }
-.cycle-ring::before { content: ""; position: absolute; inset: 0; border: 2px solid var(--track); border-radius: 50%; }
-.cycle-node { position: absolute; transform: translate(-50%, -50%); cursor: pointer; padding: 0.55em 0.9em; max-width: 11em; text-align: center; background: var(--card); border: 1px solid var(--card-border); border-radius: 6px; font: 500 var(--t-kicker)/1.2 var(--font-mono); text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+.cycle-text { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; }
+.cycle-stage { flex: 1 1 0; min-width: 0; display: flex; align-items: center; justify-content: center; }
+.cycle-ring { position: relative; width: min(calc(100% - 5em), calc(34 * var(--u))); aspect-ratio: 1; margin: 2em; }
+/* The ring in the track; the arc of the checked step lit in the accent, clockwise from its
+   node to the next: the first of the ring's --n equal arcs, masked to the ring's stroke and
+   turned to the checked step. */
+.cycle-ring::before, .cycle-ring::after { content: ""; position: absolute; inset: 0; border-radius: 50%; }
+.cycle-ring::before { border: 2px solid var(--track); }
+.cycle-ring::after { background: conic-gradient(var(--accent) 0deg calc(1turn / var(--n)), transparent 0deg); -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 4px), var(--accent) calc(100% - 4px)); mask: radial-gradient(farthest-side, transparent calc(100% - 4px), var(--accent) calc(100% - 4px)); }
+.cycle-node { position: absolute; z-index: 1; transform: translate(-50%, -50%); cursor: pointer; padding: 0.55em 0.9em; max-width: 11em; text-align: center; background: var(--card); border: 1px solid var(--card-border); border-radius: 6px; font: 500 var(--t-kicker)/1.2 var(--font-mono); text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
 .cycle-center { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); margin: 0; max-width: 60%; text-align: center; font: 500 var(--t-label)/1.3 var(--font-mono); color: var(--accent-text); }
 /* Each count of nodes has its own places round the ring, clockwise from the top. */
 .count-3 .cycle-node:nth-of-type(1) { left: 50%; top: 0%; }
@@ -56,21 +71,26 @@ fields:
 .count-6 .cycle-node:nth-of-type(4) { left: 50%; top: 100%; }
 .count-6 .cycle-node:nth-of-type(5) { left: 6.7%; top: 75%; }
 .count-6 .cycle-node:nth-of-type(6) { left: 6.7%; top: 25%; }
-.cycle-details { flex: 1; max-width: calc(42.5 * var(--u)); }
 .cycle-detail { display: none; flex-direction: column; gap: 0.5em; padding: 1.6em; background: var(--card); border: 1px solid var(--card-border); border-radius: 6px; }
 .cycle-detail h3 { font-size: var(--t-heading); line-height: 1.15; margin: 0; }
 .cycle-body { font-size: var(--t-body); line-height: 1.5; color: var(--muted); margin: 0; }
-/* The checked radio shows its step's detail and marks its node: switching without a script. */
-.cycle-radio:nth-of-type(1):checked ~ .cycle-details .cycle-detail:nth-child(1),
-.cycle-radio:nth-of-type(2):checked ~ .cycle-details .cycle-detail:nth-child(2),
-.cycle-radio:nth-of-type(3):checked ~ .cycle-details .cycle-detail:nth-child(3),
-.cycle-radio:nth-of-type(4):checked ~ .cycle-details .cycle-detail:nth-child(4),
-.cycle-radio:nth-of-type(5):checked ~ .cycle-details .cycle-detail:nth-child(5),
-.cycle-radio:nth-of-type(6):checked ~ .cycle-details .cycle-detail:nth-child(6) { display: flex; }
-.cycle-radio:nth-of-type(1):checked ~ .cycle-ring .cycle-node:nth-of-type(1),
-.cycle-radio:nth-of-type(2):checked ~ .cycle-ring .cycle-node:nth-of-type(2),
-.cycle-radio:nth-of-type(3):checked ~ .cycle-ring .cycle-node:nth-of-type(3),
-.cycle-radio:nth-of-type(4):checked ~ .cycle-ring .cycle-node:nth-of-type(4),
-.cycle-radio:nth-of-type(5):checked ~ .cycle-ring .cycle-node:nth-of-type(5),
-.cycle-radio:nth-of-type(6):checked ~ .cycle-ring .cycle-node:nth-of-type(6) { color: var(--accent-text); border-color: var(--accent); }
+/* The checked radio shows its step's detail, marks its node and moves the lit arc to it:
+   switching without a script. */
+.cycle-radio:nth-of-type(1):checked ~ .cycle-text .cycle-detail:nth-child(1),
+.cycle-radio:nth-of-type(2):checked ~ .cycle-text .cycle-detail:nth-child(2),
+.cycle-radio:nth-of-type(3):checked ~ .cycle-text .cycle-detail:nth-child(3),
+.cycle-radio:nth-of-type(4):checked ~ .cycle-text .cycle-detail:nth-child(4),
+.cycle-radio:nth-of-type(5):checked ~ .cycle-text .cycle-detail:nth-child(5),
+.cycle-radio:nth-of-type(6):checked ~ .cycle-text .cycle-detail:nth-child(6) { display: flex; }
+.cycle-radio:nth-of-type(2):checked ~ .cycle-stage .cycle-ring::after { transform: rotate(calc(1turn / var(--n))); }
+.cycle-radio:nth-of-type(3):checked ~ .cycle-stage .cycle-ring::after { transform: rotate(calc(2turn / var(--n))); }
+.cycle-radio:nth-of-type(4):checked ~ .cycle-stage .cycle-ring::after { transform: rotate(calc(3turn / var(--n))); }
+.cycle-radio:nth-of-type(5):checked ~ .cycle-stage .cycle-ring::after { transform: rotate(calc(4turn / var(--n))); }
+.cycle-radio:nth-of-type(6):checked ~ .cycle-stage .cycle-ring::after { transform: rotate(calc(5turn / var(--n))); }
+.cycle-radio:nth-of-type(1):checked ~ .cycle-stage .cycle-node:nth-of-type(1),
+.cycle-radio:nth-of-type(2):checked ~ .cycle-stage .cycle-node:nth-of-type(2),
+.cycle-radio:nth-of-type(3):checked ~ .cycle-stage .cycle-node:nth-of-type(3),
+.cycle-radio:nth-of-type(4):checked ~ .cycle-stage .cycle-node:nth-of-type(4),
+.cycle-radio:nth-of-type(5):checked ~ .cycle-stage .cycle-node:nth-of-type(5),
+.cycle-radio:nth-of-type(6):checked ~ .cycle-stage .cycle-node:nth-of-type(6) { color: var(--accent-text); border-color: var(--accent); }
 </style>

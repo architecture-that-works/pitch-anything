@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 
 from src.deck.emphasis import Span
 from src.deck.structure import DeckMeta
-from src.powerpoint.canvas import Align, Box, Canvas, Ink, Kind
+from src.powerpoint.canvas import Align, Box, Canvas, Head, Ink, Kind
 from src.powerpoint.look import Look
 from src.powerpoint.measure import measure
 
@@ -117,6 +117,12 @@ class Painter:
             self.canvas.text(item.field.name, spans, placed, ink, item.link)
         return height
 
+    def fits(self, item: Text, box: Box) -> bool:
+        """Whether ``item`` fits ``box`` at its role's smallest size: judged before placing,
+        so a drawing can choose another arrangement; records no finding."""
+        kind = self.look.type(item.role)
+        return measure(item.text, kind.font.metrics, kind.min, box.w) <= box.h
+
     def stack(self, items: Sequence[Text | None], box: Box, gap: int) -> int:
         """Place the items (None skipped) from the top of ``box`` down, ``gap`` apart, each
         in what room the ones above it leave; the height they take together."""
@@ -148,7 +154,12 @@ class Painter:
         )
 
     def rule(
-        self, name: str, box: Box, colour: str, arrow: bool = False, dash: bool = False
+        self,
+        name: str,
+        box: Box,
+        colour: str,
+        arrow: Head | None = None,
+        dash: bool = False,
     ) -> None:
         self.canvas.rule(name, box, self.look.colour(colour), arrow, dash)
 

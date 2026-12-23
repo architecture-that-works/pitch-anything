@@ -7,6 +7,7 @@ slides:
     kicker: The loop
     title: How a garden feeds itself
     center: Soil
+    focus: 2
     nodes:
       - {name: Plant, detail: Seeds go in the ground in spring.}
       - {name: Grow, detail: Leaves gather light all summer.}

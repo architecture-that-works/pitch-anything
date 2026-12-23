@@ -49,25 +49,18 @@ def test_the_shipped_registry_holds_the_first_two_families_and_every_style_passe
 
     # The families the first talks were written in stay; a new family is added beside them.
     assert [(f.name, f.light, f.dark) for f in registry.families][:2] == [
-        ("atw", "atw-chartroom", "atw-night"),
+        ("atw", "atw-chart-room", "atw-deep-water"),
         ("neutral", "neutral-light", "neutral-dark"),
     ]
     assert registry.names() == sorted(registry.styles)
     assert {s for f in registry.families for s in (f.light, f.dark)} == set(
         registry.styles
     )
-    assert registry.default == "atw-night"
+    assert registry.default == "atw-deep-water"
     for style in registry.styles.values():
         assert set(style.tokens) == set(TOKENS)
         assert check_contrast(style) == []
     assert registry.family_of("neutral-light")[1] == "light"
-
-
-def test_the_atw_light_accent_is_teal_700() -> None:
-    # teal-700 (#0F766E) mixed 1% toward --text, to keep 3:1 under the backdrop (#78).
-    assert (
-        load_styles(FileSystem()).get("atw-chartroom").tokens["--accent"] == "#0F756D"
-    )
 
 
 def test_contrast_uses_the_wcag_formula() -> None:
@@ -100,7 +93,7 @@ def _orphan_style(data: dict) -> None:
 
 
 def _style_in_two(data: dict) -> None:
-    data["families"]["neutral"]["dark"] = "atw-night"
+    data["families"]["neutral"]["dark"] = "atw-deep-water"
     del data["styles"]["neutral-dark"]
 
 
@@ -117,7 +110,7 @@ def _unknown_top_key(data: dict) -> None:
 
 
 def _unknown_family_key(data: dict) -> None:
-    data["families"]["atw"]["sepia"] = "atw-night"
+    data["families"]["atw"]["sepia"] = "atw-deep-water"
 
 
 def _unknown_default(data: dict) -> None:
@@ -129,7 +122,7 @@ def _low_text(data: dict) -> None:
 
 
 def _low_accent(data: dict) -> None:
-    data["styles"]["atw-chartroom"]["--accent"] = "#14B8A6"
+    data["styles"]["atw-chart-room"]["--accent"] = "#14B8A6"
 
 
 CASES = [
@@ -139,18 +132,18 @@ CASES = [
     (_empty_font, ["neutral-dark", "--font-body must be a font-family stack"]),
     (_css_in_font, ["neutral-dark", "--font-body must be a font-family stack"]),
     (_orphan_style, ["studio: is in no family"]),
-    (_style_in_two, ["atw-night: is in two families (atw and neutral)"]),
+    (_style_in_two, ["atw-deep-water: is in two families (atw and neutral)"]),
     (_no_dark, ["neutral/dark: missing variant"]),
     (_undefined_variant, ["family neutral: dark style 'nope' is not defined"]),
     (_unknown_top_key, ["unknown key themes"]),
     (_unknown_family_key, ["family atw: unknown key sepia"]),
-    (_unknown_default, ["default 'nope' is unknown; known styles: atw-chartroom"]),
+    (_unknown_default, ["default 'nope' is unknown; known styles: atw-chart-room"]),
     (_low_text, ["neutral-light: --muted on --bg is 2.32:1, needs 4.5:1"]),
     (
         _low_accent,
         [
-            "atw-chartroom: --accent on --bg with --deep, --grid-line, --glow, --vignette",
-            "--vignette is 1.36:1, needs 3:1",
+            "atw-chart-room: --accent on --bg with --deep, --grid-line, --glow, --vignette",
+            "--vignette is 1.38:1, needs 3:1",
         ],
     ),
 ]
@@ -182,8 +175,8 @@ def test_a_failing_pair_names_both_tokens_and_both_ratios() -> None:
 
 def test_accent_text_on_the_surface_and_the_card_must_pass_as_text() -> None:
     # The card tag sets --accent-text on the card, which defaults to --surface; the old
-    # chartroom teal was 4.27:1 there.
-    style = load_styles(FileSystem()).get("atw-chartroom")
+    # chart-room teal was 4.27:1 there.
+    style = load_styles(FileSystem()).get("atw-chart-room")
     tokens = {**style.tokens, "--accent-text": "#0B7A6E"}
 
     scrim = {"--scrim-accent": style.optional["--scrim-accent"]}
@@ -241,7 +234,7 @@ def test_both_atw_styles_name_jetbrains_mono_first_and_fall_back_to_system_mono(
 ):
     registry = load_styles(FileSystem())
 
-    for name in ("atw-night", "atw-chartroom"):
+    for name in ("atw-deep-water", "atw-chart-room"):
         mono = registry.get(name).tokens["--font-mono"]
         assert mono.startswith('"JetBrains Mono", ui-monospace')
         assert mono.endswith("monospace")

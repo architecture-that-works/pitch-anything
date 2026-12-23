@@ -79,8 +79,15 @@ A talk with stations names them once in `meta.journey`; a slide with `station:` 
 tracker, and the `journey` layout draws the overview.
 
 The `tabs` layout (two to five options) and the `cycle` layout (a ring of three to six steps)
-switch on a click, with no script of their own: the first tab or step is open, and a click on
-another opens it. The arrow keys still move the slides after a click.
+switch on a click, with no script of their own: the first tab is open, and a click on another
+opens it. The cycle opens the step its `focus` names (1 when left out) and lights that step's
+arc of the ring; a click on another step opens it and moves the lit arc. The `pipeline` layout
+lights the stage its `focus` names and dims the others. The arrow keys still move the slides
+after a click.
+
+On a `canvas` slide, an element of `kind: arrow` joins shapes: it runs along the middle line of
+its box toward `to` (`right`, `left`, `down` or `up`; `right` when left out) in its `stroke`
+token (`muted` when left out). A shape's `text` is its label, centred inside it.
 
 ### Start from the library
 
@@ -205,6 +212,11 @@ A `start_style` that names no style the build carries stops every build and ever
 run with one line, `start_style 'sepia' is unknown; known styles: …`, even when the deck sets
 `meta.style`.
 
+The Architecture that Works styles take the design system's theme names, `atw-deep-water` and
+`atw-chart-room`. A deck whose `meta.style` still names a retired style fails `pitch check`,
+and so every build, with one line that names the new style, such as
+`meta: 'style' … was renamed; use atw-deep-water`.
+
 On the page:
 
 - `M` switches between light and dark.
@@ -217,7 +229,7 @@ and the page, never to a style, so a deck moves the same way in every style (ADR
 ## Export to PowerPoint
 
 ```bash
-uv run pitch pptx deck.yaml --style atw-chartroom -o workshop.pptx
+uv run pitch pptx deck.yaml --style atw-chart-room -o workshop.pptx
 ```
 
 This writes one 16:9 PowerPoint file in the style you name, so co-editors can change the slides
@@ -668,7 +680,9 @@ Behaviour only this layout has gets a test file of its own, `tests/app/test_<nam
 that a template calls, such as a geometry helper, is a function of the renderer in
 `src/html/`, not a file in the folder. `src/html/charts.py` holds the ones there are:
 `chart(lines, count, zero, target, event)` turns the values of one or more lines into SVG path
-data in a fixed viewBox (the `trend` chart and the `scorecard` sparkline), and the `number`
+data in a fixed viewBox (the `scorecard` sparkline); `trend_chart(lines, count, zero, target,
+event)` does the same for a trend's named lines and adds its value axis (three to five round
+ticks the scale widens to) and where each line's end label sits, with whether they fit; and the `number`
 filter writes a number as written or with a set number of decimals.
 
 Then run the layout tests. They build the example, look for its text on the page, run each
@@ -718,3 +732,28 @@ uv run pytest tests/app/test_styles.py tests/app/test_style_tokens.py
 
 A look that belongs to a client does not go into this file: it is a
 [brand pack](#load-a-brand-pack), outside the repository (ADR-009).
+
+### Take a new design system version
+
+The Architecture that Works styles take every colour and backdrop opacity from the design
+system. `src/styles/design-system/` holds an unmodified snapshot of its `tokens.json` and
+`mapping.yaml`, which names the design system token behind each atw style token. Only an
+offline test reads them (`tests/app/test_design_system_tokens.py`), never a build (ADR-001).
+
+1. Replace `src/styles/design-system/tokens.json` with the new file as it is, unmodified.
+2. Raise `design_system_version` in `mapping.yaml` to the file's `meta.brandVersion` (its
+   top-level `version` is the file format, not the design system version).
+3. Run the test and set in `styles.yaml` each value it names
+   (`atw-deep-water --surface ← surface-sunken: styles.yaml #071528, design system 1.8.0 #071529`):
+
+   ```bash
+   uv run pytest tests/app/test_design_system_tokens.py tests/app/test_styles.py
+   ```
+
+4. If a new value fails the contrast check, do not change it here: report the failing pair to
+   the design system's owner, so it is fixed in the design system.
+5. In the pull request, list each changed token with its old value, its new value and its
+   contrast.
+
+An atw style sets no colour or backdrop opacity without a mapping entry; the test fails naming
+the token. A value a deck needs enters the design system first, then the mapping.

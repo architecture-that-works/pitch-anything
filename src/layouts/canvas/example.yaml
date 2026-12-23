@@ -6,8 +6,9 @@ slides:
   - pattern: canvas
     elements:
       - {kind: placeholder, role: title, text: Place anything by hand, x: 7, y: 8, w: 70, h: 14}
-      - {kind: shape, shape: round, fill: card, stroke: accent, x: 7, y: 38, w: 26, h: 24}
-      - {kind: text, text: The deck file, x: 10, y: 46, w: 20, h: 8}
-      - {kind: shape, shape: ellipse, fill: kind-1-fill, stroke: kind-1, x: 60, y: 36, w: 30, h: 28}
-      - {kind: text, text: One page, x: 67, y: 46, w: 18, h: 8}
+      - {kind: shape, shape: round, fill: card, stroke: accent, text: Write, x: 7, y: 38, w: 22, h: 22}
+      - {kind: arrow, stroke: accent, x: 31, y: 38, w: 8, h: 22}
+      - {kind: shape, shape: round, fill: surface, text: Build, x: 41, y: 38, w: 22, h: 22}
+      - {kind: arrow, x: 65, y: 38, w: 8, h: 22}
+      - {kind: shape, shape: ellipse, fill: kind-1-fill, stroke: kind-1, text: Show, x: 75, y: 38, w: 18, h: 22}
       - {kind: placeholder, role: body, text: "Every box is a percent of the slide, so it fits any screen.", x: 7, y: 74, w: 86, h: 10}
