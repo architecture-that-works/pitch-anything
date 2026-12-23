@@ -26,6 +26,7 @@ from src.powerpoint.drawings.frame import (
 from src.powerpoint.paint import Field, Painter, field_of
 
 _DOT = 365_760  # a pipeline stage's dot and a check's tick, 0.4 in
+_LEGEND = 274_320  # the one line of the rings' legend under the bricks, 0.3 in
 # Each adoption ring: the word the page shows and the colour token it is shown in (bricks).
 RING = {
     "adopt": ("Adopt", "--positive"),
@@ -153,29 +154,41 @@ def bricks(slide: Any, p: Painter) -> None:
     rest = heading(p, slide)
     items = value(slide, "bricks")
     per_row = 3 if len(items) > 4 else len(items)
-    legend = rest.h // 8
-    grid = Box(rest.x, rest.y, rest.w, rest.h - legend - GAP)
+    grid = Box(rest.x, rest.y, rest.w, rest.h - _LEGEND - GAP)
     lines = rows(grid, (len(items) + per_row - 1) // per_row)
     boxes = [box for line in lines for box in columns(line, per_row)]
     for n, (brick, box) in enumerate(zip(items, boxes), 1):
-        words, colour = RING[brick.ring]
-        where = field_of("bricks", n)
-        card(
-            p,
-            where,
-            box,
-            [
-                text(Field(f"{where.name} ring", f"{where.path}.ring"), words,
-                     "label", colour),
-                text(field_of("bricks", n, "id"), value(brick, "id"), "label", MUTED),
-                text(field_of("bricks", n, "name"), brick.name, "heading", TITLE),
-                text(field_of("bricks", n, "tech"), value(brick, "tech"), "label", MUTED),
-                _line(n, brick, "use", "For"),
-                _line(n, brick, "limit", "Limit"),
-            ],
-        )  # fmt: skip
-    box = Box(rest.x, rest.bottom - legend, rest.w, legend)
+        _brick(p, n, brick, box)
+    box = Box(rest.x, rest.bottom - _LEGEND, rest.w, _LEGEND)
     p.stack([label(Field("Rings", "bricks"), _RINGS)], box, 0)
+
+
+def _brick(p: Painter, n: int, brick: Any, box: Box) -> None:
+    """A brick's card: its ring and id side by side on the first line, then its name, what
+    it is built on, what it is for and where it stops, close together so six fields fit a
+    card of a two-row grid."""
+    words, colour = RING[brick.ring]
+    where = field_of("bricks", n)
+    p.shape(where.name, box, "--card", "--card-border", "rounded")
+    inner = inset(box)
+    left, right = columns(Box(inner.x, inner.y, inner.w, inner.h // 2), 2)
+    ring = Field(f"{where.name} ring", f"{where.path}.ring")
+    used = max(
+        p.stack([text(ring, words, "label", colour)], left, 0),
+        p.stack([text(field_of("bricks", n, "id"), value(brick, "id"), "label",
+                      MUTED, "right")], right, 0),
+    )  # fmt: skip
+    top = inner.y + used + (GAP // 4 if used else 0)
+    p.stack(
+        [
+            text(field_of("bricks", n, "name"), brick.name, "heading", TITLE),
+            text(field_of("bricks", n, "tech"), value(brick, "tech"), "label", MUTED),
+            _line(n, brick, "use", "For"),
+            _line(n, brick, "limit", "Limit"),
+        ],
+        Box(inner.x, top, inner.w, inner.bottom - top),
+        GAP // 4,
+    )  # fmt: skip
 
 
 def _line(n: int, brick: Any, key: str, words: str) -> Any:

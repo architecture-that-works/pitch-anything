@@ -10,6 +10,7 @@ from src.powerpoint.drawings.frame import (
     GAP,
     KICKER,
     MUTED,
+    PAD,
     TEXT,
     TITLE,
     card,
@@ -44,22 +45,25 @@ def options(slide: Any, p: Painter) -> None:
     names, criteria = value(slide, "options"), value(slide, "criteria")
     foot = rest.h // 6
     table = Box(rest.x + _RAIL, rest.y, rest.w - _RAIL, rest.h - foot - GAP)
-    head = table.h // 4
-    lines = rows(Box(rest.x, table.y + head, rest.w, table.h - head), len(criteria))
+    # The head row is as tall as the tallest option head (the recommended column's label,
+    # then each name and note), at most half the table; the criteria share what is left.
+    used = [0]
     for n, (option, column) in enumerate(zip(names, columns(table, len(names))), 1):
         where = field_of("options", n)
         chosen = bool(value(option, "recommended"))
         if chosen:
             p.shape(f"{where.name} column", column, "--card", "--accent", "rounded")
-        p.stack(
+        used.append(p.stack(
             [
                 label(where, "Recommended", KICKER) if chosen else None,
                 text(field_of("options", n, "name"), option.name, "heading", TITLE),
                 text(field_of("options", n, "note"), value(option, "note"), "label", MUTED),
             ],
-            inset(Box(column.x, column.y, column.w, head)),
+            inset(Box(column.x, column.y, column.w, table.h // 2)),
             GAP // 4,
-        )  # fmt: skip
+        ))  # fmt: skip
+    head = max(used) + 2 * PAD + GAP // 2
+    lines = rows(Box(rest.x, table.y + head, rest.w, table.h - head), len(criteria))
     for r, (criterion, line) in enumerate(zip(criteria, lines), 1):
         p.stack([text(field_of("criteria", r), criterion, "body", TEXT)],
                 Box(line.x, line.y, _RAIL - GAP, line.h), 0)  # fmt: skip
