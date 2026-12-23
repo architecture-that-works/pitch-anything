@@ -16,9 +16,12 @@ decision — the repository as a project, and `.github/checks/`, a table per che
 
 ## The Pester run
 
-The one test command (`tests/README.md` § Running each kind) runs pytest, then one
+The one test command (`tests/README.md` § Running each kind) runs pytest, then — always in
+the template, in a project only on a template change (`tests/README.md` § When Pester runs) — one
 Pester run over every decision table and every journey with the line coverage Pester
 measures for `.github/orchestrator/`, the state-machine report last.
+The project journey's copy runs pytest, every check and its page but no Pester, so the run
+tests the orchestrator once.
 It prints the Pester version it runs on, before the run and on Pester's summary line, so a
 difference between a machine and the runner shows in the output. It needs Pester 5; without it,
 it stops and prints the line that installs it:
@@ -34,9 +37,12 @@ unnoticed. The measured values are in the command's output; each limit is set in
 |---|---|---|
 | Coverage floor | the line coverage of the orchestrator module (`Orchestrator.psm1`, `lib/`, `stages/`, `engines/`) is below the floor, even when every test passed | `$CoverageFloor` in `.github/orchestrator/test.ps1` |
 | Complete state machine | a designed transition — an `AllowedFrom` entry of `$StateLabels` — was exercised by no table or journey | `$StateLabels` in `.github/orchestrator/lib/Config.ps1`, checked by `tests/journeys/StateMachine.Tests.ps1` |
-| Time budget | the run takes longer than the step allows | `timeout-minutes` of the step of the `test` job in `.github/workflows/ci.yml` that runs the command |
+| Time budget | the run takes longer than the step allows | `timeout-minutes` of the step of the `test` job in `.github/workflows/ci.yml` that runs the command — the `TEST_TIMEOUT_MINUTES` repository variable when the project sets it, otherwise the workflow's default |
 
 ## Journeys and decision tables
+
+Whether a test is a journey, a row in a decision table, or neither follows
+`.agents/skills/implement/REFERENCE.md` § Test Strategy.
 
 The orchestrator is tested the way an issue travels through it. A **journey** is a Pester 5
 file in `tests/journeys/`, named after the path it follows, and holds the cases of that path;
@@ -45,7 +51,7 @@ which journey follows which path is in the Module Map and the Issue-Type → Fil
 
 A Command journey runs one of the Commands a person runs by hand, in-process with the call
 operator and its `-Root` pointing at the journey's temporary repository, so it reads and
-writes that repository's `.env`, `ISSUES.md` and code-owners file, never this one's.
+writes that repository's `.env` and code-owners file, never this one's.
 
 A journey enters only through a public entry point the workflow calls — the orchestrator,
 `Invoke-Orchestration -IssueNumber <n> -From refine|implement|comment`, or the function a
@@ -61,16 +67,37 @@ and its heading, or a · noise line), the pull request's state, draft flag and t
 was pushed to the remote. Nothing in a journey reaches into a private function.
 
 A **decision table** is a Pester 5 file in `tests/decisions/`, named after one decision the
-orchestrator makes. Each row is one input — a state label, say — and the outcome the owner
-sees for it, each row one test result, entered through the module's public surface or a
-Command. A table asserts what the decision produces, never the rows of `$StateLabels` or
-any other setting: those are written once, in `lib/Config.ps1`, and a second copy is removed,
-not guarded by a test. A table dot-sources `tests/journeys/Journey.ps1` and runs on the same
-fakes.
+orchestrator makes. Each row is one class of input or one boundary — a path under a writable
+folder, say — named in the row, and the outcome of the decision for it, each row one test
+result. Two inputs with one entry point and one outcome are one row, unless a row is the only
+cause of a designed transition. **A decision table calls the function that makes
+the decision, in the module's scope, with in-memory inputs: no git repository and no
+implement → review → ship round; a journey enters only through the public surface and asserts
+only what the owner sees.** The call is Pester's `InModuleScope Orchestrator -Parameters
+@{ … } { param(…) <decision> … }`: the decision function stays private, never exported for its
+table, and the row's data goes in through `-Parameters`, since the test file's variables are
+not seen inside the module. A row that reads the fake GitHub's in-memory state — an issue's
+comments, a comment it posts — starts the fakes with no repository, `Start-Journey -NoRepo`.
+The engine call's table and the commit message's call the engine adapter the same way, at
+its seam against the stand-in CLI, because every journey replaces Invoke-EngineTask with the
+fake engine. Each outcome a table decides is also carried end to end by one journey case: the
+table names the decision that broke, the journey shows what the owner sees. A table written
+before this rule may still enter through the public surface or a Command, and keeps that
+entry until it is converted. A table asserts what the decision produces, never the rows of
+`$StateLabels` or any other setting: those are written once, in `lib/Config.ps1`, read from
+there (Get-OrchestratorSetting), and a second copy is removed, not guarded by a test. A
+table dot-sources `tests/journeys/Journey.ps1` and runs on the same fakes.
 
-The engine call's table and the commit message's are the ones that enter below the public
-surface: every journey replaces Invoke-EngineTask with the fake engine, so their tables call
-the engine adapter at that seam, against the stand-in CLI.
+**Test budgets** — the most one test result may take; where a new test goes is
+`.agents/skills/implement/REFERENCE.md` § Test Strategy. The test command's output ends with
+one outlier report per runner, pytest then Pester, naming every test over its budget in this
+table, read as data; the report is information, not a gate.
+
+| Runner | Tests in | Budget a test |
+|---|---|---|
+| Pester | `tests/decisions/` | 0.2 s |
+| Pester | `tests/journeys/` | 3 s |
+| pytest | every test pytest runs | 1 s |
 
 The orchestrator has three outside seams — the `gh` command, the engine and the repository —
 and each has one fake in `tests/fakes/`; a fourth file stands in for the engine's CLI, below
@@ -86,6 +113,9 @@ the fake engine, for the engine adapter's own tables only.
   a second workflow run of the commit. Complete-FakePullRequest is the owner merging or closing
   a PR by hand and returns the arguments `Complete-HeldPR` gets; Get-FakePrTimeline reads what
   happened to a PR (opened as draft, marked ready, back to draft, merged).
+  Close-FakeIssue is a person closing an issue by hand, with GitHub's close reason and the
+  closer; Open-FakeIssue reopens it (a `reopened` event); Add-FakeMergedPullRequest states a
+  pull request that merged before the journey began (#522).
   `Add-FakeIssue -Estimate -Priority` puts the issue on the board with those fields; `issue
   create` opens an issue (an epic's children); Get-FakeDispatches reads the workflow dispatches
   as { Stage; Issue }. It holds the orchestrator's workflow runs: a dispatch and an
@@ -93,7 +123,10 @@ the fake engine, for the engine adapter's own tables only.
   the implement-ship group is in progress a newer queued run cancels the one waiting
   (Add-FakeRun, Start-FakeRun, Complete-FakeRun, Get-FakeRuns); the liveness check counts every
   run not completed. `RefuseRuns` and `RefuseSurvey` make the runs listing and the open-issues
-  listing fail. A `gh` call it does not know fails the test and names the call.
+  listing fail. Set-FakeGhFailure makes the next N calls that match a pattern fail with an
+  exit code and gh's message (`HTTP 503` by default) before they answer as usual, and every
+  Start-Sleep is recorded in `Sleeps`, never waited, so a retry's back-off costs no time. `RefuseRefineRead` makes refine's issue read (title, body and comments) fail,
+  while the body-only carrier read and the title and body reads still answer. A `gh` call it does not know fails the test and names the call.
 - **The fake engine** replaces `Invoke-EngineTask` and replays what each Task is scripted to
   return, in order: an outcome, a reply, a checked answer (a call with a schema that finishes
   without one ends on `no_answer`, as the adapter's does; a spent allowance is the outcome
@@ -200,9 +233,9 @@ reason it was dropped.
 | The label helpers call the REST labels endpoint (`test_graphql_budget.py`) | The fake GitHub answers label reads and writes only through REST, so a journey fails on any other; `check-no-graphql.ps1` refuses the GraphQL forms |
 | setup's base labels: their number, a colour in hex, a description, `--force` (`test_setup_labels.py`) | The setup journey shows every state label created with `--force`; a colour's format is GitHub's to refuse |
 | setup calls the code-owners step (`test_setup_codeowners.py`) | A scan; the setup journey shows the file written |
-| sync strips the header fields, matches the sentinel on its own line, uses the fenced-block pattern and resolves the root two levels up (`test_sync_issues.py`) | Scans of the source; the sync journeys show the issue body without its header fields, the sentinel mentioned in prose above the real one, the fence refused and burned down, and `check-script-contract.ps1` holds every `$PSScriptRoot` path |
+| sync strips the header fields, matches the sentinel on its own line, uses the fenced-block pattern and resolves the root two levels up (`test_sync_issues.py`) | The sync Command and its backlog file are retired (#539): an issue comes in through `intake`, the Refine journeys show refine giving any body the template's headings, and `check-script-contract.ps1` holds every `$PSScriptRoot` path |
 | The settings keep the values a change gave them (`test_config_table.py`) | It pins values — a second copy of the settings table; `check-settings-read.ps1` holds the rule that every setting is read |
-| No path merges without the required checks — a scan of the source (`test_ship.py`) | A source scan, not behaviour: the build journeys and the check-verdict table show that nothing merges with a red, missing or pending check |
+| No path merges without the required checks — a scan of the source (`test_ship.py`) | A source scan, not behaviour: the build journeys show that nothing merges with a red, missing or pending check, and the check-verdict table gives each shape of check runs its verdict |
 
 These are the behaviours the deleted Python tests of refine and recovery (`test_refine.py`,
 `test_architect.py`, `test_plan.py`, `test_plan_writable_gate.py`,
@@ -224,5 +257,5 @@ dropped. A journey or table that covers one removes its line.
 | An issue missing from the board is added and cached; an unreadable board adds nothing (`test_refine.py`) | A Refine journey on a board stated with Set-JourneyBoard |
 | An unreadable author is untrusted (`test_trusted_author.py`) | A Refine journey once the fake GitHub can fail the association read |
 | The architect's file-count gate, the trivial impact, the section upsert, a failed analysis flagged and never reported as safe (`test_architect.py`) | A Refine journey with an analysis that fails; the gate and formatting are dropped as unit tests |
-| The epic's dedupe abort (`🤖❌ Plan Aborted — duplicate`), the planner note on a wide blast radius, zero children; key terms, out-of-scope overlap (`test_plan.py`) | A Refine journey each; the key-term and formatting helpers are dropped as unit tests — the epic journey shows the children's shape |
-| An unreadable carrier does not stop the plan; an empty allowlist makes every path a proposal (`test_plan_writable_gate.py`) | Dropped as unit tests of the private classifier; the writable-path journey shows the note and the queue |
+| The epic's dedupe gate (shared key terms split, a covered requirement holds at `human:decision`, each owner choice), the planner note on a wide blast radius, zero children; key terms, out-of-scope overlap (`test_plan.py`) | A Refine journey each, and the `EpicSplit` table; the key-term and formatting helpers are dropped as unit tests — the epic journey shows the children's shape |
+| An unreadable carrier does not stop the plan (`test_plan_writable_gate.py`) | Dropped as a unit test; the writable-path journey shows the note and the queue (an empty allowlist making every path a proposal is a row of `Paths.Tests.ps1`) |
