@@ -9,9 +9,9 @@ from typing import Any
 
 import pytest
 from building import example, single
+from test_examples import KNOWN
 from test_layouts import (
     FIRST_LAYOUTS,
-    KNOWN,
     _slide,
     shown_by,
 )

@@ -60,9 +60,17 @@ def test_the_shipped_registry_holds_the_first_two_families_and_every_style_passe
     )
     assert registry.default == "atw-deep-water"
     for style in registry.styles.values():
-        assert set(style.tokens) == set(TOKENS)
         assert check_contrast(style) == []
     assert registry.family_of("neutral-light")[1] == "light"
+
+
+@pytest.mark.parametrize("name", sorted(shipped()["styles"]))
+def test_a_built_in_style_sets_every_contract_token(name: str) -> None:
+    # Read as data, not through load_styles: a style missing a token fails its own row, not
+    # the whole registry. Optional tokens have defaults and are not required.
+    entry = shipped()["styles"][name]
+
+    assert [token for token in TOKENS if token not in entry] == []
 
 
 def test_contrast_uses_the_wcag_formula() -> None:

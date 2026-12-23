@@ -1,5 +1,6 @@
-"""What the application's tests share: a deck built through the command line, held in memory or
-written into a temporary folder, and the slides of the page it builds."""
+"""What the application's tests share: a deck built through the command line, held in memory (at
+its own path or a made-up one) or written into a temporary folder, the library's default deck,
+and the slides of the page it builds."""
 
 import copy
 from collections.abc import Mapping
@@ -10,7 +11,9 @@ import yaml
 
 from src.cli import main
 from src.deck.layouts import LAYOUTS_DIR
+from src.deck.library import DEFAULT_DECK, load_library
 from src.deck.loader import read_deck
+from src.deck.uses import resolve_uses
 from src.files import FileSystem
 
 DECK = Path("/decks/deck.yaml")
@@ -76,6 +79,22 @@ def build_text(deck_text: str, *flags: str) -> tuple[int, FakeFiles]:
     """Build a deck held in memory; the page is ``files.writes[OUT]``."""
     files = FakeFiles({DECK: deck_text})
     return main(["build", str(DECK), *flags], files), files
+
+
+def build_at(path: Path, deck: dict[str, Any], *flags: str) -> tuple[int, FakeFiles]:
+    """Build ``deck`` held in memory at ``path``, so the files it names (a poster, a library
+    entry's picture) are read beside ``path`` on disk; the page is ``files.writes[OUT]``."""
+    files = FakeFiles({path: yaml.safe_dump(deck, sort_keys=False)})
+    return main(["build", str(path), "-o", str(OUT), *flags], files), files
+
+
+def default_deck() -> dict[str, Any]:
+    """The library's default deck with its ``use`` slides resolved: every layout but the
+    brief at least once."""
+    files = FileSystem()
+    deck, findings = resolve_uses(read_deck(files, DEFAULT_DECK), load_library(files))
+    assert findings == []
+    return deck
 
 
 def build_deck(folder: Path, deck: dict[str, Any]) -> tuple[int, str]:

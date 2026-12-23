@@ -81,7 +81,7 @@ For each kind of work, read these files before opening anything else. If an unex
 
 | Working on... | Read first (nothing else unless surprised) |
 |---|---|
-| new layout | `docs/guide.md` § Add a layout, `src/layouts/statement/statement.html` and `src/layouts/statement/example.yaml` (a small one to copy), `tests/app/test_layouts.py` (builds every folder's example; `NOT_SHOWN` holds a layout's fields shown as no text), `tests/app/test_layout_rules.py` (`RULES`: a layout's contract rules as unit rows over `check_deck`, at least one per layout), `tests/app/building.py` (`example`, `changed`: the in-memory example a row changes) |
+| new layout | `docs/guide.md` § Add a layout, `src/layouts/statement/statement.html` and `src/layouts/statement/example.yaml` (a small one to copy), `tests/app/test_examples.py` (builds every folder's example once per format, page and PowerPoint; `NOT_SHOWN` holds a layout's fields shown as no text), `tests/app/test_layout_rules.py` (`RULES`: a layout's contract rules as unit rows over `check_deck`, at least one per layout), `tests/app/building.py` (`example`, `changed`: the in-memory example a row changes) |
 | layout contract grammar (a new field kind or rule) | `src/deck/contract.py`, `src/deck/rules.py`, `src/deck/rule_checks.py`, `src/deck/structure.py`, `tests/app/test_contract.py` |
 | new style family | `docs/guide.md` § Add a style, `src/styles/styles.yaml`, `src/styles/contract.py`, `tests/app/test_styles.py` |
 | brand pack | `src/styles/packs.py`, `src/styles/faces.py`, `docs/guide.md` § Load a brand pack, `tests/app/test_brand_packs.py` |
