@@ -7,11 +7,21 @@ from pathlib import Path
 
 import pytest
 import yaml
-from building import DECK, OUT, FakeFiles, build_text
+from building import (
+    DECK,
+    OUT,
+    FakeFiles,
+    build_at,
+    build_text,
+    default_deck,
+    sections,
+    single,
+)
 
 from src.cli import main
 from src.config import Settings
-from src.deck.layouts import load_layouts
+from src.deck.layouts import LAYOUTS_DIR, load_layouts
+from src.deck.library import DEFAULT_DECK
 from src.files import FileSystem
 from src.styles.contract import OPTIONAL_TOKENS, TOKENS, Gradient
 from src.styles.registry import STYLES_PATH, load_styles
@@ -437,3 +447,45 @@ def test_an_example_built_in_atw_deep_water_carries_its_layouts_backdrop(
         assert not value.group(1).endswith("/ 0)"), token
     deep = load_styles(FileSystem()).get("atw-deep-water").optional["--deep"]
     assert f"--deep: {deep};" in deep_water.group(1)
+
+
+# The default deck and the examples built at their own paths, so the pictures they name are read
+# beside them on disk.
+
+
+def test_a_slide_without_a_title_has_no_title_attribute() -> None:
+    _, files = build_at(DEFAULT_DECK, default_deck())
+    page = files.writes[OUT]
+    by_layout = {s.split('data-pattern="')[1].split('"')[0]: s for s in sections(page)}
+
+    for layout in ("quote", "statement"):
+        assert "data-title" not in by_layout[layout].split(">")[0]
+    cards = next(s for s in default_deck()["slides"] if s["pattern"] == "cards")
+    assert f'data-title="{cards["title"]}"' in by_layout["cards"]
+
+
+def test_layout_text_in_records_is_html_escaped() -> None:
+    deck = default_deck()
+    slides = {s["pattern"]: s for s in deck["slides"]}
+    slides["cards"]["cards"][0]["title"] = "<b>Bold & co</b>"
+    slides["closing"]["links"][0]["url"] = 'https://example.org/?a=1&b="2"'
+
+    _, files = build_at(DEFAULT_DECK, deck)
+    page = files.writes[OUT]
+
+    assert "<b>Bold" not in page
+    assert "&lt;b&gt;Bold &amp; co&lt;/b&gt;" in page
+    assert 'href="https://example.org/?a=1&amp;b=&#34;2&#34;"' in page
+
+
+def test_only_the_layouts_a_deck_uses_ship_their_css() -> None:
+    def page_of(name: str) -> str:
+        _, files = build_at(LAYOUTS_DIR / name / "example.yaml", single(name))
+        return files.writes[OUT]
+
+    covers, cards = page_of("cover"), page_of("cards")
+
+    assert ".cover {" in covers and ".card {" not in covers and ".head {" not in covers
+    assert ".card {" in cards and ".head {" in cards and ".cover {" not in cards
+    assert cards.count(".head {") == 1
+    assert "<style>" not in cards.split("<body")[1]

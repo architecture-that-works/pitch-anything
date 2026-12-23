@@ -660,8 +660,9 @@ poster, sits beside it in the folder. Build it to look at the layout:
 uv run pitch build src/layouts/<name>/example.yaml -o build/<name>.html
 ```
 
-**The tests** live in `tests/app/`, never in the folder. `tests/app/test_layouts.py` builds
-every example and looks for its text on the page without naming the layout, and
+**The tests** live in `tests/app/`, never in the folder. `tests/app/test_examples.py` builds
+every example once as a page and once as a PowerPoint file, and looks for its text in each
+without naming the layout, and
 `tests/app/test_layout_rules.py` runs every example through the strict check without a build.
 Two tables hold what only your layout needs:
 
@@ -669,13 +670,14 @@ Two tables hold what only your layout needs:
   one row per rule, at least one per layout. A row is the path changed (such as `cards.1.tag`,
   positions counted from 0), the value put there (`None` leaves the field out), the one
   message the check must then report and the field that finding names.
-- `NOT_SHOWN` (`test_layouts.py`): a field that steers the layout or names a file or a link
+- `NOT_SHOWN` (`test_examples.py`): a field that steers the layout or names a file or a link
   target, so its value is not text on the slide.
 
 **The default slide.** A new layout adds one default slide to the library in the same pull
 request, `src/library/<kind>/<variant>.yaml` with invented content (ADR-009), and the default
 deck `src/library/deck.yaml` uses it. `tests/app/test_library.py` fails, naming the layout,
-while no default slide shows it, and `test_layouts.py` looks for its text in the default deck.
+while no default slide shows it, and `test_examples.py` builds the default deck in every
+built-in style with the same slide markup.
 
 **The PowerPoint drawing.** Because the default deck uses the layout, it also needs a
 PowerPoint drawing: a function in `src/powerpoint/drawings/` and an entry in `DRAWINGS` in
@@ -697,7 +699,7 @@ Then run the layout tests. They build the example, look for its text on the page
 `RULES` row and check that the CSS reads tokens only and sizes text by role only:
 
 ```bash
-uv run pytest tests/app/test_layouts.py tests/app/test_layout_rules.py tests/app/test_layouts_unit.py tests/app/test_type_scale.py tests/app/test_library.py tests/app/test_repo_shape.py
+uv run pytest tests/app/test_examples.py tests/app/test_layout_rules.py tests/app/test_layouts_unit.py tests/app/test_type_scale.py tests/app/test_library.py tests/app/test_repo_shape.py
 ```
 
 ## Add a style

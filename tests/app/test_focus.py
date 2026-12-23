@@ -8,14 +8,15 @@ stage. Every pair drawn is a contract contrast pair that passes in every built-i
 Checked on the built HTML text (ADR-012)."""
 
 import re
+import shutil
 from pathlib import Path
 from typing import Any
 
 import pytest
-from building import example, sections
-from test_layouts import build
+from building import build_deck, example, sections
 
 from src.deck.layouts import LAYOUTS_DIR
+from src.deck.library import LIBRARY_DIR
 
 pytestmark = pytest.mark.system
 
@@ -23,6 +24,21 @@ CYCLE = (LAYOUTS_DIR / "cycle" / "cycle.html").read_text(encoding="utf-8")
 PIPELINE = (LAYOUTS_DIR / "pipeline" / "pipeline.html").read_text(encoding="utf-8")
 # Each layout and the list its focus counts in.
 PARTS = {"cycle": "nodes", "pipeline": "stages"}
+# A layout's or entry's own text files; anything else beside them is a file a slide names.
+TEXT_SUFFIXES = {".html", ".yaml", ".py"}
+
+
+def build(tmp_path: Path, deck: dict[str, Any]) -> tuple[int, str]:
+    # The files the examples name (a poster) sit beside the deck, as in the layout's folder,
+    # and the files the library's entries name, as beside the default deck.
+    for file in LAYOUTS_DIR.glob("*/*"):
+        if file.is_file() and file.suffix not in TEXT_SUFFIXES:
+            shutil.copy(file, tmp_path / file.name)
+    for file in LIBRARY_DIR.glob("*/*"):
+        if file.is_file() and file.suffix not in TEXT_SUFFIXES:
+            (tmp_path / file.parent.name).mkdir(exist_ok=True)
+            shutil.copy(file, tmp_path / file.parent.name / file.name)
+    return build_deck(tmp_path, deck)
 
 
 def _slide(name: str, **changes: Any) -> dict[str, Any]:

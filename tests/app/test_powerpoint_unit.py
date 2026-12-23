@@ -146,15 +146,18 @@ def test_no_slide_holds_a_picture_the_deck_did_not_supply(
             assert MSO_SHAPE_TYPE.PICTURE not in kinds
 
 
+def outline(presentation: Pres) -> list[list[tuple[str, str, int, int]]]:
+    """The markup of a PowerPoint file every style shares (ADR-005): per slide, each shape's
+    name, text and place."""
+    return [
+        [(s.name, text_of(s), s.left, s.top) for s in slide.shapes]
+        for slide in presentation.slides
+    ]
+
+
 def test_two_styles_differ_only_in_colours_and_fonts(
     exported: dict[str, Pres],
 ) -> None:
-    def outline(presentation: Pres) -> list[list[tuple[str, str, int, int]]]:
-        return [
-            [(s.name, text_of(s), s.left, s.top) for s in slide.shapes]
-            for slide in presentation.slides
-        ]
-
     deep_water, light = exported["atw-deep-water"], exported["neutral-light"]
 
     assert outline(deep_water) == outline(light)
