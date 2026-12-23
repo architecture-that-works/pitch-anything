@@ -14,21 +14,25 @@ slide to another, read once from the contract and checked on a slide that passed
 - ``unique: true`` on a list: no item repeats.
 - ``per: <field>`` on a list, a record key's included: it holds one item per item of the list
   field ``<field>``, such as the values of a line, one per point of its axis.
+- ``required_when: {<sibling>: <value>}`` on a record key: it must hold a value whenever the
+  sibling key of the same record equals ``<value>``; an empty text or list counts as missing.
 
 Pure: ``collect`` reads contract data; ``src/deck/rule_checks.py`` checks a slide against what it
 collects."""
 
-from collections.abc import Iterator, Mapping
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, Literal
 
 from src.deck.structure import DefinitionError
 
-RULE_KEYS = frozenset({"grid", "one_of", "unique", "in", "within", "span", "per"})
+RULE_KEYS = frozenset(
+    {"grid", "one_of", "unique", "in", "within", "span", "per", "required_when"}
+)
 # One step of a path into a slide: a key of a record, or ITEM for every item of a list.
 ITEM = 0
 Path = tuple[str | int, ...]
-Kind = Literal["in", "within", "grid", "one_of", "unique", "per"]
+Kind = Literal["in", "within", "grid", "one_of", "unique", "per", "required_when"]
 # The rules that name one list field, each on the one type it may be declared on.
 _REFERS: tuple[tuple[Kind, str], ...] = (("in", "str"), ("per", "list"))
 
@@ -38,7 +42,7 @@ class Problem:
     """A broken rule, in the parts the strict check turns into a finding."""
 
     field: str
-    code: Literal["unknown-ref", "out-of-range"]
+    code: Literal["unknown-ref", "out-of-range", "missing-field"]
     expected: str
     extra: str = ""
 
@@ -78,6 +82,9 @@ class _Declared:
     lists: frozenset[str]
     path: Path
     spec: Mapping[str, Any]
+    siblings: Mapping[str, Any] | None = (
+        None  # the key table of the record; None at top level
+    )
 
     def fail(self, text: str) -> DefinitionError:
         where = ".".join(str(p) for p in self.path if p != ITEM)
@@ -118,10 +125,20 @@ class _Declared:
             found.append(self.grid())
         if "one_of" in spec:
             found.append(self.one_of(records))
-        for key, nested in _tables(spec):
-            _Declared(self.layout, self.lists, (*records, key), nested).collect(
-                found, grid
-            )
+        if "required_when" in spec:
+            found.append(self.required_when())
+        self.nested(found, records, grid)
+
+    def nested(self, found: list[Rule], records: Path, grid: bool) -> None:
+        for table in (self.spec.get("items"), self.spec.get("keys")):
+            if not isinstance(table, dict):
+                continue
+            for key, nested in table.items():
+                if isinstance(nested, dict):
+                    where = (*records, str(key))
+                    _Declared(self.layout, self.lists, where, nested, table).collect(
+                        found, grid
+                    )
 
     def refers(self) -> list[Rule]:
         """The rules naming one list field (``in``, ``per``) this field or key declares."""
@@ -161,11 +178,28 @@ class _Declared:
             raise self.fail("one_of names a key its records do not have")
         return Rule("one_of", records, tuple(str(k) for k in keys))
 
-
-def _tables(spec: Mapping[str, Any]) -> Iterator[tuple[str, Mapping[str, Any]]]:
-    """The keys of the records a field or key holds, each with its own declaration."""
-    for table in (spec.get("items"), spec.get("keys")):
-        if isinstance(table, dict):
-            for key, nested in table.items():
-                if isinstance(nested, dict):
-                    yield str(key), nested
+    def required_when(self) -> Rule:
+        cond, table = self.spec["required_when"], self.siblings
+        if table is None:
+            raise self.fail("has required_when but is not a key of a record")
+        if not isinstance(cond, dict) or len(cond) != 1:
+            raise self.fail(
+                "required_when must be a mapping of exactly one sibling key"
+            )
+        ((sibling, value),) = cond.items()
+        declared = table.get(sibling)
+        if not isinstance(declared, dict):
+            raise self.fail(
+                f"required_when names a key its record does not have: {sibling!r}"
+            )
+        if value not in (declared.get("values") or []):
+            raise self.fail(
+                f"required_when gives {value!r}, not a value of '{sibling}'"
+            )
+        if self.spec.get("required") is True:
+            raise self.fail("is required and also required_when")
+        return Rule(
+            "required_when",
+            self.path[:-1],
+            (str(self.path[-1]), str(sibling), str(value)),
+        )

@@ -626,8 +626,9 @@ Copy a small one to start from, such as `src/layouts/statement/`.
    prints it with `|shown(decimals, prefix, suffix)`, the figure alone with `|number`). The type
    names are the keys of `TYPES` in `src/deck/structure.py`; what else a field may declare
    (`required`, `values`, `items`, `keys`, `min`, `max`) is read in `src/deck/contract.py`, and
-   the rules between fields (`in`, `within`, `grid`, `one_of`, `unique`, `span`, `per`) in
-   `src/deck/rules.py`, checked in `src/deck/rule_checks.py`. A list holds text
+   the rules between fields (`in`, `within`, `grid`, `one_of`, `unique`, `span`, `per`, `required_when`) in
+   `src/deck/rules.py`, checked in `src/deck/rule_checks.py`. `required_when: {kind: image}` on a record key asks for it whenever that sibling holds that
+   value. A list holds text
    (`items: str`), whole numbers (`items: int`), numbers (`items: number`) or records (`items`
    a key table); `per: x` on a list asks for one item per item of the list field `x`, as a
    trend's values follow its axis. `backdrop` is required and is one of `BACKDROPS` in
