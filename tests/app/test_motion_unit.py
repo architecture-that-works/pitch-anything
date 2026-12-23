@@ -1,16 +1,18 @@
 """Motion read from the committed layouts and page stylesheet (ADR-005): which first layouts
 declare build steps and entries in sequence, and the timing names defined once and read by
-every animation."""
+every animation. The marks a built slide carries are rows of test_layout_rendering.py; no test
+reads or runs the page's script (ADR-012)."""
 
 import re
 
 import pytest
 from test_layouts import FIRST_LAYOUTS
-from test_motion import PAGE_CSS
 
 from src.deck.layouts import LAYOUTS_DIR
 
 pytestmark = pytest.mark.unit
+
+PAGE_CSS = LAYOUTS_DIR.parent / "html" / "deck.css"
 
 
 LAYOUT_FILES = sorted(LAYOUTS_DIR.glob("**/*.html"), key=lambda p: p.name)

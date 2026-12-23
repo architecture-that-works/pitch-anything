@@ -13,25 +13,27 @@ pytestmark = pytest.mark.unit
 ROOT = Path(__file__).parents[2]
 
 
-def test_the_committed_config_ships_no_brand_pack_and_no_start_style() -> None:
-    config = Settings()
-
-    assert config.brand_packs == []
-    assert config.start_style is None
-    assert config.pptx_size_limit_mb == 20
-
-
-def test_a_key_the_config_holds_is_not_read_from_the_environment(
-    monkeypatch: pytest.MonkeyPatch,
+# The committed values, and the same values whatever the environment says of a key the config
+# holds; the environment still sets an environment variable (PORT).
+@pytest.mark.parametrize(
+    ("environment", "port"),
+    [
+        ({}, None),
+        ({"START_STYLE": "atw-deep-water", "BRAND_PACKS": '["/somewhere"]', "PORT": "9000"}, 9000),
+    ],
+    ids=["the committed config", "a config key set in the environment"],
+)  # fmt: skip
+def test_the_config_s_keys_come_from_the_committed_file_never_the_environment(
+    environment: dict[str, str], port: int | None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("START_STYLE", "atw-deep-water")
-    monkeypatch.setenv("BRAND_PACKS", '["/somewhere"]')
-    monkeypatch.setenv("PORT", "9000")
+    for name, value in environment.items():
+        monkeypatch.setenv(name, value)
 
     config = Settings()
 
-    assert config.start_style is None and config.brand_packs == []
-    assert config.port == 9000
+    assert (config.brand_packs, config.start_style) == ([], None)
+    assert config.pptx_size_limit_mb == 20
+    assert port is None or config.port == port
 
 
 def test_the_local_file_sits_beside_the_committed_one_and_is_git_ignored() -> None:
