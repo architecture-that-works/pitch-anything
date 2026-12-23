@@ -459,6 +459,12 @@ RULES: dict[str, dict[str, tuple[str, Any, str, str]]] = {
             "'visual.kind' must be one of code, stat, image",
             "visual.kind",
         ),
+        "image without a picture": (
+            "visual",
+            {"kind": "image", "caption": "A picture"},
+            "'visual.src' is required",
+            "visual.src",
+        ),
     },
     "statement": {
         "missing text": ("text", None, "'text' is required", "text"),

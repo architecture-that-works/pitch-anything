@@ -281,6 +281,40 @@ BROKEN_CONTRACTS = [
         "one_of names a key its records do not have",
     ),
     (
+        contract("{name: x, type: str, required_when: {kind: a}, use: u}"),
+        "has required_when but is not a key of a record",
+    ),
+    (
+        contract(
+            "{name: x, type: map, keys: {kind: {type: str, values: [a, b]}, src: {type: str, required_when: {}}}, use: u}"
+        ),
+        "required_when must be a mapping of exactly one",
+    ),
+    (
+        contract(
+            "{name: x, type: map, keys: {kind: {type: str, values: [a, b]}, src: {type: str, required_when: {kind: a, other: b}}}, use: u}"
+        ),
+        "required_when must be a mapping of exactly one",
+    ),
+    (
+        contract(
+            "{name: x, type: map, keys: {kind: {type: str, values: [a, b]}, src: {type: str, required_when: {nope: a}}}, use: u}"
+        ),
+        "required_when names a key its record does not have",
+    ),
+    (
+        contract(
+            "{name: x, type: map, keys: {kind: {type: str, values: [a, b]}, src: {type: str, required_when: {kind: c}}}, use: u}"
+        ),
+        "required_when gives 'c', not a value of 'kind'",
+    ),
+    (
+        contract(
+            "{name: x, type: map, keys: {kind: {type: str, values: [a, b]}, src: {type: str, required: true, required_when: {kind: a}}}, use: u}"
+        ),
+        "is required and also required_when",
+    ),
+    (
         contract(
             "{name: k, type: list, use: u}",
             "{name: x, type: str, per: k, use: u}",
@@ -471,6 +505,17 @@ PLACES = [
         },
     },
 ]
+PLACES.append(
+    {
+        "name": "shot",
+        "type": "map",
+        "use": "u",
+        "keys": {
+            "kind": {"type": "str", "values": ["pic", "text"]},
+            "src": {"type": "str", "required_when": {"kind": "pic"}},
+        },
+    }
+)
 PLACES_MODEL = layout_model("demo", PLACES)
 
 
@@ -485,6 +530,7 @@ def _places(**change: Any) -> dict[str, Any]:
             [None, None, {"text": "y", "tag": "b"}],
         ],
         "marks": [{"at": 2, "cover": [1, 3], "points": [1, 2.5, 3]}],
+        "shot": {"kind": "text"},
         **change,
     }
     return {"meta": {"title": "T"}, "slides": [slide]}
@@ -498,6 +544,7 @@ def _found(deck: dict[str, Any]) -> list[tuple[str, str, str]]:
 
 def test_places_that_follow_their_rules_pass() -> None:
     assert _found(_places()) == []
+    assert _found(_places(shot={"kind": "pic", "src": "a.png"})) == []
 
 
 @pytest.mark.parametrize(
@@ -616,6 +663,18 @@ def test_places_that_follow_their_rules_pass() -> None:
             "out-of-range",
             "'note.steps[1]' must hold exactly one of a, b",
         ),
+        (
+            {"shot": {"kind": "pic"}},
+            "shot.src",
+            "missing-field",
+            "'shot.src' is required",
+        ),
+        (
+            {"shot": {"kind": "pic", "src": ""}},
+            "shot.src",
+            "missing-field",
+            "'shot.src' is required",
+        ),
     ],
     ids=[
         "too few rows",
@@ -636,6 +695,8 @@ def test_places_that_follow_their_rules_pass() -> None:
         "pair too short",
         "reference in a map",
         "one_of in a list in a map",
+        "required_when absent",
+        "required_when empty text",
     ],
 )
 def test_a_broken_rule_is_a_finding_naming_the_slide_and_the_place(

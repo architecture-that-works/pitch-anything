@@ -12,7 +12,7 @@ fields:
     keys:
       kind: {type: str, required: true, values: [code, stat, image], use: "code shows a code block, stat one number, image a picture"}
       code: {type: str, use: "the code, shown as written (kind code)"}
-      src: {type: str, use: "the picture, a path beside the deck file, inlined by the build (kind image)"}
+      src: {type: str, required_when: {kind: image}, use: "the picture, a path beside the deck file, inlined by the build (kind image)"}
       caption: {type: str, use: "a line under the code or the picture (kind code or image)"}
       value: {type: str, use: "the number (kind stat)"}
       suffix: {type: str, use: "a unit after the number, such as % (kind stat)"}

@@ -44,12 +44,10 @@ def resolve_media(
     media = {}
     for n, slide in enumerate(deck.slides, start=1):
         field, picture = _picture(slide)
-        if field is None:
+        if field is None or not picture:
             continue
         label = f"slide {n} ({slide.pattern})"
         where = f"{deck_path.name}: {label}"
-        if not picture:
-            raise DeckError(f"{where}: '{field}' is required")
         clip = getattr(slide, "clip", None)
         inlined = _inline(files, deck_path.parent / picture, where, field)
         media[n] = SlideMedia(inlined, *_clip(files, deck_path, out_path, clip, label))

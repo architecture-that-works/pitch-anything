@@ -120,6 +120,16 @@ def _one_of(
     return [Problem(label, "out-of-range", expected)]
 
 
+def _required_when(
+    rule: Rule, label: str, value: Any, slide: Mapping[str, Any]
+) -> list[Problem]:
+    key, sibling, want = rule.targets
+    chosen = value.get(sibling)
+    if chosen is None or str(chosen) != want or value.get(key) not in (None, "", []):
+        return []
+    return [Problem(f"{label}.{key}" if label else key, "missing-field", "")]
+
+
 def _unique(
     rule: Rule, label: str, value: Any, slide: Mapping[str, Any]
 ) -> list[Problem]:
@@ -138,4 +148,5 @@ _CHECKS: dict[Kind, Callable[[Rule, str, Any, Mapping[str, Any]], list[Problem]]
     "one_of": _one_of,
     "unique": _unique,
     "per": _per,
+    "required_when": _required_when,
 }
