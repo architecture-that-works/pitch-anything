@@ -4,52 +4,48 @@ and the open step's detail in one half and the ring in the other, the focus step
 the accent over the track ring; a click moves the arc with the detail, without a script. The
 pipeline lights the focus stage (a dot filled with the accent, its number in the paper colour,
 its name in the text colour) and dims the others in the muted token, still one build step per
-stage. Every pair drawn is a contract contrast pair that passes in every built-in style.
-Checked on the built HTML text (ADR-012)."""
+stage. Built in memory and checked on the HTML text (ADR-012); the contrast of what the focus
+draws is in ``test_focus_unit.py``."""
 
+import functools
 import re
-import shutil
-from pathlib import Path
 from typing import Any
 
 import pytest
-from building import build_deck, example, sections
+import yaml
+from building import OUT, build_text, example, sections
 
 from src.deck.layouts import LAYOUTS_DIR
-from src.deck.library import LIBRARY_DIR
 
-pytestmark = pytest.mark.system
+pytestmark = pytest.mark.integration
 
 CYCLE = (LAYOUTS_DIR / "cycle" / "cycle.html").read_text(encoding="utf-8")
 PIPELINE = (LAYOUTS_DIR / "pipeline" / "pipeline.html").read_text(encoding="utf-8")
 # Each layout and the list its focus counts in.
 PARTS = {"cycle": "nodes", "pipeline": "stages"}
-# A layout's or entry's own text files; anything else beside them is a file a slide names.
-TEXT_SUFFIXES = {".html", ".yaml", ".py"}
+KEEP = "as in the example"
 
 
-def build(tmp_path: Path, deck: dict[str, Any]) -> tuple[int, str]:
-    # The files the examples name (a poster) sit beside the deck, as in the layout's folder,
-    # and the files the library's entries name, as beside the default deck.
-    for file in LAYOUTS_DIR.glob("*/*"):
-        if file.is_file() and file.suffix not in TEXT_SUFFIXES:
-            shutil.copy(file, tmp_path / file.name)
-    for file in LIBRARY_DIR.glob("*/*"):
-        if file.is_file() and file.suffix not in TEXT_SUFFIXES:
-            (tmp_path / file.parent.name).mkdir(exist_ok=True)
-            shutil.copy(file, tmp_path / file.parent.name / file.name)
-    return build_deck(tmp_path, deck)
+def _slide(name: str, focus: Any = KEEP) -> dict[str, Any]:
+    """The example slide of layout ``name``, its focus set; ``None`` leaves it out."""
+    slide = dict(example(name)["slides"][0])
+    if focus is None:
+        del slide["focus"]
+    elif focus != KEEP:
+        slide["focus"] = focus
+    return slide
 
 
-def _slide(name: str, **changes: Any) -> dict[str, Any]:
-    """The example slide of layout ``name`` with ``changes``; a ``None`` drops the key."""
-    slide = {**example(name)["slides"][0], **changes}
-    return {k: v for k, v in slide.items() if v is not None}
+def _build(name: str, focus: Any = KEEP) -> tuple[int, str]:
+    deck = {**example(name), "slides": [_slide(name, focus)]}
+    code, files = build_text(yaml.safe_dump(deck, sort_keys=False))
+    return code, files.writes.get(OUT, "")
 
 
-def _section(name: str, tmp_path: Path, **changes: Any) -> str:
-    deck = {**example(name), "slides": [_slide(name, **changes)]}
-    code, page = build(tmp_path, deck)
+@functools.cache
+def _section(name: str) -> str:
+    """The built slide of layout ``name``'s example."""
+    code, page = _build(name)
     assert code == 0
     return sections(page)[0]
 
@@ -63,43 +59,42 @@ def _focused(name: str, section: str) -> list[int]:
     return [i for i, c in enumerate(stages, 1) if "pipeline-stage--focus" in c]
 
 
-@pytest.mark.parametrize("name", sorted(PARTS))
-def test_the_example_marks_exactly_one_part_in_focus_at_its_focus(
-    name: str, tmp_path: Path
+def _count(name: str) -> int:
+    return len(_slide(name)[PARTS[name]])
+
+
+# Each layout and focus, and the parts lit, or the build refused with an out-of-range finding.
+FOCUS = [
+    pytest.param(name, focus, lit, id=f"{name}: {label}")
+    for name in sorted(PARTS)
+    for label, focus, lit in [
+        ("the example's focus", KEEP, [example(name)["slides"][0]["focus"]]),
+        ("no focus is the first part", None, [1]),
+        ("0 is out of range", 0, None),
+        ("one past the last is out of range", _count(name) + 1, None),
+    ]
+]
+
+
+@pytest.mark.parametrize(("name", "focus", "lit"), FOCUS)
+def test_exactly_one_part_is_in_focus_or_the_focus_is_an_out_of_range_finding(
+    name: str, focus: Any, lit: list[int] | None, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    focus = example(name)["slides"][0]["focus"]
+    if focus == KEEP:
+        assert _focused(name, _section(name)) == lit
+        return
+    code, page = _build(name, focus)
 
-    assert _focused(name, _section(name, tmp_path)) == [focus]
-
-
-@pytest.mark.parametrize("name", sorted(PARTS))
-def test_without_a_focus_the_first_part_is_in_focus(name: str, tmp_path: Path) -> None:
-    assert _focused(name, _section(name, tmp_path, focus=None)) == [1]
-
-
-@pytest.mark.parametrize("name", sorted(PARTS))
-@pytest.mark.parametrize("beyond", [0, 1])
-def test_a_focus_outside_the_parts_is_an_out_of_range_finding(
-    name: str, beyond: int, tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    parts = PARTS[name]
-    count = len(_slide(name)[parts])
-    focus = 0 if beyond == 0 else count + 1
-    deck = {**example(name), "slides": [_slide(name, focus=focus)]}
-
-    code, _ = build(tmp_path, deck)
-
+    if lit is not None:
+        assert code == 0 and _focused(name, sections(page)[0]) == lit
+        return
     assert code == 1
-    assert (
-        f"'focus' must be a position in '{parts}', 1 to {count}"
-        in capsys.readouterr().err
-    )
+    message = f"'focus' must be a position in '{PARTS[name]}', 1 to {_count(name)}"
+    assert message in capsys.readouterr().err
 
 
-def test_the_cycle_sets_its_text_in_one_half_and_the_ring_in_the_other(
-    tmp_path: Path,
-) -> None:
-    section = _section("cycle", tmp_path)
+def test_the_cycle_sets_its_text_in_one_half_and_the_ring_in_the_other() -> None:
+    section = _section("cycle")
     nodes = _slide("cycle")["nodes"]
 
     text, ring = (
@@ -114,10 +109,8 @@ def test_the_cycle_sets_its_text_in_one_half_and_the_ring_in_the_other(
         assert re.search(rf"\.{column} \{{ flex: 1 1 0;", CYCLE), column
 
 
-def test_the_pipeline_lights_the_focus_stage_and_dims_the_others(
-    tmp_path: Path,
-) -> None:
-    section = _section("pipeline", tmp_path)
+def test_the_pipeline_lights_the_focus_stage_and_dims_the_others() -> None:
+    section = _section("pipeline")
     stages = _slide("pipeline")["stages"]
 
     assert section.count("data-step") == len(stages)

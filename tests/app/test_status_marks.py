@@ -1,9 +1,11 @@
 """Status marks (#33, ADR-008): the scorecard, options, decision and bricks layouts show a
-measure's health (on track, at risk, off track), an option's mark, an adoption ring and the execsummary's proof signal in the style's status tokens (--positive,
---warning, --danger), always with a glyph and a word beside the colour, so the meaning never
-rests on colour alone. Checked on the built HTML text (ADR-012)."""
+measure's health (on track, at risk, off track), an option's mark, an adoption ring and the
+execsummary's proof signal in the style's status tokens (--positive, --warning, --danger),
+always with a glyph and a word beside the colour, so the meaning never rests on colour alone.
+One deck of every marked slide is built once and read as HTML text (ADR-012)."""
 
 import re
+from dataclasses import dataclass
 from typing import Any
 
 import pytest
@@ -11,108 +13,6 @@ import yaml
 from building import OUT, build_text, sections
 
 pytestmark = pytest.mark.integration
-
-
-def _page(slide: dict) -> tuple[str, str]:
-    """The slide's section and the whole page."""
-    code, files = build_text(
-        yaml.safe_dump({"meta": {"title": "T"}, "slides": [slide]})
-    )
-    assert code == 0
-    page = files.writes[OUT]
-    return sections(page)[0], page
-
-
-def _rule(page: str, selector: str) -> str:
-    """The declarations of the first CSS rule whose selector list holds ``selector``."""
-    for selectors, body in re.findall(r"([^{}]+)\{([^{}]*)\}", page):
-        if selector in selectors:
-            return body
-    raise AssertionError(selector)
-
-
-def test_a_scorecard_health_is_a_glyph_a_word_and_one_status_token() -> None:
-    health = {
-        "on-track": ("on track", "--positive"),
-        "at-risk": ("at risk", "--warning"),
-        "off-track": ("off track", "--danger"),
-    }
-    metrics = [
-        {"name": "Up", "value": "1", "delta": "+1", "health": "on-track"},
-        {"name": "Down", "value": "2", "direction": "down", "health": "at-risk"},
-        {"name": "Late", "value": "3", "health": "off-track"},
-        {"name": "Unsaid", "value": "4"},  # on track when left out
-    ]
-    section, page = _page({"pattern": "scorecard", "title": "T", "metrics": metrics})
-
-    cards = section.split('<li class="scorecard-card"')[1:]
-    glyph = '<i class="scorecard-glyph" aria-hidden="true">{}</i>'
-    for card, state, arrow in zip(cards, [*health, "on-track"], "▲▼▲▲", strict=True):
-        word, _ = health[state]
-        assert f'data-health="{state}"' in card
-        assert glyph.format(arrow) in card
-        assert f'<span class="scorecard-health">{word}</span>' in card
-    status = {"--positive", "--warning", "--danger"}
-    for state, (_, token) in health.items():
-        for selector in (
-            f'.scorecard-card[data-health="{state}"]',
-            f'.scorecard-card[data-health="{state}"] :is(',
-        ):
-            used = set(re.findall(r"var\((--[\w-]+)", _rule(page, selector)))
-            assert used & status == {token}, (state, used)
-
-
-def test_a_brick_shows_its_ring_word_beside_a_status_border_of_its_own_style() -> None:
-    # adopt, trial, assess, hold: the prototype's mapping. Trial and assess are told apart by
-    # their colour, their glyph and their word, never by colour alone.
-    rings = {
-        "adopt": ("✓", "Adopt", "solid", "--positive"),
-        "trial": ("◐", "Trial", "dashed", "--accent"),
-        "assess": ("?", "Assess", "dashed", "--warning"),
-        "hold": ("⊘", "Hold", "dotted", "--danger"),
-    }
-    bricks = [{"name": f"Block {ring}", "ring": ring} for ring in rings]
-    section, page = _page({"pattern": "bricks", "title": "T", "bricks": bricks})
-
-    for ring, (glyph, word, line, token) in rings.items():
-        assert f'<span aria-hidden="true">{glyph} </span>{word}</i>' in section
-        assert f"border-left: 4px {line} var({token})" in _rule(page, f".ring-{ring}")
-        assert f"var({token})" in _rule(page, f".ring-{ring} .brick-ring span")
-    assert 'class="brick"' not in section  # every brick carries its ring
-
-
-def test_an_option_mark_is_a_shape_and_a_word_in_its_status_colour() -> None:
-    slide = {
-        "pattern": "options",
-        "title": "T",
-        "options": [{"name": "A"}, {"name": "B"}],
-        "criteria": ["C1", "C2"],
-        "cells": [
-            [{"mark": "positive"}, {"mark": "warning"}],
-            [{"mark": "danger", "text": "slow"}, None],
-        ],
-        "trade_off": "T",
-    }
-    section, page = _page(slide)
-
-    for mark in ("positive", "warning", "danger"):
-        assert (
-            f'options-{mark}" aria-hidden="true"></span><span class="options-word">{mark}</span>'
-            in section
-        )
-        assert f"var(--{mark})" in _rule(page, f".options-{mark}")
-    assert "danger</span> · slow" in section
-
-
-def test_the_decision_outcomes_carry_a_glyph_and_a_word() -> None:
-    slide = {"pattern": "decision", "ask": "A", "if_yes": "Good", "if_no": "Bad"}
-    section, page = _page(slide)
-
-    assert '<span aria-hidden="true">✓ </span>If yes</i>Good' in section
-    assert '<span aria-hidden="true">✕ </span>If no</i>Bad' in section
-    assert "var(--positive)" in _rule(page, ".decision-out.yes i span")
-    assert "var(--danger)" in _rule(page, ".decision-out.no i span")
-
 
 PROOFS = [
     {"label": "Why", "text": "It holds", "signal": "positive"},
@@ -132,23 +32,173 @@ def execsummary(**fields: Any) -> dict[str, Any]:
     }
 
 
-def test_each_proof_signal_shows_a_glyph_and_a_word_in_its_status_token() -> None:
-    section, page = _page(execsummary())
+SLIDES = [
+    {
+        "pattern": "scorecard",
+        "title": "T",
+        "metrics": [
+            {"name": "Up", "value": "1", "delta": "+1", "health": "on-track"},
+            {"name": "Down", "value": "2", "direction": "down", "health": "at-risk"},
+            {"name": "Late", "value": "3", "health": "off-track"},
+            {"name": "Unsaid", "value": "4"},  # on track when left out
+        ],
+    },
+    {
+        "pattern": "bricks",
+        "title": "T",
+        "bricks": [
+            {"name": f"Block {r}", "ring": r}
+            for r in ("adopt", "trial", "assess", "hold")
+        ],
+    },
+    {
+        "pattern": "options",
+        "title": "T",
+        "options": [{"name": "A"}, {"name": "B"}],
+        "criteria": ["C1", "C2"],
+        "cells": [
+            [{"mark": "positive"}, {"mark": "warning"}],
+            [{"mark": "danger", "text": "slow"}, None],
+        ],
+        "trade_off": "T",
+    },
+    {"pattern": "decision", "ask": "A", "if_yes": "Good", "if_no": "Bad"},
+    execsummary(),
+    execsummary(proofs=[{"label": "A", "text": "a"}] * 2),
+]
+# The colour tokens a mark may take: a rule names exactly the one of its meaning.
+MARK_TOKENS = {"--positive", "--warning", "--danger", "--accent"}
 
-    marks = {
-        "positive": ("✓", "On track"),
-        "warning": ("▲", "At risk"),
-        "danger": ("✕", "Blocked"),
-    }
-    for signal, (glyph, word) in marks.items():
-        assert (
-            f'<p class="execsum-signal {signal}"><span aria-hidden="true">{glyph} '
-            f"</span>{word}</p>"
-        ) in section
-        assert f".execsum-signal.{signal} span {{ color: var(--{signal}); }}" in page
+
+Rules = list[tuple[str, str]]
 
 
-def test_a_proof_without_a_signal_shows_no_mark() -> None:
-    section, _ = _page(execsummary(proofs=[{"label": "A", "text": "a"}] * 2))
+@pytest.fixture(scope="module")
+def built() -> tuple[list[str], str, Rules]:
+    """The slides, the page and its CSS rules: each selector list and its declarations."""
+    code, files = build_text(yaml.safe_dump({"meta": {"title": "T"}, "slides": SLIDES}))
+    assert code == 0
+    page = files.writes[OUT]
+    return sections(page), page, re.findall(r"([^{}]+)\{([^{}]*)\}", page)
 
-    assert "execsum-signal" not in section
+
+def _rule(rules: Rules, selector: str) -> str:
+    """The declarations of the first CSS rule whose selector list holds ``selector``."""
+    for selectors, body in rules:
+        if selector in selectors:
+            return body
+    raise AssertionError(selector)
+
+
+@dataclass(frozen=True)
+class Marked:
+    """What one slide shows: text in its section, text in the page's CSS, the one token each
+    rule colours its mark in, and what the section never holds."""
+
+    slide: int
+    shown: tuple[str, ...] = ()
+    styled: tuple[str, ...] = ()
+    rules: tuple[tuple[str, str], ...] = ()
+    absent: tuple[str, ...] = ()
+
+
+def _health(arrow: str, word: str, delta: str = "") -> str:
+    """A metric's glyph and its health word, its delta between them."""
+    return f'aria-hidden="true">{arrow}</i> {delta}<span class="scorecard-health">{word}</span>'
+
+
+def _signal(signal: str, glyph: str, word: str) -> str:
+    return (
+        f'<p class="execsum-signal {signal}"><span aria-hidden="true">{glyph} '
+        f"</span>{word}</p>"
+    )
+
+
+def _ring(ring: str, glyph: str, word: str) -> str:
+    return f'<span aria-hidden="true">{glyph} </span>{word}</i>'
+
+
+def _option(mark: str) -> str:
+    return f'options-{mark}" aria-hidden="true"></span><span class="options-word">{mark}</span>'
+
+
+HEALTH = {"on-track": "--positive", "at-risk": "--warning", "off-track": "--danger"}
+RINGS = {
+    "adopt": "--positive",
+    "trial": "--accent",
+    "assess": "--warning",
+    "hold": "--danger",
+}
+MARKS = {
+    "a scorecard health": Marked(
+        0,
+        shown=(
+            # The fourth metric sets no health: on track, as the first.
+            *['data-health="on-track"'] * 2, 'data-health="at-risk"', 'data-health="off-track"',
+            _health("▲", "on track", "+1 · "), _health("▼", "at risk"),
+            _health("▲", "off track"), _health("▲", "on track"),
+        ),
+        rules=tuple(
+            (f'.scorecard-card[data-health="{state}"]{tail}', token)
+            for state, token in HEALTH.items()
+            for tail in ("", " :is(")
+        ),
+    ),
+    "a brick's ring, trial and assess told apart by glyph and word": Marked(
+        1,
+        shown=(
+            _ring("adopt", "✓", "Adopt"), _ring("trial", "◐", "Trial"),
+            _ring("assess", "?", "Assess"), _ring("hold", "⊘", "Hold"),
+        ),
+        styled=(
+            "border-left: 4px solid var(--positive)", "border-left: 4px dashed var(--accent)",
+            "border-left: 4px dashed var(--warning)", "border-left: 4px dotted var(--danger)",
+        ),
+        rules=tuple(
+            (selector, token)
+            for ring, token in RINGS.items()
+            for selector in (f".ring-{ring}", f".ring-{ring} .brick-ring span")
+        ),
+        absent=('class="brick"',),
+    ),
+    "an option's mark": Marked(
+        2,
+        shown=(*(_option(m) for m in ("positive", "warning", "danger")), "danger</span> · slow"),
+        rules=tuple((f".options-{m}", f"--{m}") for m in ("positive", "warning", "danger")),
+    ),
+    "a decision's outcomes": Marked(
+        3,
+        shown=(
+            '<span aria-hidden="true">✓ </span>If yes</i>Good',
+            '<span aria-hidden="true">✕ </span>If no</i>Bad',
+        ),
+        rules=((".decision-out.yes i span", "--positive"), (".decision-out.no i span", "--danger")),
+    ),
+    "a proof's signal": Marked(
+        4,
+        shown=(
+            _signal("positive", "✓", "On track"), _signal("warning", "▲", "At risk"),
+            _signal("danger", "✕", "Blocked"),
+        ),
+        rules=tuple((f".execsum-signal.{s} span", f"--{s}") for s in ("positive", "warning", "danger")),
+    ),
+    "a proof without a signal": Marked(5, absent=("execsum-signal",)),
+}  # fmt: skip
+
+
+@pytest.mark.parametrize("case", MARKS.values(), ids=MARKS)
+def test_a_status_mark_is_a_glyph_and_a_word_beside_one_status_token(
+    case: Marked, built: tuple[list[str], str, Rules]
+) -> None:
+    slides, page, rules = built
+    section = slides[case.slide]
+
+    for text in case.shown:  # a text given twice is shown twice
+        assert section.count(text) >= case.shown.count(text), text
+    for text in case.absent:
+        assert text not in section, text
+    for text in case.styled:
+        assert text in page, text
+    for selector, token in case.rules:
+        used = set(re.findall(r"var\((--[\w-]+)", _rule(rules, selector)))
+        assert used & MARK_TOKENS == {token}, (selector, used)

@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 
 from src.deck.layouts import LAYOUTS_DIR
+from src.html.render import type_scale_css
 from src.styles.contract import TEXT_ROLES
 
 pytestmark = pytest.mark.unit
@@ -108,6 +109,18 @@ def test_the_page_stylesheet_reads_the_window_once_in_the_slide_unit() -> None:
 
     assert unit_findings(css) == []
     assert "--u: calc(min(100vw, 100vh * 16 / 9) / 100);" in css
+
+
+def test_the_page_sets_every_role_from_the_slide_unit_with_no_maximum() -> None:
+    css = type_scale_css()
+
+    for name, role in TEXT_ROLES.items():
+        assert css.count(f"--t-{name}:") == 1
+        assert (
+            f"--t-{name}: max({role.floor}px, calc({role.share:g} * var(--u)));" in css
+        )
+    # The title is 5.4% of the slide's width at any window of 640px or more.
+    assert "--t-title: max(35px, calc(5.4 * var(--u)));" in css
 
 
 BIGNUM_SIZE = "min(calc(26 * var(--u)), calc(40 * var(--u) / (var(--chars) * 0.62)))"

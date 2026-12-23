@@ -39,6 +39,8 @@ def test_the_tracker_reads_its_colours_from_five_tracker_tokens_set_from_style_t
 
 
 def test_the_journey_deck_passes_the_generated_schema() -> None:
+    """Over the unit budget (1.5 s of its own): it generates the whole deck schema and
+    validates a whole deck against it."""
     schema = build_deck_schema(models(load_layouts(FileSystem())))
 
     assert list(Draft202012Validator(schema).iter_errors(four_stations())) == []

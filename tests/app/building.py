@@ -45,7 +45,9 @@ class FakeFiles:
         return value if isinstance(value, bytes) else FileSystem().read_bytes(path)
 
     def exists(self, path: Path) -> bool:
-        return path in self.files or FileSystem().exists(path)
+        """A held file, a folder holding one, or a path on disk."""
+        held = path in self.files or any(path in p.parents for p in self.files)
+        return held or FileSystem().exists(path)
 
     def size(self, path: Path) -> int:
         return self.sizes[path] if path in self.sizes else len(self.read_bytes(path))
@@ -121,6 +123,133 @@ def single(name: str, slide: dict[str, Any] | None = None) -> dict[str, Any]:
     """The example deck of layout ``name``, or the same deck with ``slide`` in its place."""
     held = example(name)
     return held if slide is None else {**held, "slides": [slide]}
+
+
+# Two invented brand packs (ADR-009: nothing of a real organisation is stored here), each held
+# in memory or written at test time into a folder outside the source tree. Switches break the
+# Fernhollow Studio pack one way at a time; Brightwater Notes dresses the built-in neutral family.
+FONT = "ui-sans-serif, system-ui, sans-serif"
+MONO = "ui-monospace, Menlo, Consolas, monospace"
+LIGHT = {
+    "--bg": "#FFFFFF",
+    "--surface": "#F4F6F2",
+    "--text": "#13201A",
+    "--muted": "#3F5248",
+    "--accent": "#337D5A",
+    "--accent-text": "#2A5F46",
+    "--track": "#D9DED9",
+    "--font-display": FONT,
+    "--font-body": FONT,
+    "--font-mono": MONO,
+}
+DARK = {
+    **LIGHT,
+    "--bg": "#10201A",
+    "--surface": "#0A1712",
+    "--text": "#F1F5F2",
+    "--muted": "#C3D0C8",
+    "--accent": "#5FC49A",
+    "--accent-text": "#8FDAB8",
+    "--track": "#24372E",
+}
+# A mid-blue that passes as a rule but not as small text on white.
+WEAK_ACCENT_TEXT = "#4A90D9"
+SVG = (
+    b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle r="4"/></svg>'
+)
+PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 16
+# Two more invented marks, each a different file: a dark logo and a square emblem.
+SVG_DARK = (
+    b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle r="2"/></svg>'
+)
+EMBLEM = b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect/></svg>'
+# Invented font files: only the WOFF2 signature makes a file a font to the check.
+WOFF2 = b"wOF2" + b"\x00" * 12
+FONT_FILES = {
+    "display.woff2": WOFF2,
+    "display.woff": b"wOFF" + b"\x00" * 12,
+    "display.ttf": WOFF2,
+    "huge.woff2": b"wOF2" + b"\x00" * (128 * 1024),
+}
+BRAND_FONT = '"Fernhollow Sans", ui-sans-serif, system-ui, sans-serif'
+LINE = "Brightwater Notes · invented for tests"
+PACKS = Path("/packs")
+
+
+def pack_files(root: Path = PACKS, **switches: Any) -> dict[Path, str | bytes]:
+    """The Fernhollow Studio pack's files in ``root/fernhollow``. Switches: ``weak_accent``,
+    ``no_dark``, ``unknown_key`` (bool), ``mark`` (the primary mark's file), ``template`` (the
+    template file the manifest names), ``family`` (the family id), ``fonts`` (the family's fonts
+    mapping), ``display`` (both styles' display stack) and ``dark_display`` (the dark style's
+    display stack)."""
+    family = switches.get("family", "fernhollow")
+    display = switches.get("display", FONT)
+    light = {**LIGHT, "--font-display": display}
+    if switches.get("weak_accent", False):
+        light["--accent-text"] = WEAK_ACCENT_TEXT
+    dark = {**DARK, "--font-display": switches.get("dark_display", display)}
+    variants = {"light": f"{family}-light", "dark": f"{family}-dark"}
+    styles = {f"{family}-light": light, f"{family}-dark": dark}
+    if switches.get("no_dark", False):
+        del variants["dark"], styles[f"{family}-dark"]
+    fonts = {"fonts": switches["fonts"]} if "fonts" in switches else {}
+    manifest: dict[str, Any] = {
+        "name": "fernhollow-studio",
+        "families": {family: {"label": "Fernhollow Studio", **variants, **fonts}},
+        "styles": styles,
+        "marks": {"primary": switches.get("mark", "mark.svg")},
+        "pptx_template": switches.get("template", "template.pptx"),
+    }
+    if switches.get("unknown_key", False):
+        manifest["colours"] = {}
+    held: dict[str, str | bytes] = {
+        **FONT_FILES,
+        "template.pptx": b"PK\x03\x04 placeholder",
+        "mark.svg": SVG,
+        "mark.png": PNG,
+        "mark.gif": b"GIF89a",
+        "pack.yaml": yaml.safe_dump(manifest),
+    }
+    return {root / "fernhollow" / name: data for name, data in held.items()}
+
+
+def dressing_files(root: Path = PACKS, **manifest: Any) -> dict[Path, str | bytes]:
+    """The Brightwater Notes pack's files in ``root/brightwater``: it dresses ``neutral`` with
+    a light and a dark logo, an emblem and a signature line. A keyword replaces a manifest key;
+    ``None`` leaves it out."""
+    data = {
+        "name": "brightwater-notes",
+        "dresses": "neutral",
+        "marks": {
+            "primary": {"light": "logo-light.svg", "dark": "logo-dark.svg"},
+            "emblem": "emblem.svg",
+        },
+        "footer": LINE,
+        **manifest,
+    }
+    held: dict[str, str | bytes] = {
+        "logo-light.svg": SVG,
+        "logo-dark.svg": SVG_DARK,
+        "emblem.svg": EMBLEM,
+        "pack.yaml": yaml.safe_dump({k: v for k, v in data.items() if v is not None}),
+    }
+    return {root / "brightwater" / name: data for name, data in held.items()}
+
+
+def write_files(held: Mapping[Path, str | bytes]) -> Path:
+    """``held`` written to disk; the folder of the first file."""
+    for path, data in held.items():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if isinstance(data, bytes):
+            path.write_bytes(data)
+        else:
+            path.write_text(data, encoding="utf-8")
+    return next(iter(held)).parent
+
+
+def write_pack(root: Path, **switches: Any) -> Path:
+    """The Fernhollow Studio pack written into ``root/fernhollow`` (``pack_files``)."""
+    return write_files(pack_files(root, **switches))
 
 
 def sections(page: str) -> list[str]:

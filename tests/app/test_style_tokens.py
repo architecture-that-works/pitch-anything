@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from building import FakeFiles
 
 from src.deck.contract import split_contract
 from src.deck.layouts import LAYOUTS_DIR
@@ -46,27 +47,14 @@ LOW_TOKENS = {"--muted": "#000000", "--accent-text": "#000000"}
 LOW_OPTIONAL = {"--card": "#6E6690", "--inset": "#FFFFFF", "--title": "#000000"}
 
 
-class FakeReader:
-    def __init__(self, text: str) -> None:
-        self.text = text
-
-    def read_text(self, path: Path) -> str:
-        assert path == REGISTRY
-        return self.text
-
-    def read_bytes(self, path: Path) -> bytes:
-        raise FileNotFoundError(path)
-
-    def exists(self, path: Path) -> bool:
-        return False
-
-
 def fixture_data() -> dict:
     return yaml.safe_load(GRADIENT.read_text(encoding="utf-8"))
 
 
 def load(data: dict):
-    return load_styles(FakeReader(yaml.safe_dump(data, sort_keys=False)), REGISTRY)
+    return load_styles(
+        FakeFiles({REGISTRY: yaml.safe_dump(data, sort_keys=False)}), REGISTRY
+    )
 
 
 def glow() -> Style:
@@ -104,6 +92,7 @@ def test_compositing_and_contrast_follow_wcag() -> None:
     assert over("#123456", 1.0, "#FFFFFF") == "#123456"
     assert over("#123456", 0.0, "#ABCDEF") == "#ABCDEF"
     assert contrast_ratio("#000000", "#FFFFFF") == pytest.approx(21.0)
+    assert contrast_ratio("#777777", "#777777") == pytest.approx(1.0)
 
 
 # Every shipped style, by name and whether it is its family's dark one: read from the registry.
@@ -226,15 +215,36 @@ def test_a_shipped_style_without_status_tokens_gets_defaults_that_read(
     assert check_contrast(style) == []
 
 
-def test_a_set_status_token_wins_and_is_checked() -> None:
-    style = load_styles(FileSystem()).get("neutral-light")
-    pale = Style(style.name, style.tokens, {"--danger": "#E0E0E0"})
+# A token a style sets wins over its default and is checked: the optional tokens set on
+# neutral-light, what they resolve to, and the contrast findings.
+SET = {
+    "a status token": (
+        {"--danger": "#E0E0E0"},
+        {"--danger": "#E0E0E0"},
+        ["--danger on --bg is 1.32:1, needs 3:1", "--danger on --card is 1.20:1, needs 3:1"],
+    ),
+    "a kind fill": ({"--kind-2-fill": "#FFF4D6"}, {"--kind-2-fill": "#FFF4D6"}, []),
+    "a kind edge": (
+        {"--kind-1": "#E0E0E0"}, {"--kind-1": "#E0E0E0"}, ["--kind-1 on --bg is 1.32:1, needs 3:1"],
+    ),
+    "a card, which the inset defaults to": (
+        {"--card": "#FAFAFA"},
+        {"--card": "#FAFAFA", "--inset": "#FAFAFA", "--inset-opacity": 1.0},
+        [],
+    ),
+}  # fmt: skip
 
-    assert resolve_tokens(pale).colour("--danger") == "#E0E0E0"
-    assert [str(f) for f in check_contrast(pale)] == [
-        "--danger on --bg is 1.32:1, needs 3:1",
-        "--danger on --card is 1.20:1, needs 3:1",
-    ]
+
+@pytest.mark.parametrize(("optional", "resolved", "findings"), SET.values(), ids=SET)
+def test_a_set_optional_token_wins_and_is_checked(
+    optional: dict[str, str], resolved: dict[str, object], findings: list[str]
+) -> None:
+    style = load_styles(FileSystem()).get("neutral-light")
+    chosen = Style(style.name, style.tokens, optional)
+
+    values = resolve_tokens(chosen).values
+    assert {token: values[token] for token in resolved} == resolved
+    assert [str(f) for f in check_contrast(chosen)] == findings
 
 
 # Kind tokens (the layers layout): one edge and one tint per kind, from the Okabe-Ito hues.
@@ -283,28 +293,6 @@ def test_a_kind_fill_lightens_its_tint_where_the_text_would_not_read() -> None:
     assert contrast_ratio(text, full) < 4.5
     assert contrast_ratio(text, fill) >= 4.5
     assert luminance(bg) > luminance(fill) > luminance(full)
-
-
-def test_a_set_kind_token_wins_and_is_checked() -> None:
-    style = load_styles(FileSystem()).get("neutral-light")
-    chosen = Style(style.name, style.tokens, {"--kind-2-fill": "#FFF4D6"})
-    pale = Style(style.name, style.tokens, {"--kind-1": "#E0E0E0"})
-
-    assert resolve_tokens(chosen).colour("--kind-2-fill") == "#FFF4D6"
-    assert [str(f) for f in check_contrast(pale)] == [
-        "--kind-1 on --bg is 1.32:1, needs 3:1"
-    ]
-
-
-def test_a_set_token_wins_and_the_inset_defaults_to_the_set_card() -> None:
-    style = load_styles(FileSystem()).get("neutral-light")
-    chosen = Style(style.name, style.tokens, {"--card": "#FAFAFA"})
-
-    resolved = resolve_tokens(chosen)
-
-    assert resolved.colour("--card") == "#FAFAFA"
-    assert resolved.colour("--inset") == "#FAFAFA"
-    assert resolved.opacity("--inset-opacity") == 1.0
 
 
 def test_the_gradient_fixture_builds_and_checks_card_text_at_every_stop() -> None:
