@@ -85,16 +85,16 @@ For each kind of work, read these files before opening anything else. If an unex
 | layout contract grammar (a new field kind or rule) | `src/deck/contract.py`, `src/deck/rules.py`, `src/deck/rule_checks.py`, `src/deck/structure.py`, `tests/app/test_contract.py` |
 | new style family | `docs/guide.md` § Add a style, `src/styles/styles.yaml`, `src/styles/contract.py`, `tests/app/test_styles.py` |
 | brand pack | `src/styles/packs.py`, `src/styles/faces.py`, `docs/guide.md` § Load a brand pack, `tests/app/test_brand_packs.py` |
-| default-slide library (#35) | `src/library/deck.yaml`, `src/deck/library.py`, `src/deck/library_command.py`, `src/deck/uses.py`, `src/deck/schema.py`, `src/cli.py`, `tests/app/test_library.py` |
+| default-slide library (#35) | `src/library/deck.yaml`, `src/deck/library.py`, `src/deck/library_command.py`, `src/deck/uses.py`, `src/deck/schema.py`, `src/cli.py`, `tests/app/test_library_unit.py` (the `use:` rows), `tests/app/test_library.py` |
 | build or CLI change | `src/cli.py`, `src/html/render.py`, `tests/app/test_build.py`, `tests/app/test_pitch_verbs.py` (each verb outcome once on real files), `tests/app/building.py` (the in-memory files its tests build from), `pyproject.toml` (`[project.scripts]`) |
 | strict check or a new finding | `src/deck/check.py`, `src/deck/findings.py`, `src/deck/structure.py`, `tests/app/test_check.py` |
-| the page: keys, style switch, motion, tracker | `src/html/deck.js`, `src/html/deck.css`, `src/html/shell.html`, `tests/app/test_motion.py` |
+| the page: keys, style switch, motion, tracker | `src/html/deck.js`, `src/html/deck.css`, `src/html/shell.html`, `tests/app/test_motion_unit.py` (the script itself is not tested, ADR-012) |
 | posters and clips | `src/html/media.py`, `src/layouts/demo/demo.html`, `tests/app/test_media.py`, `tests/app/test_media_unit.py` |
-| open slides, `--final`, `pitch owners` | `src/deck/open_slides.py`, `src/html/shell.html`, `src/cli.py`, `tests/app/test_open_slides.py` |
+| open slides, `--final`, `pitch owners` | `src/deck/open_slides.py`, `src/html/shell.html`, `src/cli.py`, `tests/app/test_open_slides_unit.py`, `tests/app/test_open_slides.py` |
 | journey: stations, tracker, overview | `src/deck/journey.py`, `src/deck/structure.py`, `src/layouts/journey/journey.html`, `tests/app/test_talk_journey.py` |
 | JSON Schema of a deck | `src/deck/schema.py`, `src/deck/structure.py`, `tests/app/test_check.py` |
 | PowerPoint import (#11) | `src/ingest/placing.py`, `src/ingest/powerpoint.py`, `src/ingest/importer.py`, `tests/app/test_ingest_pptx.py`, `tests/app/pptx_factory.py` (the invented test files) |
-| PowerPoint preflight check (#27) | `src/preflight/rules.py`, `src/preflight/reading.py`, `src/preflight/command.py`, `src/deck/titles.py`, `tests/app/test_pptx_preflight.py` |
+| PowerPoint preflight check (#27) | `src/preflight/rules.py`, `src/preflight/reading.py`, `src/preflight/command.py`, `src/deck/titles.py`, `tests/app/test_pptx_preflight_unit.py` (the rules), `tests/app/test_pptx_preflight.py` |
 | another output format | `docs/adr/ADR-003-output-formats.md` (PDF from the rendered page, PowerPoint drawn from the deck model), `src/html/render.py`, `src/styles/tokens.py`, `src/cli.py`, `src/styles/packs.py` (`pptx_template`) |
 | PowerPoint export: a layout's drawing, text fit, shape names | `src/powerpoint/command.py`, `src/powerpoint/export.py`, `src/powerpoint/paint.py`, `src/powerpoint/drawings/frame.py`, `src/styles/contract.py` (`TEXT_ROLES`, `FONT_METRICS`, the `-fallback` tokens), `tests/app/test_powerpoint.py` |
 | `src/utils/` change | `src/utils/m_*.py`, the tests of the behaviour in `tests/app/` |

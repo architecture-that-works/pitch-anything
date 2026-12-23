@@ -20,7 +20,7 @@ from building import (
 
 from src.cli import main
 from src.config import Settings
-from src.deck.layouts import LAYOUTS_DIR, load_layouts
+from src.deck.layouts import LAYOUTS_DIR
 from src.deck.library import DEFAULT_DECK
 from src.files import FileSystem
 from src.styles.contract import OPTIONAL_TOKENS, TOKENS, Gradient
@@ -30,9 +30,8 @@ from src.styles.tokens import resolve_tokens
 pytestmark = pytest.mark.integration
 
 ROOT = Path(__file__).parents[2]
-# Every layout and every style is named in a message or carried by the page: read from the
-# layout folders and the registry, so that adding one changes no line here.
-LAYOUT_NAMES = ", ".join(sorted(load_layouts(FileSystem())))
+# Every style is named in a message or carried by the page: read from the registry, so that
+# adding one changes no line here.
 STYLES = load_styles(FileSystem())
 STYLE_NAMES = ", ".join(sorted(STYLES.styles))
 
@@ -65,20 +64,8 @@ def test_a_two_slide_deck_builds_into_one_offline_html_file(
     assert "<style>" in page and "<script>" in page
     assert "<!-- contract" not in page
     assert "http://" not in page and "https://" not in page
-    assert f"{OUT} (2 slides)" in capsys.readouterr().out
-
-
-def test_the_page_script_navigates_from_the_keyboard_and_shows_progress() -> None:
-    _, files = build_text(TWO_COVERS)
-    page = files.writes[OUT]
-
-    keys = ("ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp", "PageUp", "PageDown")
-    for key in (*keys, "Home", "End", "Space"):
-        assert key in page
-    for modifier in ("ctrlKey", "metaKey", "altKey"):
-        assert modifier in page
-    assert 'id="hud-bar"' in page
     assert '<span id="hud-count"' in page and "1 / 2" in page
+    assert f"{OUT} (2 slides)" in capsys.readouterr().out
 
 
 def test_each_slide_is_a_section_with_its_number_and_title() -> None:
@@ -124,98 +111,6 @@ def test_a_deck_without_meta_title_fails_and_writes_nothing(
     assert capsys.readouterr().err == "deck.yaml: meta: 'title' is required\n"
 
 
-SLIDE = "  - pattern: cover\n    title: A\n"
-
-
-@pytest.mark.parametrize(
-    ("deck_text", "message"),
-    [
-        ("meta:\n  title: ''\nslides:\n" + SLIDE, "meta: 'title' is required"),
-        ("slides:\n" + SLIDE, "deck: 'meta' is required"),
-        ("meta:\n  title: T\n", "deck: 'slides' is required"),
-        ("meta:\n  title: T\nslides: []\n", "deck: 'slides' is required"),
-        ("meta:\n  title: T\nslides: cover\n", "deck: 'slides' must be list"),
-        (
-            "meta:\n  title: T\nslides:\n" + SLIDE + "extra: 1\n",
-            "deck: unknown field 'extra'",
-        ),
-        (
-            "meta:\n  title: T\n  foo: nl\nslides:\n" + SLIDE,
-            "meta: unknown field 'foo'",
-        ),
-        (
-            "meta:\n  title: T\nslides:\n" + SLIDE + "    foo: x\n",
-            "slide 1 (cover): unknown field 'foo'",
-        ),
-        (
-            "meta:\n  title: T\nslides:\n  - pattern: gallery\n    title: A\n",
-            f"slide 1: unknown pattern 'gallery'; known patterns: {LAYOUT_NAMES}",
-        ),
-        (
-            "meta:\n  title: T\nslides:\n  - title: A\n",
-            "slide 1: 'pattern' is required",
-        ),
-        (
-            "meta:\n  title: T\nslides:\n  - pattern: [cover]\n    title: A\n",
-            f"known patterns: {LAYOUT_NAMES}",
-        ),
-        (
-            "meta:\n  title: T\nslides:\n  - pattern: cover\n",
-            "slide 1 (cover): 'title' is required",
-        ),
-        (
-            "meta:\n  title: T\nslides:\n  - pattern: cover\n    title: true\n",
-            "slide 1 (cover): 'title' must be string",
-        ),
-        ("meta:\n  title: [T]\nslides:\n" + SLIDE, "meta: 'title' must be string"),
-        ("meta: T\nslides:\n" + SLIDE, "deck: 'meta' must be map"),
-        ("meta:\n  title: T\nslides:\n  - cover\n", "slide 1: 'slide' must be map"),
-        ("- a\n- b\n", "deck: 'deck' must be map"),
-        ("meta: [unclosed\n", "not valid YAML"),
-        (
-            "meta:\n  title: T\n  style: x\nslides:\n" + SLIDE,
-            f"deck.yaml: meta.style 'x' is unknown; known styles: {STYLE_NAMES}",
-        ),
-        (
-            "meta:\n  title: T\n  style: [x]\nslides:\n" + SLIDE,
-            "meta: 'style' must be string",
-        ),
-    ],
-    ids=[
-        "empty title",
-        "no meta",
-        "no slides",
-        "empty slides",
-        "slides not a list",
-        "unknown top-level key",
-        "unknown meta key",
-        "unknown slide key",
-        "unknown pattern",
-        "no pattern",
-        "pattern not a string",
-        "no slide title",
-        "slide title not a string",
-        "meta title not a string",
-        "meta not a mapping",
-        "slide not a mapping",
-        "deck not a mapping",
-        "invalid yaml",
-        "unknown style",
-        "style not a string",
-    ],
-)
-def test_an_invalid_deck_fails_naming_the_field_and_writes_nothing(
-    deck_text: str, message: str, capsys: pytest.CaptureFixture[str]
-) -> None:
-    code, files = build_text(deck_text)
-
-    assert code == 1
-    assert files.writes == {}
-    err = capsys.readouterr().err
-    assert err.startswith("deck.yaml: ")
-    assert message in err
-
-
 # One command line: `pitch <verb>`; the first build command stays as another name for it.
 
 
@@ -255,22 +150,6 @@ def test_a_built_deck_holds_every_style_and_starts_in_meta_style() -> None:
         (f.name, f.light, f.dark) for f in STYLES.families
     ]
     assert looks["start"] == {"family": "neutral", "mode": "light"}
-
-
-def test_the_page_script_switches_family_mode_and_url_parameter() -> None:
-    page = styled("atw-deep-water")
-    script = page.split("<script>")[1]
-
-    assert "s: () => setStyle(nextFamily(), mode)" in script
-    assert "m: () => setStyle(family, mode === 'dark' ? 'light' : 'dark')" in script
-    assert "e.key.toLowerCase()" in script
-    assert "new URLSearchParams(location.search)" in script
-    assert "params.get('style')" in script and "params.get('mode')" in script
-    assert "document.documentElement.dataset.style = f[m]" in script
-    assert "location.reload" not in script and "innerHTML" not in script
-    # The look keys sit behind the same guard as navigation: modifiers and typing.
-    guard = script.index("typing(e.target)) return;")
-    assert guard < script.index("looksKeys[e.key.toLowerCase()]")
 
 
 def test_slide_markup_is_identical_whichever_style_the_deck_starts_in() -> None:

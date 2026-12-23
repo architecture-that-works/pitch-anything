@@ -1,6 +1,8 @@
-"""A PowerPoint file is checked before it is sent (``pitch preflight``): one line per finding
-with its slide, the media, hidden slides, fonts and storyline, an exit code from the one
-severity table, and the file left as it was. Every .pptx is invented and built here (ADR-009)."""
+"""A PowerPoint file is checked before it is sent (``pitch preflight``), on a .pptx held in
+memory: the facts each rule reads are read from the file, the exit code follows the one severity
+table with the size limit, lock file and purpose handed to the rules, and an unreadable file is
+one line. The rules are rows of test_pptx_preflight_unit.py; the file left as it was is proved
+in test_pitch_verbs.py. Every .pptx is invented and built here (ADR-009)."""
 
 import io
 import re
@@ -14,6 +16,7 @@ from pptx.util import Inches
 
 from src.cli import main
 from src.config import Settings
+from src.preflight.rules import SEVERITY, Rule
 from tests.app.building import FakeFiles
 from tests.app.pptx_factory import (
     PICTURE,
@@ -187,141 +190,78 @@ CLEAN = (
 )
 
 
-def test_a_too_long_title_is_the_one_error_and_both_titles_make_the_storyline(
-    preflight: Any,
-) -> None:
-    code, lines = preflight(deck(slide(LONG_TITLE, words(10)), CLEAN[1]))
-    assert findings(lines) == [
-        f"slide 1: error title-too-long: the title has 17 words, more than 15: {LONG_TITLE!r}"
-    ]
-    assert section(lines, "storyline") == [
-        f"  {LONG_TITLE}",
-        "  Two new piers carry the growth",
-    ]
-    assert code == 1
-
-
-def test_a_file_with_four_problems_gives_exactly_those_four_findings(
-    preflight: Any,
-) -> None:
+def test_a_file_s_facts_are_read_into_its_findings_and_sections(preflight: Any) -> None:
+    """Each fact a rule reads, read from a .pptx: titles and a subtitle, words, the master's
+    footer label, a picture's alt text, a typeface and a hidden slide. The rules themselves are
+    rows of test_pptx_preflight_unit.py."""
     data = deck(
         slide(LONG_TITLE, words(10)),
         slide("The north pier carries most of the traffic", words(90)),
         slide("The south pier opens a week later", words(10)),
         slide("Visitors stay longer near the water", words(10), alt=""),
-        slide("We ask for a third pier by autumn", words(10)),
+        slide("We ask for a third pier", font="Mono Invented"),
+        slide("Lakeview harbour grew", subtitle="Two piers at dusk"),
+        hidden(slide("Backup figures per pier", words(200))),
     )
     code, lines = preflight(on_second_master(data, 3, "Public"))
-    assert [
-        line.split(":")[0] + ":" + line.split(":")[1] for line in findings(lines)
-    ] == [
-        "slide 1: error title-too-long",
-        "slide 2: error words-over-budget",
-        "slide 3: error master-label-differs",
-        "slide 4: warning picture-no-alt",
+    assert [line.split(": ")[:2] for line in findings(lines)] == [
+        ["slide 1", "error title-too-long"],
+        ["slide 2", "error words-over-budget"],
+        ["slide 3", "error master-label-differs"],
+        ["slide 4", "warning picture-no-alt"],
     ]
     assert "'Public'" in findings(lines)[2]
     assert "98 words, over the briefing budget of 70" in findings(lines)[1]
-    assert code == 1
-
-
-def test_a_clean_file_gives_no_finding_and_exits_0(preflight: Any) -> None:
-    code, lines = preflight(deck(*CLEAN))
-    assert findings(lines) == []
-    assert section(lines, "fonts") == ["none"]  # the theme's own font is not listed
+    assert section(lines, "hidden") == ["7"]
+    assert section(lines, "fonts") == ["Mono Invented"]  # the theme's own is not listed
     assert section(lines, "media")[0].startswith("  ppt/media/image")
-    assert code == 0
-
-
-def test_a_non_theme_font_is_listed_once(preflight: Any) -> None:
-    data = deck(
-        slide("Lakeview harbour doubled its visitors", font="Mono Invented"),
-        slide("Two new piers carry the growth", font="Mono Invented"),
-    )
-    code, lines = preflight(data)
-    assert section(lines, "fonts") == ["Mono Invented"]
-    assert code == 0
-
-
-def test_a_size_limit_below_the_file_s_size_warns_naming_both_sizes(
-    preflight: Any,
-) -> None:
-    data = deck(*CLEAN)
-    code, lines = preflight(data, limit=0.01)
-    size = f"{len(data) / (1024 * 1024):.2f} MB"
-    assert findings(lines) == [
-        f"file: warning file-too-large: the file is {size}, over the limit of 0.01 MB"
-    ]
-    assert code == 0
-
-
-def test_a_lock_file_beside_it_is_an_error(preflight: Any) -> None:
-    lock = PPTX.with_name("~$" + PPTX.name)
-    code, lines = preflight(deck(*CLEAN), extra={lock: b"owner"})
-    assert findings(lines) == [
-        (
-            "file: error file-locked: ~$harbour.pptx is beside it: the file is open in "
-            "PowerPoint, maybe unsaved"
-        )
-    ]
-    assert code == 1
-
-
-def test_a_hidden_slide_is_listed_and_its_words_not_counted(preflight: Any) -> None:
-    data = deck(CLEAN[0], hidden(slide("Backup figures per pier", words(200))))
-    code, lines = preflight(data)
-    assert findings(lines) == []
-    assert section(lines, "hidden") == ["2"]
-    assert code == 0
-
-
-def test_the_purpose_sets_the_word_budget(preflight: Any) -> None:
-    data = deck(slide("The north pier carries most of the traffic", words(100)))
-    assert preflight(data)[0] == 1
-    code, lines = preflight(data, "--purpose", "reference")
-    assert (code, findings(lines)) == (0, [])
-
-
-def test_a_subtitle_is_shown_under_its_title_and_held_to_the_title_rules(
-    preflight: Any,
-) -> None:
-    data = deck(slide("Lakeview harbour grew", subtitle=LONG_TITLE), CLEAN[1])
-    code, lines = preflight(data)
-    assert findings(lines) == [
-        f"slide 1: error title-too-long: the subtitle has 17 words, more than 15: {LONG_TITLE!r}"
-    ]
-    assert section(lines, "storyline")[:2] == [
+    assert section(lines, "storyline")[5:7] == [
         "  Lakeview harbour grew",
-        f"    {LONG_TITLE}",
+        "    Two piers at dusk",
     ]
     assert code == 1
 
 
-def test_a_subtitle_is_checked_when_its_slide_has_no_title(preflight: Any) -> None:
-    data = deck(slide(None, subtitle=LONG_TITLE), CLEAN[1])
-    code, lines = preflight(data)
-    assert findings(lines) == [
-        "slide 1: error title-missing: the slide has no title",
-        f"slide 1: error title-too-long: the subtitle has 17 words, more than 15: {LONG_TITLE!r}",
-    ]
-    assert code == 1
+LOCK = PPTX.with_name("~$" + PPTX.name)
+SLIDE_OF_100 = slide("The north pier carries most of the traffic", words(100))
 
 
-def test_missing_repeated_and_colon_titles_are_found(preflight: Any) -> None:
-    data = deck(
-        slide(None, words(5)),
-        slide("Piers: north: south", words(5)),
-        slide("Piers: north: south.", words(5)),
-    )
-    code, lines = preflight(data)
-    assert [line.split(": ")[1] for line in findings(lines)] == [
-        "error title-missing",
-        "warning title-colons",
-        "warning title-repeated",
-        "warning title-colons",
+# The exit code follows the one severity table, and the command hands the rules the size limit
+# setting, the lock file beside the file and the purpose it is given.
+@pytest.mark.parametrize(
+    ("data", "given", "rule", "code"),
+    [
+        (deck(*CLEAN), {}, None, 0),
+        (deck(*CLEAN), {"limit": 0.01}, "file-too-large", 0),
+        (deck(*CLEAN), {"extra": {LOCK: b"owner"}}, "file-locked", 1),
+        (deck(SLIDE_OF_100), {}, "words-over-budget", 1),
+        (deck(SLIDE_OF_100), {"options": ("--purpose", "reference")}, None, 0),
+    ],
+    ids=[
+        "a clean file",
+        "a size over the limit setting",
+        "a lock file beside it",
+        "over the default purpose's budget",
+        "within the given purpose's budget",
+    ],
+)
+def test_the_exit_code_follows_the_severity_of_the_findings(
+    preflight: Any,
+    data: bytes,
+    given: dict[str, Any],
+    rule: Rule | None,
+    code: int,
+) -> None:
+    """``given`` is the command's options, the size limit setting or the files beside it."""
+    given = dict(given)
+    exit_code, lines = preflight(data, *given.pop("options", ()), **given)
+
+    rules = [
+        re.sub(r"^(?:file|slide \d+): \w+ ([a-z-]+):.*", r"\1", f)
+        for f in findings(lines)
     ]
-    assert section(lines, "storyline")[0] == "  (no title)"
-    assert code == 1
+    assert rules == ([] if rule is None else [rule])
+    assert exit_code == code == (1 if rule and SEVERITY[rule] == "error" else 0)
 
 
 @pytest.mark.parametrize(

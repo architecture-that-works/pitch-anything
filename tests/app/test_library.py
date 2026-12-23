@@ -1,15 +1,14 @@
-"""The slide library (src/library/, src/deck/library.py, src/deck/uses.py): default slides a deck
-names with ``use: <kind>/<variant>``, setting only the fields it changes, and the default deck
-that uses every entry that is not an open slide once and every layout at least once except the
-always-open ``brief``, so it carries no working mark. A new entry or layout is covered by adding
-its file; nothing here names one."""
+"""The slide library's commands (src/deck/library_command.py, src/cli.py): a library that cannot
+load stops every command, and ``pitch library add`` lifts a slide of a checked deck into a new
+entry with one ``use`` line, or writes nothing and says why. How a ``use:`` slide resolves and
+the default deck's use of every entry and layout are unit rows of test_library_unit.py. A new
+entry or layout is covered by adding its file; nothing here names one."""
 
 from typing import Any
 
 import pytest
 import yaml
-from building import DECK, OUT, FakeFiles, build_text, sections
-from markupsafe import escape
+from building import DECK, OUT, FakeFiles, sections
 
 from src.cli import main
 from src.deck.library import (
@@ -25,32 +24,19 @@ pytestmark = pytest.mark.integration
 LIBRARY = load_library(FileSystem())
 
 
-# The tracer: one entry, one deck slide naming it.
-
-
-def test_a_use_slide_shows_its_own_text_and_the_entry_s_other_fields() -> None:
-    deck = (
-        "meta: {title: T}\nslides:\n  - use: hook/two-line-statement\n    text: Ours.\n"
-    )
-
-    code, files = build_text(deck)
-
-    assert code == 0
-    (section,) = sections(files.writes[OUT])
-    assert "Ours." in section
-    assert str(escape(LIBRARY["hook/two-line-statement"].slide["sub"])) in section
-    assert LIBRARY["hook/two-line-statement"].slide["text"] not in section
-
-
-# The default deck: every entry that is not an open slide once, every layout at least once
-# except `brief`.
-
-
 # The `library` command.
 
 
 @pytest.mark.parametrize(
-    "verb", [["build", str(DECK)], ["check", str(DECK)], ["library"]]
+    "verb",
+    [
+        ["build", str(DECK)],
+        ["check", str(DECK)],
+        ["library"],
+        ["library", "add", str(DECK), "--slide", "1", "--as", "hook/x"]
+        + ["--title", "A line", "--when", "Any time."],
+    ],
+    ids=["build", "check", "library", "library add"],
 )
 def test_a_library_that_cannot_load_stops_every_command(
     verb: list[str], capsys: pytest.CaptureFixture[str]
@@ -60,7 +46,7 @@ def test_a_library_that_cannot_load_stops_every_command(
 
     assert main(verb, files) == 1
     assert capsys.readouterr().err.startswith("library entry hook/cover-with-mark: ")
-    assert files.writes == {}
+    assert (files.writes, files.binary) == ({}, {})
 
 
 # `pitch library add`: a slide of a checked deck becomes a default slide in one step, or the
@@ -151,7 +137,6 @@ def test_a_new_kind_s_line_goes_at_the_end_of_the_slides() -> None:
 
 
 DRAFT = "{pattern: statement, text: A., status: draft, owner: The deck team}"
-REVIEW = "{pattern: statement, text: A., status: review}"
 BRIEF_SLIDE = "{pattern: brief, owner: The deck team, title: T, asks: [One], due: Soon}"
 SPLIT = "{pattern: split, title: T, visual: {kind: image, src: shot.png}}"
 JOURNEY = (
@@ -180,13 +165,28 @@ TITLED = ("--when", "Any time.", "--title")
         (deck_of(LIFTED), (0, "hook/x"), "deck.yaml: has no slide 0"),
         (deck_of(BRIEF_SLIDE), (1, "hook/x"), "slide 1 is open (brief); finish it"),
         (deck_of(DRAFT), (1, "hook/x"), "slide 1 is open (draft)"),
-        (deck_of(REVIEW), (1, "hook/x"), "slide 1 is open (review)"),
         (deck_of("{use: demo/live-clip}"), (1, "demo/x"), f"slide 1: poster {LOCAL}"),
         (deck_of(SPLIT), (1, "demo/x"), f"slide 1: visual.src {LOCAL}"),
         (
             deck_of("{pattern: statement, text: A., station: Ours}", meta=JOURNEY),
             (1, "hook/x"),
             "default deck: slide 6 (statement): unknown station 'Ours'",
+        ),
+        (
+            deck_of("{use: hook/nothing}", "{use: hook/neither}"),
+            (1, "hook/x"),
+            (
+                "deck.yaml: slide 1: unknown use 'hook/nothing'",
+                "deck.yaml: slide 2: unknown use 'hook/neither'",
+            ),
+        ),
+        (
+            deck_of("{pattern: statement, text: A., txt: B.}", "{pattern: statement}"),
+            (1, "hook/x"),
+            (
+                "deck.yaml: slide 1 (statement): unknown field 'txt'",
+                "deck.yaml: slide 2 (statement): 'text' is required",
+            ),
         ),
     ],
     ids=[
@@ -199,17 +199,18 @@ TITLED = ("--when", "Any time.", "--title")
         "no such slide",
         "slide zero",
         "a brief",
-        "a draft",
-        "a review",
+        "a draft or a review",
         "a local poster",
         "a local picture",
         "a default deck that fails the check",
+        "a deck with unknown uses",
+        "a deck with check findings",
     ],
 )
-def test_a_refused_add_writes_nothing_and_says_why_in_one_line(
+def test_a_refused_add_writes_nothing_and_says_why_in_one_line_each(
     deck: str,
     call: tuple[Any, ...],
-    said: str,
+    said: str | tuple[str, ...],
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     files = FakeFiles({DECK: deck})
@@ -217,46 +218,7 @@ def test_a_refused_add_writes_nothing_and_says_why_in_one_line(
     assert add(files, *call) == 1
 
     lines = capsys.readouterr().err.splitlines()
-    assert len(lines) == 1 and said in lines[0], lines
-    assert (files.writes, files.binary) == ({}, {})
-
-
-@pytest.mark.parametrize(
-    ("slides", "expected"),
-    [
-        (
-            ("{use: hook/nothing}", "{use: hook/neither}"),
-            ["slide 1: unknown use 'hook/nothing'", "slide 2: unknown use"],
-        ),
-        (
-            ("{pattern: statement, txt: A.}", "{pattern: statement}"),
-            ["slide 1 (statement)", "slide 2 (statement)"],
-        ),
-    ],
-    ids=["unknown uses", "check findings"],
-)
-def test_a_deck_with_findings_prints_each_finding_and_writes_nothing(
-    slides: tuple[str, ...],
-    expected: list[str],
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    files = FakeFiles({DECK: deck_of(*slides)})
-
-    assert add(files, 1, "hook/x") == 1
-
-    lines = capsys.readouterr().err.splitlines()
-    assert all(line.startswith("deck.yaml: ") for line in lines)
-    for start in expected:
-        assert any(start in line for line in lines), lines
-    assert (files.writes, files.binary) == ({}, {})
-
-
-def test_add_stops_on_a_library_that_cannot_load(
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    broken = LIBRARY_DIR / "hook" / "cover-with-mark.yaml"
-    files = FakeFiles({broken: "title: [unclosed", DECK: deck_of(LIFTED)})
-
-    assert add(files, 1, "hook/x") == 1
-    assert capsys.readouterr().err.startswith("library entry hook/cover-with-mark: ")
+    expected = (said,) if isinstance(said, str) else said
+    assert len(lines) == len(expected), lines
+    assert all(part in line for part, line in zip(expected, lines, strict=True)), lines
     assert (files.writes, files.binary) == ({}, {})

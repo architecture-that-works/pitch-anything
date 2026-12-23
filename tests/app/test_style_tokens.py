@@ -82,6 +82,23 @@ def low_contrast() -> Style:
     )
 
 
+# Motion is the page's own (ADR-005): no token is named for a duration, an easing or an effect,
+# and no style's resolved value names one.
+MOTION_WORD = re.compile(r"motion|transition|animation|duration|ease")
+
+
+@pytest.mark.parametrize(
+    "style", sorted(load_styles(FileSystem()).styles), ids=lambda name: name
+)
+def test_no_style_token_sets_a_duration_easing_or_effect(style: str) -> None:
+    resolved = resolve_tokens(load_styles(FileSystem()).get(style)).values
+
+    for token in (*TOKENS, *OPTIONAL_TOKENS, *resolved):
+        assert MOTION_WORD.search(token) is None, token
+    for value in resolved.values():
+        assert MOTION_WORD.search(str(value)) is None, value
+
+
 def test_compositing_and_contrast_follow_wcag() -> None:
     assert over("#000000", 0.5, "#FFFFFF") == "#808080"
     assert over("#123456", 1.0, "#FFFFFF") == "#123456"

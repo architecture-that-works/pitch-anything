@@ -351,28 +351,39 @@ def test_a_broken_contract_is_a_definition_error(text: str, error: str) -> None:
         layout_model("demo", declared.fields, declared.budget, declared.fit)
 
 
-def test_two_unknown_keys_in_a_layout_map_are_unknown_keys() -> None:
-    model = layout_model(
-        "demo", [{"name": "link", "type": "map", "keys": ["href"], "use": "u"}]
+REQUIRED_LIST = {"name": "x", "type": "list", "required": True, "use": "u"}
+NUMBERS = {"name": "x", "type": "list", "items": "number", "use": "u"}
+LINK = {"name": "x", "type": "map", "keys": ["href"], "use": "u"}
+
+
+# A field kind's check on one value of field ``x``: the finding's field, code and a part of its
+# message, or None when the value passes.
+@pytest.mark.parametrize(
+    ("spec", "value", "found"),
+    [
+        (LINK, {"href": "a", "rel": "b", "y": 1}, ("x", "unknown-key", "'rel', 'y'")),
+        (REQUIRED_LIST, None, ("x", "missing-field", "'x' is required")),
+        (REQUIRED_LIST, [], ("x", "missing-field", "'x' is required")),
+        (NUMBERS, [1, 2.5], None),
+        (NUMBERS, [1, "2"], ("x[2]", "bad-type", "number")),
+    ],
+    ids=[
+        "two unknown keys in a map",
+        "a required list absent",
+        "a required list empty",
+        "a list of whole and decimal numbers",
+        "text in a list of numbers",
+    ],
+)
+def test_a_field_kind_takes_its_values_and_names_what_is_wrong(
+    spec: dict[str, Any], value: Any, found: tuple[str, str, str] | None
+) -> None:
+    findings = check_deck(_one(value), {"demo": layout_model("demo", [spec])})
+
+    assert [(f.field, f.code) for f in findings] == (
+        [] if found is None else [found[:2]]
     )
-    deck = _one(None)
-    deck["slides"][0] = {"pattern": "demo", "link": {"href": "a", "rel": "b", "x": 1}}
-
-    (finding,) = check_deck(deck, {"demo": model})
-
-    assert (finding.field, finding.code) == ("link", "unknown-key")
-    assert "'rel', 'x'" in finding.message
-
-
-@pytest.mark.parametrize("value", [None, []], ids=["absent", "empty"])
-def test_a_required_list_field_counts_an_empty_list_as_missing(value: Any) -> None:
-    model = layout_model(
-        "demo", [{"name": "x", "type": "list", "required": True, "use": "u"}]
-    )
-
-    (finding,) = check_deck(_one(value), {"demo": model})
-
-    assert (finding.field, finding.code) == ("x", "missing-field")
+    assert found is None or found[2] in findings[0].message
 
 
 def test_items_min_and_max_make_a_bounded_list_of_text_or_records() -> None:
@@ -418,18 +429,6 @@ def test_items_min_and_max_make_a_bounded_list_of_text_or_records() -> None:
     ok["slides"][0] = {"pattern": "demo", "rows": [{"left": "a"}]}
     (finding,) = check_deck(ok, {"demo": model})
     assert finding.message == "slide 1 (demo): 'rows' must have at least 2 items"
-
-
-def test_a_list_of_numbers_takes_decimals_and_whole_numbers_but_no_text() -> None:
-    spec = {"name": "points", "type": "list", "items": "number", "use": "u"}
-    model = layout_model("demo", [spec])
-    deck = {"meta": {"title": "T"}, "slides": [{"pattern": "demo", "points": [1, 2.5]}]}
-    assert check_deck(deck, {"demo": model}) == []
-
-    deck["slides"][0]["points"] = [1, "2"]
-    (finding,) = check_deck(deck, {"demo": model})
-
-    assert (finding.field, finding.code) == ("points[2]", "bad-type")
 
 
 def test_a_layout_file_carries_its_css_in_a_style_block_kept_out_of_the_slide() -> None:

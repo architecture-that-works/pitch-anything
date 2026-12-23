@@ -3,6 +3,7 @@ holding the package, its fallbacks, and the editable folder a distribution point
 
 import json
 from importlib.metadata import PackageNotFoundError, distribution
+from typing import Any
 
 import pytest
 
@@ -21,32 +22,34 @@ class _FakeDistribution:
         return self._direct_url if filename == "direct_url.json" else None
 
 
-def test_identity_of_an_installed_package_comes_from_the_distribution_holding_it(
-    monkeypatch: pytest.MonkeyPatch,
+def _not_found() -> None:
+    raise PackageNotFoundError(src.main._PACKAGE)
+
+
+# Where the name and version come from: the distribution holding the package, else the package
+# itself at v0.0.0, whether no distribution provides it or the lookup raises.
+@pytest.mark.parametrize(
+    ("lookups", "identity"),
+    [
+        (
+            {"packages_distributions": lambda: {src.main._PACKAGE: ["pytest"]}},
+            lambda: ("pytest", f"v{distribution('pytest').version}"),
+        ),
+        (
+            {"packages_distributions": dict, "distributions": list},
+            lambda: (src.main._PACKAGE, "v0.0.0"),
+        ),
+        ({"_own_distribution": _not_found}, lambda: (src.main._PACKAGE, "v0.0.0")),
+    ],
+    ids=["an installed distribution", "no distribution", "the lookup raises"],
+)
+def test_the_identity_comes_from_the_distribution_holding_the_package(
+    lookups: dict[str, Any], identity: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(
-        src.main, "packages_distributions", lambda: {src.main._PACKAGE: ["pytest"]}
-    )
-    assert src.main._identity() == ("pytest", f"v{distribution('pytest').version}")
+    for name, value in lookups.items():
+        monkeypatch.setattr(src.main, name, value)
 
-
-def test_identity_falls_back_to_the_package_when_no_distribution_provides_it(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setattr(src.main, "packages_distributions", dict)
-    monkeypatch.setattr(src.main, "distributions", list)
-    name, version = src.main._identity()
-    assert (name, version) == (src.main._PACKAGE, "v0.0.0")
-
-
-def test_identity_fallback_when_the_lookup_raises(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    def raise_not_found() -> None:
-        raise PackageNotFoundError(src.main._PACKAGE)
-
-    monkeypatch.setattr(src.main, "_own_distribution", raise_not_found)
-    assert src.main._identity() == (src.main._PACKAGE, "v0.0.0")
+    assert src.main._identity() == identity()
 
 
 @pytest.mark.parametrize(

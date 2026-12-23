@@ -41,16 +41,19 @@ def test_root_shows_the_installed_projects_name_and_version(
     assert f"{meta['Name']} v{meta['Version']}" in body
 
 
-def test_healthz_returns_ok(live_server: tuple[HTTPServer, int]) -> None:
+@pytest.mark.parametrize(
+    ("path", "status", "body"),
+    [("/healthz", 200, "ok"), ("/unknown", 404, None)],
+    ids=["healthz", "an unknown path"],
+)
+def test_a_route_answers_with_its_status(
+    live_server: tuple[HTTPServer, int], path: str, status: int, body: str | None
+) -> None:
     _, port = live_server
-    with urlopen(f"http://127.0.0.1:{port}/healthz") as resp:
-        assert resp.status == 200
-        body = resp.read().decode()
-    assert body == "ok"
+    try:
+        with urlopen(f"http://127.0.0.1:{port}{path}") as resp:
+            answered, text = resp.status, resp.read().decode()
+    except HTTPError as err:
+        answered, text = err.code, None
 
-
-def test_unknown_path_returns_404(live_server: tuple[HTTPServer, int]) -> None:
-    _, port = live_server
-    with pytest.raises(HTTPError) as exc_info:
-        urlopen(f"http://127.0.0.1:{port}/unknown")
-    assert exc_info.value.code == 404
+    assert (answered, text) == (status, body)

@@ -19,6 +19,7 @@ The same layouts' PowerPoint drawings are in test_powerpoint*.py, their contract
 test_layout_rules.py, and the cases that build into a temporary folder in
 test_layout_rendering_system.py."""
 
+import functools
 import re
 from pathlib import Path
 from typing import Any
@@ -30,6 +31,7 @@ from building import (
     CANVAS_BOX,
     OUT,
     build_text,
+    example,
     example_text,
     sections,
 )
@@ -516,3 +518,181 @@ def test_the_tabs_are_pills_the_chosen_filled_and_the_panel_full_width() -> None
     chosen = finish_rule(css, ".tabs-label:nth-child(5)")
     assert "background: var(--accent);" in chosen and "color: var(--bg);" in chosen
     assert "max-width" not in finish_rule(css, ".tabs-panel")
+
+
+# Motion marks (#34, #92, ADR-005): what a slide carries for the page to move — numbers that
+# count up (on a stage slide), entries in sequence, build steps in the deck's order, the
+# entrances of the opening and closing slides, a terminal typed in turn — with the final state
+# as the built text. The page's script that reads them is not tested (ADR-012).
+
+MOTION = """\
+meta:
+  title: Moving pitch
+{meta}slides:
+  - pattern: stats
+    title: What we measured
+{profile}    stats:
+      - {{value: 40, suffix: "%", label: faster builds}}
+      - {{value: 2.5, prefix: "~", suffix: s, label: to build a deck}}
+  - pattern: timeline
+    title: How we got here
+    events:
+      - {{when: "2024", title: First draft}}
+      - {{when: "2025", title: Prototype}}
+      - {{when: "2026", title: Rebuild}}
+"""
+STAGE = "    profile: stage-keynote\n"
+OPENERS = """\
+meta:
+  title: Opening numbers
+slides:
+  - {pattern: bignum, profile: stage-keynote, value: 3, decimals: 1, prefix: "~", suffix: x,
+     label: faster to the first user}
+  - {pattern: bignum, value: 2.5, label: weeks to ship}
+  - pattern: profile
+    profile: stage-keynote
+    name: Alex Doe
+    role: Engineer
+    proof:
+      - {value: 120, suffix: "+", label: services moved}
+"""
+ENTRANCES = """\
+meta:
+  title: Entrances
+slides:
+  - {pattern: cover, title: Opening}
+  - {pattern: statement, text: One line.}
+  - {pattern: quote, text: Their words.}
+  - {pattern: closing, title: The last word}
+  - {pattern: chapter, title: A part}
+  - {pattern: stats, title: Numbers, stats: [{value: 1, label: one}]}
+"""
+STEPS = r"(?s)<li data-step>.*?<h3>(.*?)</h3>"
+PIPELINE = r'(?s)<li class="pipeline-stage[^"]*" data-step>.*?<p class="pipeline-name">(.*?)</p>'
+ENTRANCE = r'data-entrance="(\w+)"'
+TYPED = r'class="term-line term-(cmd|out)" data-entrance="(\w+)" data-type="(\d)"'
+
+
+@functools.cache
+def _motion_page(deck_text: str) -> tuple[str, ...]:
+    code, files = build_text(deck_text)
+    assert code == 0
+    return tuple(sections(files.writes[OUT]))
+
+
+def _example_slide(name: str) -> str:
+    (section,) = _motion_page(example_text(name))
+    return section
+
+
+@pytest.mark.parametrize(
+    ("slide", "mark", "marks"),
+    [
+        (
+            lambda: _motion_page(MOTION.format(meta="", profile=STAGE))[0],
+            r'<p class="stat-num"[^>]*>[^<]*</p>',
+            [
+                '<p class="stat-num" data-count="40" data-suffix="%">40%</p>',
+                '<p class="stat-num" data-count="2.5" data-prefix="~" data-suffix="s">~2.5s</p>',
+            ],
+        ),
+        (
+            lambda: _motion_page(MOTION.format(meta="", profile=STAGE))[0],
+            r'class="stat" data-enter="(\d)"',
+            ["0", "1"],
+        ),
+        (
+            lambda: _motion_page(MOTION.format(meta="", profile="    profile: exec-brief\n"))[0],
+            r'data-profile="([\w-]+)"',
+            ["exec-brief"],
+        ),
+        (
+            lambda: _motion_page(MOTION.format(meta="  " + STAGE.lstrip(), profile=""))[0],
+            r'data-profile="([\w-]+)"',
+            ["stage-keynote"],
+        ),
+        (
+            lambda: _motion_page(MOTION.format(meta="", profile=""))[0],
+            r'data-profile="([\w-]+)"|data-count="(40)"',
+            [("", "40")],
+        ),
+        (
+            lambda: _motion_page(OPENERS)[0],
+            r'data-profile="([\w-]+)"|(<p class="bignum-num"[^>]*>[^<]*</p>)',
+            [
+                ("stage-keynote", ""),
+                ("", ('<p class="bignum-num" style="--chars: 5" data-count="3.0" '
+                 'data-prefix="~" data-suffix="x">~3.0x</p>')),
+            ],
+        ),
+        (
+            lambda: _motion_page(OPENERS)[1],
+            r'data-profile="([\w-]+)"|(<p class="bignum-num"[^>]*>[^<]*</p>)',
+            [("", '<p class="bignum-num" style="--chars: 3" data-count="2.5">2.5</p>')],
+        ),
+        (
+            lambda: _motion_page(OPENERS)[2],
+            r'<b data-count[^>]*>[^<]*</b>',
+            ['<b data-count="120" data-suffix="+">120+</b>'],
+        ),
+        (
+            lambda: _motion_page(MOTION.format(meta="", profile=STAGE))[1],
+            STEPS,
+            ["First draft", "Prototype", "Rebuild"],
+        ),
+        (
+            lambda: _example_slide("pipeline"),
+            PIPELINE,
+            [stage["name"] for stage in example("pipeline")["slides"][0]["stages"]],
+        ),
+        (
+            lambda: _example_slide("objections"),
+            r"<[^>]* data-step>",
+            ['<div class="objections-a" data-step>'] * 2,
+        ),
+        (lambda: _example_slide("options"), r"<[^>]* data-step>[^<]*", ['<em class="options-badge" data-step>Recommended']),
+        (
+            lambda: _example_slide("checklist"),
+            r"<span data-meter-count>([^<]*)</span>|(<[^>]* data-step>)",
+            [("4 of 4", "")] + [("", '<li class="checklist-item" data-step>')] * 4,
+        ),
+        (lambda: _motion_page(ENTRANCES)[0], ENTRANCE, ["blur"]),
+        (lambda: _motion_page(ENTRANCES)[1], ENTRANCE, ["blur"]),
+        (lambda: _motion_page(ENTRANCES)[2], ENTRANCE, ["zoom"]),
+        (lambda: _motion_page(ENTRANCES)[3], ENTRANCE, ["blur"]),
+        (lambda: _motion_page(ENTRANCES)[4], ENTRANCE, []),
+        (lambda: _motion_page(ENTRANCES)[5], ENTRANCE, []),
+        (
+            lambda: _example_slide("terminal"),
+            TYPED,
+            [("cmd", "type", "0"), ("out", "after", "0"), ("cmd", "type", "1"),
+             ("out", "after", "1"), ("cmd", "type", "2"), ("out", "after", "2")],
+        ),
+    ],
+    ids=[
+        "stats numbers count up showing their final value",
+        "stats enter in sequence",
+        "the slide's profile gates the count-up",
+        "else the deck's profile",
+        "no profile still counts the number",
+        "a bignum on a stage slide",
+        "a bignum without decimals or profile",
+        "a profile's proof counts up",
+        "timeline events are steps in deck order",
+        "pipeline stages are steps in deck order",
+        "objection answers are steps",
+        "the recommended option's badge is the one step",
+        "each check is a step and the meter is full as built",
+        "the cover's title blurs in",
+        "the statement blurs in",
+        "the quote's mark zooms",
+        "the closing's title blurs in",
+        "a chapter has no entrance",
+        "stats have no entrance",
+        "a terminal types each command then shows its output",
+    ],
+)  # fmt: skip
+def test_a_slide_carries_the_motion_marks_of_its_layout(
+    slide: Any, mark: str, marks: list[Any]
+) -> None:
+    assert re.findall(mark, slide()) == marks

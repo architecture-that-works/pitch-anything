@@ -6,16 +6,18 @@ from pathlib import Path
 from typing import Any, get_args
 
 import pytest
+from building import DECK, FakeFiles
 from jsonschema import Draft202012Validator
 
 from src.deck.check import check_deck
 from src.deck.layouts import load_layouts, models
 from src.deck.library import DEFAULT_DECK, load_library
-from src.deck.loader import read_deck
+from src.deck.loader import read_deck, start_style, to_deck
 from src.deck.schema import build_deck_schema
-from src.deck.structure import Status
+from src.deck.structure import DeckError, Status
 from src.deck.uses import resolve_uses
 from src.files import FileSystem
+from src.styles.registry import load_styles
 from src.styles.retired import RETIRED_STYLES
 
 pytestmark = pytest.mark.unit
@@ -74,43 +76,129 @@ def test_a_value_outside_the_allowed_list_names_the_allowed_values() -> None:
     )
 
 
+COVER = {"pattern": "cover", "title": "A"}
+KNOWN = f"known patterns: {', '.join(sorted(LAYOUTS))}"
+
+
+def _deck(meta: Any = None, slides: Any = None, **extra: Any) -> dict[str, Any]:
+    """A deck of one cover titled T, with ``meta`` and ``slides`` in place of its own."""
+    return {"meta": meta or {"title": "T"}, "slides": slides or [COVER], **extra}
+
+
+# One row per class of finding on the shape of a deck: missing, wrong type, unknown field and
+# unknown pattern, at the deck, its meta and a slide. The command's refusal of such a deck is
+# test_build.py's test_a_deck_without_meta_title_fails_and_writes_nothing.
 @pytest.mark.parametrize(
-    ("deck", "code", "field"),
+    ("deck", "code", "field", "message"),
     [
-        ([1], "bad-type", "deck"),
-        ({"meta": {"title": "T"}}, "missing-field", "slides"),
-        ({"meta": {"title": "T"}, "slides": [], "extra": 1}, "unknown-field", "extra"),
-        ({"meta": {"title": "T"}, "slides": [], "x": 1}, "missing-field", "slides"),
-        ({"meta": {"title": "T"}, "slides": "cover"}, "bad-type", "slides"),
+        ([1], "bad-type", "deck", "deck: 'deck' must be map"),
+        ({"slides": [COVER]}, "missing-field", "meta", "deck: 'meta' is required"),
+        ({"meta": {"title": "T"}}, "missing-field", "slides", "deck: 'slides' is required"),
+        (_deck() | {"slides": []}, "missing-field", "slides", "deck: 'slides' is required"),
+        (_deck(extra=1), "unknown-field", "extra", "deck: unknown field 'extra'"),
+        (_deck(slides="cover"), "bad-type", "slides", "deck: 'slides' must be list"),
+        (_deck() | {"meta": "T"}, "bad-type", "meta", "deck: 'meta' must be map"),
+        (_deck({"title": "T", "foo": "nl"}), "unknown-field", "foo", "meta: unknown field 'foo'"),
+        (_deck({"title": "T", "style": ["x"]}), "bad-type", "style", "meta: 'style' must be string"),
+        (_deck(slides=["cover"]), "bad-type", "slide", "slide 1: 'slide' must be map"),
         (
-            {"meta": "T", "slides": [{"pattern": "cover", "title": "A"}]},
-            "bad-type",
-            "meta",
-        ),
-        ({"meta": {"title": "T"}, "slides": ["cover"]}, "bad-type", "slide"),
-        (
-            {"meta": {"title": "T"}, "slides": [{"title": "A"}]},
+            _deck(slides=[{"title": "A"}]),
             "unknown-pattern",
             "pattern",
+            f"slide 1: 'pattern' is required; {KNOWN}",
+        ),
+        (
+            _deck(slides=[{"pattern": "gallery", "title": "A"}]),
+            "unknown-pattern",
+            "pattern",
+            f"slide 1: unknown pattern 'gallery'; {KNOWN}",
+        ),
+        (
+            _deck(slides=[{"pattern": ["cover"], "title": "A"}]),
+            "unknown-pattern",
+            "pattern",
+            f"slide 1: unknown pattern ['cover']; {KNOWN}",
+        ),
+        (
+            _deck(slides=[{**COVER, "source": {"text": "R", "page": 4, "chapter": 2}}]),
+            "unknown-key",
+            "source",
+            "slide 1 (cover): unknown key 'page', 'chapter' in 'source'",
         ),
     ],
     ids=[
         "the deck is a list",
+        "no meta",
         "no slides",
-        "an unknown top-level key",
         "an empty slide list",
+        "an unknown top-level key",
         "slides is text",
         "meta is text",
+        "an unknown meta key",
+        "a meta style that is a list",
         "a slide is text",
         "a slide names no layout",
+        "a slide names an unknown layout",
+        "a layout name that is not text",
+        "two unknown keys in a map",
     ],
-)
+)  # fmt: skip
 def test_a_malformed_deck_is_a_finding_not_a_crash(
-    deck: Any, code: str, field: str
+    deck: Any, code: str, field: str, message: str
 ) -> None:
     findings = check_deck(deck, LAYOUTS)
 
-    assert (code, field) in [(f.code, f.field) for f in findings]
+    assert (code, field, message) in [(f.code, f.field, f.message) for f in findings]
+    assert not SCHEMA.is_valid(deck)
+
+
+# Reading a deck: the file that cannot be read, is not UTF-8 or not YAML is named with the cause.
+
+
+class _Unreadable:
+    """A reader whose one deck raises ``error`` instead of giving its text."""
+
+    def __init__(self, error: Exception) -> None:
+        self.error = error
+
+    def read_text(self, path: Path) -> str:
+        raise self.error
+
+
+@pytest.mark.parametrize(
+    ("source", "message"),
+    [
+        (
+            _Unreadable(FileNotFoundError(2, "No such file or directory")),
+            "deck.yaml: cannot be read (No such file or directory)",
+        ),
+        (
+            _Unreadable(UnicodeDecodeError("utf-8", b"\xe9", 0, 1, "invalid")),
+            "deck.yaml: is not UTF-8 text",
+        ),
+        (FakeFiles({DECK: "meta: [unclosed\n"}), "deck.yaml: not valid YAML ("),
+    ],
+    ids=["cannot be read", "not UTF-8", "not YAML"],
+)
+def test_a_deck_that_cannot_be_read_is_one_error_naming_the_file_and_the_cause(
+    source: Any, message: str
+) -> None:
+    with pytest.raises(DeckError) as raised:
+        read_deck(source, DECK)
+
+    assert str(raised.value).startswith(message)
+
+
+def test_a_meta_style_naming_no_style_is_refused_naming_the_known_styles() -> None:
+    styles = load_styles(FileSystem())
+    deck = to_deck(_deck({"title": "T", "style": "x"}), LAYOUTS)
+
+    with pytest.raises(DeckError) as raised:
+        start_style(deck, styles, DECK)
+
+    assert str(raised.value) == (
+        f"deck.yaml: meta.style 'x' is unknown; known styles: {', '.join(styles.names())}"
+    )
 
 
 @pytest.mark.parametrize(
@@ -131,65 +219,47 @@ def test_a_required_text_field_rejects_empty_and_non_text_values(
     (finding,) = check_deck(deck, LAYOUTS)
 
     assert (finding.slide, finding.field, finding.code) == (1, "title", code)
-
-
-def test_a_text_field_accepts_a_number_and_rejects_a_bool() -> None:
-    deck = {"meta": {"title": 2026}, "slides": [{"pattern": "cover", "title": 3.5}]}
-
-    assert check_deck(deck, LAYOUTS) == []
-    assert SCHEMA.is_valid(deck)
-    deck["meta"]["title"] = True
-    assert [f.code for f in check_deck(deck, LAYOUTS)] == ["bad-type"]
     assert not SCHEMA.is_valid(deck)
 
 
+STATEMENT = {"pattern": "statement", "text": "A"}
+
+
+# Which value a field takes, by its type and its place: a number is text; the footer is text or
+# false in meta and only false on a slide; the mark is a field of the cover (and the closing),
+# not of a statement. ``field`` is the one finding's field, None when the deck passes.
 @pytest.mark.parametrize(
-    ("meta", "slide", "valid"),
+    ("meta", "slide", "field"),
     [
-        ({"footer": "Our line"}, {}, True),
-        ({"footer": False}, {"footer": False}, True),
-        ({"footer": True}, {}, False),
-        ({}, {"footer": True}, False),
-        ({}, {"footer": "Our line"}, False),
+        ({"title": 2026}, {"pattern": "cover", "title": 3.5}, None),
+        ({"title": "T", "footer": "Our line"}, STATEMENT, None),
+        ({"title": "T", "footer": False}, {**STATEMENT, "footer": False}, None),
+        ({"title": "T", "footer": True}, STATEMENT, "footer"),
+        ({"title": "T"}, {**STATEMENT, "footer": True}, "footer"),
+        ({"title": "T"}, {**STATEMENT, "footer": "Our line"}, "footer"),
+        ({"title": "T"}, {**COVER, "mark": False}, None),
+        ({"title": "T"}, {**STATEMENT, "mark": False}, "mark"),
     ],
-    ids=["meta text", "false", "meta true", "slide true", "slide text"],
+    ids=[
+        "a number as text",
+        "footer text in meta",
+        "footer false in both",
+        "footer true in meta",
+        "footer true on a slide",
+        "footer text on a slide",
+        "mark on a cover",
+        "mark on a statement",
+    ],
 )
-def test_footer_is_text_or_false_in_meta_and_only_false_on_a_slide(
-    meta: dict[str, Any], slide: dict[str, Any], valid: bool
+def test_a_field_takes_the_values_its_type_and_place_allow(
+    meta: dict[str, Any], slide: dict[str, Any], field: str | None
 ) -> None:
-    deck = {
-        "meta": {"title": "T", **meta},
-        "slides": [{"pattern": "statement", "text": "A", **slide}],
-    }
+    deck = {"meta": meta, "slides": [slide]}
 
     findings = check_deck(deck, LAYOUTS)
 
-    assert (findings == []) is valid
-    assert [f.field for f in findings] == ([] if valid else ["footer"])
-    assert SCHEMA.is_valid(deck) is valid
-
-
-def test_mark_is_a_field_of_the_cover_and_the_closing_only() -> None:
-    for pattern, title in (("cover", "A"), ("closing", "B"), ("statement", None)):
-        slide = {"pattern": pattern, "mark": False}
-        slide |= {"title": title} if title else {"text": "C"}
-        deck = {"meta": {"title": "T"}, "slides": [slide]}
-
-        assert (check_deck(deck, LAYOUTS) == []) is (pattern != "statement")
-
-
-def test_two_unknown_keys_in_a_source_map_name_both_keys() -> None:
-    source = {"text": "Annual report", "page": 4, "chapter": 2}
-    deck = {"meta": {"title": "T"}, "slides": [{"pattern": "cover", "title": "A"}]}
-    deck["slides"][0]["source"] = source
-
-    (finding,) = check_deck(deck, LAYOUTS)
-
-    assert (finding.slide, finding.field, finding.code) == (1, "source", "unknown-key")
-    assert finding.message == (
-        "slide 1 (cover): unknown key 'page', 'chapter' in 'source'"
-    )
-    assert not SCHEMA.is_valid(deck)
+    assert [f.field for f in findings] == ([] if field is None else [field])
+    assert SCHEMA.is_valid(deck) is (field is None)
 
 
 # A retired style name (src/styles/retired.py, RETIRED_STYLES) is a finding naming its
@@ -230,56 +300,40 @@ def test_the_retired_styles_name_the_design_system_s_themes() -> None:
 # A number that cannot fit its layout (the contract's `fit`): a finding, never a broken slide.
 
 TOO_LONG = FIXTURES / "bignum_too_long.yaml"
-
-
-def test_the_bignum_example_and_default_slide_fit() -> None:
-    example = read_deck(
-        FileSystem(), ROOT / "src" / "layouts" / "bignum" / "example.yaml"
-    )
-    default = {"meta": {"title": "T"}, "slides": [{"use": "metrics/one-big-number"}]}
-    resolved, findings = resolve_uses(default, LIBRARY)
-
-    assert findings == []
-    assert check_deck(example, LAYOUTS) == []
-    assert check_deck(resolved, LAYOUTS) == []
-
-
-# A slide naming a default slide of the library (`use:`), resolved before the strict check.
-
-
-def _hook_entries() -> str:
-    return ", ".join(sorted(n for n in LIBRARY if n.startswith("hook/")))
+BIGNUM = ROOT / "src" / "layouts" / "bignum"
 
 
 @pytest.mark.parametrize(
-    ("use", "code", "message"),
+    ("deck", "messages"),
     [
-        ("metric/three-numbers", "unknown-use", "nearest entries: metrics/three-num"),
-        ("hook", "bad-value", "'use' must be a library entry as '<kind>/<variant>'"),
-        (42, "bad-value", "'use' must be a library entry as '<kind>/<variant>'"),
+        (lambda: read_deck(FileSystem(), BIGNUM / "example.yaml"), []),
+        (
+            lambda: resolve_uses(
+                {"meta": {"title": "T"}, "slides": [{"use": "metrics/one-big-number"}]},
+                LIBRARY,
+            )[0],
+            [],
+        ),
+        (
+            lambda: read_deck(FileSystem(), TOO_LONG),
+            [
+                (
+                    "slide 1 (bignum): 'value' shows 20 characters; at most "
+                    f"{LAYOUTS['bignum'].number_fit['value']}"
+                )
+            ],
+        ),
     ],
-    ids=["an unknown kind", "no variant", "a number"],
+    ids=["the example", "the default slide", "a value too long to fit"],
 )
-def test_a_use_that_names_no_entry_is_a_finding(
-    use: Any, code: str, message: str
+def test_a_bignum_value_fits_or_is_one_finding_naming_slide_and_field(
+    deck: Any, messages: list[str]
 ) -> None:
-    deck = {"meta": {"title": "T"}, "slides": [{"use": use}]}
-
-    (finding,) = resolve_uses(deck, LIBRARY)[1]
-
-    assert (finding.slide, finding.field, finding.code) == (1, "use", code)
-    assert finding.message.startswith("slide 1: ")
-    assert message in finding.message
+    assert [f.message for f in check_deck(deck(), LAYOUTS)] == messages
 
 
-def test_a_resolved_slide_is_checked_like_any_other() -> None:
-    deck = {"meta": {"title": "T"}, "slides": [{"use": "quote/peer-words", "x": 1}]}
-
-    resolved, findings = resolve_uses(deck, LIBRARY)
-
-    assert findings == []
-    (finding,) = check_deck(resolved, LAYOUTS)
-    assert finding.message == "slide 1 (quote): unknown field 'x'"
+# A slide naming a default slide of the library (`use:`): resolved before the strict check,
+# its table in test_library_unit.py; the schema knows the entries.
 
 
 def test_the_schema_accepts_use_slides_and_their_layout_s_fields() -> None:
