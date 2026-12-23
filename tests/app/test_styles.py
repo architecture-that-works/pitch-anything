@@ -13,6 +13,8 @@ from src.styles.contract import SCRIM, TOKENS, Style, StyleError
 from src.styles.contrast import check_contrast
 from src.styles.registry import STYLES_PATH, load_styles
 
+pytestmark = pytest.mark.unit
+
 REGISTRY = Path("/styles/styles.yaml")
 
 

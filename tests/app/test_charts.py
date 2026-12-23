@@ -7,8 +7,12 @@ import re
 from collections.abc import Sequence
 from itertools import pairwise
 
+import pytest
+
 from src.deck.numbers import figure, shown_number, spread
 from src.html.charts import BOTTOM, END_GAP, HEIGHT, TOP, VIEWBOX, chart, trend_chart
+
+pytestmark = pytest.mark.unit
 
 
 def points(d: str) -> list[tuple[float, float]]:

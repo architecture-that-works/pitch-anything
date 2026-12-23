@@ -71,7 +71,7 @@ Navigation index for agents — how to use it is the Context Protocol in `AGENTS
 | config | `src/config.py`, `pitch.yaml` | `src/` | `Settings` (pydantic-settings): pitch-anything's own settings from the committed `pitch.yaml` and, over it, the git-ignored `pitch.local.yaml` (`CONFIG_FILES`); only environment variables and secrets from `.env`. A new setting is a field here and a commented key in `pitch.yaml` |
 | main | `src/main.py` | `src/` | `HelloHandler` (HTTPServer entry point) — the template's sample server |
 | utils | `src/utils/` | `src/utils/` | `m_*.py` modules — generic only |
-| tests | `tests/` | (cross-cutting) | `tests/README.md` — the map of the tests a project has and how to run them; `tests/conftest.py` — shared pytest fixtures; `tests/app/` — the application in `src/` by what it does, one file per behaviour (pytest, counted by the `src/` coverage gate), with the decks it uses in `tests/app/fixtures/`; a layout's own test sits in its folder; the template's own test folders are mapped in `TEMPLATE.md` |
+| tests | `tests/` | (cross-cutting) | `tests/README.md` — the map of the tests a project has and how to run them; `tests/conftest.py` — shared pytest fixtures; `tests/app/` — the application in `src/` by what it does, one file per behaviour (pytest, counted by the `src/` coverage gate), with the decks it uses in `tests/app/fixtures/`; `tests/app/conftest.py` — the test kinds `unit`, `integration`, `system` (`KINDS`) and the guard that refuses an app test without exactly one; every app module sets one kind with `pytestmark`, a mixed one split into `test_<behaviour>_<kind>.py` beside it; a layout's own test sits in its folder; the template's own test folders are mapped in `TEMPLATE.md` |
 | guide | `docs/guide.md` | `docs/` | The one user guide: write a deck, add a default slide, switch styles, load a brand pack, add a layout, add a style |
 | ADRs (this project) | `docs/adr/` | `docs/adr/` | ADR-000 is the blank form; this project's ADRs start at ADR-001; ADR-013 records this structure |
 
@@ -81,7 +81,7 @@ For each kind of work, read these files before opening anything else. If an unex
 
 | Working on... | Read first (nothing else unless surprised) |
 |---|---|
-| new layout | `docs/guide.md` § Add a layout, `src/layouts/statement/statement.html` and `src/layouts/statement/example.yaml` (a small one to copy), `tests/app/test_layouts.py` (reads every folder; `BREAKS` and `NOT_SHOWN` hold a layout's own rows) |
+| new layout | `docs/guide.md` § Add a layout, `src/layouts/statement/statement.html` and `src/layouts/statement/example.yaml` (a small one to copy), `tests/app/test_layouts.py` (reads every folder; `BREAKS` and `NOT_SHOWN` hold a layout's own rows), `tests/app/test_layout_rules.py` (`RULES`: a layout's contract rules as unit rows over `check_deck`, the hook's first) |
 | layout contract grammar (a new field kind or rule) | `src/deck/contract.py`, `src/deck/rules.py`, `src/deck/rule_checks.py`, `src/deck/structure.py`, `tests/app/test_contract.py` |
 | new style family | `docs/guide.md` § Add a style, `src/styles/styles.yaml`, `src/styles/contract.py`, `tests/app/test_styles.py` |
 | brand pack | `src/styles/packs.py`, `src/styles/faces.py`, `docs/guide.md` § Load a brand pack, `tests/app/test_brand_packs.py` |

@@ -5,8 +5,11 @@ rests on colour alone. Checked on the built HTML text (ADR-012)."""
 
 import re
 
+import pytest
 import yaml
 from building import OUT, build_text, sections
+
+pytestmark = pytest.mark.integration
 
 
 def _page(slide: dict) -> tuple[str, str]:

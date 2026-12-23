@@ -13,6 +13,8 @@ from src.utils.m_log import (
     setup_logging,
 )
 
+pytestmark = pytest.mark.unit
+
 # Logging state is reset between tests by the autouse fixture in tests/conftest.py.
 
 

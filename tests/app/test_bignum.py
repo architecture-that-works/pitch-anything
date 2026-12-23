@@ -12,6 +12,8 @@ from building import OUT, build_text, sections
 from src.deck.layouts import load_layouts
 from src.files import FileSystem
 
+pytestmark = pytest.mark.integration
+
 BIGNUM = load_layouts(FileSystem())["bignum"]
 
 
@@ -29,15 +31,6 @@ def number_of(deck_text: str) -> str:
     match = re.search(r'<p class="bignum-num" ([^>]*)>([^<]*)</p>', section)
     assert match is not None
     return match[0]
-
-
-def test_the_number_column_is_capped_at_half_and_the_words_keep_the_rest() -> None:
-    grid, number, words = rule(".bignum"), rule(".bignum-num"), rule(".bignum-text")
-
-    assert "grid-template-columns: fit-content(50%) minmax(0, 1fr)" in grid
-    assert "max-width: calc(50 * var(--u))" in number
-    assert "white-space: nowrap" in number
-    assert "min-width: calc(37 * var(--u))" in words
 
 
 FIT = BIGNUM.model.number_fit["value"]
@@ -85,11 +78,3 @@ def test_a_number_at_the_contract_fit_still_fits_half_the_slide() -> None:
     # The floor is the size at the fit, so no shown length the check allows is wider.
     assert f"/ {FIT * 0.62:g})" in rule(".bignum-num")
     assert size_in_units(FIT + 5) == pytest.approx(size_in_units(FIT))
-
-
-def test_the_number_shrinks_smoothly_and_stays_within_40_units() -> None:
-    sizes = [size_in_units(n) for n in range(1, FIT + 1)]
-
-    assert sizes == sorted(sizes, reverse=True)
-    assert len(set(sizes[2:])) == len(sizes) - 2
-    assert all(n * 0.62 * s <= 40 + 1e-9 for n, s in enumerate(sizes, 1))

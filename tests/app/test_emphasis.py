@@ -13,12 +13,13 @@ from building import DECK, FakeFiles, build_text, sections
 from pptx import Presentation
 
 from src.cli import main
-from src.deck.emphasis import Span, emphasis, plain
 from src.deck.layouts import LAYOUTS_DIR
 from src.files import FileSystem
 from src.powerpoint.look import look_of
 from src.styles.registry import load_styles
 from src.styles.tokens import resolve_tokens
+
+pytestmark = pytest.mark.integration
 
 PAGE_CSS = LAYOUTS_DIR.parent / "html" / "deck.css"
 PPTX = Path("/decks/deck.pptx")
@@ -31,42 +32,6 @@ slides:
   - pattern: statement
     text: Motion that *means* something.
 """
-
-
-# The grammar: one scanner, read by every use.
-
-
-@pytest.mark.parametrize(
-    ("text", "spans"),
-    [
-        ("Plain words", [Span("Plain words", "plain")]),
-        (
-            "Motion that *means* something.",
-            [
-                Span("Motion that ", "plain"),
-                Span("means", "accent"),
-                Span(" something.", "plain"),
-            ],
-        ),
-        ("**Ship** it", [Span("Ship", "strong"), Span(" it", "plain")]),
-        ("*two words*", [Span("two words", "accent")]),
-        ("5 * 3 = 15", [Span("5 * 3 = 15", "plain")]),
-        ("a lone *star", [Span("a lone *star", "plain")]),
-        (
-            "**Fast** and *calm*",
-            [Span("Fast", "strong"), Span(" and ", "plain"), Span("calm", "accent")],
-        ),
-        ("", []),
-    ],
-)
-def test_paired_markers_make_spans_and_an_unpaired_asterisk_stays_as_written(
-    text: str, spans: list[Span]
-) -> None:
-    assert emphasis(text) == spans
-
-
-def test_the_plain_text_holds_no_marker_asterisk() -> None:
-    assert plain("**Fast** and *calm*, 5 * 3") == "Fast and calm, 5 * 3"
 
 
 # The page.

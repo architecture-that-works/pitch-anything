@@ -29,6 +29,8 @@ from src.styles.tokens import (
     resolve_tokens,
 )
 
+pytestmark = pytest.mark.unit
+
 GRADIENT = Path(__file__).parent / "fixtures" / "styles" / "gradient.yaml"
 REGISTRY = Path("/styles/styles.yaml")
 LIGHT, DARK = "#F6F4FB", "#C9C3E0"  # the fixture's background stops

@@ -14,6 +14,8 @@ import yaml
 from src.styles.contract import COLOR, GRADIENT, OPACITY, OPTIONAL_TOKENS, TOKENS
 from src.styles.registry import STYLES_PATH
 
+pytestmark = pytest.mark.unit
+
 DESIGN_SYSTEM = STYLES_PATH.parent / "design-system"
 SNAPSHOT_PATH = DESIGN_SYSTEM / "tokens.json"
 MAPPING_PATH = DESIGN_SYSTEM / "mapping.yaml"

@@ -39,6 +39,8 @@ from src.files import FileSystem
 from src.ingest import powerpoint
 from src.ingest.__main__ import main
 
+pytestmark = pytest.mark.system
+
 FIVE = (
     title_slide("Field notes from Lakeview", "A tour of an invented harbour"),
     bullets(

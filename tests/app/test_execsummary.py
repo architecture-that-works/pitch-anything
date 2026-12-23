@@ -11,8 +11,8 @@ import yaml
 from building import OUT, build_text, sections
 
 from src.cli import main
-from src.deck.layouts import load_layouts, models
-from src.files import FileSystem
+
+pytestmark = pytest.mark.system
 
 PROOFS = [
     {"label": "Why", "text": "It holds", "signal": "positive"},
@@ -50,10 +50,6 @@ def _check(
     return code, capsys.readouterr().out
 
 
-def test_the_loaded_execsummary_layout_carries_a_word_budget_of_90() -> None:
-    assert models(load_layouts(FileSystem()))["execsummary"].word_budget == 90
-
-
 def test_a_slide_with_the_common_owner_and_a_decider_passes_and_shows_the_decider(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -75,25 +71,3 @@ def test_a_slide_over_90_words_reports_the_over_budget_finding(
     assert code == 1
     assert out.startswith("slide 1 (execsummary): ")
     assert out.endswith("; the budget is 90\n")
-
-
-def test_each_proof_signal_shows_a_glyph_and_a_word_in_its_status_token() -> None:
-    section, page = _build(_slide())
-
-    marks = {
-        "positive": ("✓", "On track"),
-        "warning": ("▲", "At risk"),
-        "danger": ("✕", "Blocked"),
-    }
-    for signal, (glyph, word) in marks.items():
-        assert (
-            f'<p class="execsum-signal {signal}"><span aria-hidden="true">{glyph} '
-            f"</span>{word}</p>"
-        ) in section
-        assert f".execsum-signal.{signal} span {{ color: var(--{signal}); }}" in page
-
-
-def test_a_proof_without_a_signal_shows_no_mark() -> None:
-    section, _ = _build(_slide(proofs=[{"label": "A", "text": "a"}] * 2))
-
-    assert "execsum-signal" not in section

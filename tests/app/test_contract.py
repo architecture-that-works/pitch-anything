@@ -3,7 +3,6 @@ the header a layout template declares its fields in, the type table, the rules b
 and the errors a broken contract raises, by what a slide checked against it does."""
 
 import json
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -15,6 +14,8 @@ from src.deck.layouts import load_layouts, load_partials, models, split_style
 from src.deck.schema import build_deck_schema
 from src.deck.structure import TYPES, DefinitionError
 from src.files import FileSystem
+
+pytestmark = pytest.mark.unit
 
 LAYOUTS = models(load_layouts(FileSystem()))
 
@@ -418,38 +419,6 @@ def test_a_partial_is_not_a_layout_and_carries_its_own_css() -> None:
     assert ".head" in partials["_heading"].css
     assert ".term" in partials["_terminal"].css
     assert not any(name.startswith("_") for name in LAYOUTS)
-
-
-def test_a_folder_without_its_own_template_is_not_a_layout(tmp_path: Path) -> None:
-    (tmp_path / "note").mkdir()
-    (tmp_path / "note" / "note.html").write_text(
-        '<!-- contract\nbackdrop: plain\nfields:\n  - {name: line, type: str, use: "the line"}\n-->\n<p></p>\n',
-        encoding="utf-8",
-    )
-    (tmp_path / "__pycache__").mkdir()
-    (tmp_path / "stray").mkdir()
-    (tmp_path / "stray" / "other.html").write_text("<p></p>\n", encoding="utf-8")
-
-    assert list(load_layouts(FileSystem(), tmp_path)) == ["note"]
-
-
-def test_a_layout_file_that_changes_is_read_again_in_the_same_process(
-    tmp_path: Path,
-) -> None:
-    """A layout is worked out once per text of its file (src/deck/layouts.py), never once per
-    name: a file that changed gives the changed layout."""
-    template = tmp_path / "note" / "note.html"
-    template.parent.mkdir()
-    contract = '<!-- contract\nbackdrop: grid\nfields:\n  - {name: %s, type: str, use: "the line"}\n-->\n<p></p>\n'
-    template.write_text(contract % "line", encoding="utf-8")
-    before = load_layouts(FileSystem(), tmp_path)["note"].model
-
-    template.write_text(contract % "remark", encoding="utf-8")
-    after = load_layouts(FileSystem(), tmp_path)["note"].model
-
-    assert "line" in before.model_fields
-    assert "remark" in after.model_fields
-    assert "line" not in after.model_fields
 
 
 # The contract's rules between fields (src/deck/rules.py, checked by src/deck/rule_checks.py):

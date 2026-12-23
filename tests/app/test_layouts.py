@@ -1,7 +1,7 @@
 """Every layout of a talk (src/layouts/, ADR-002, ADR-005), checked from its own folder: its
 ``example.yaml``, a deck of one slide, builds into a page that shows the slide's text, each
-change in ``BREAKS`` fails the build naming the slide, and layouts read colour and type from
-the style contract tokens only. Every layout together is the default deck of the library
+change in ``BREAKS`` fails the build naming the slide; the folder, token and word-count
+reads are in test_layouts_unit.py. Every layout together is the default deck of the library
 (src/library/deck.yaml): it builds into one page in which each slide shows its text. A new
 layout is tested by adding its folder and its default slide; only a field it does not show as
 text and a change that must fail are written here. All checked on the built HTML text
@@ -13,27 +13,19 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from building import build_deck, changed, sections
+from building import build_deck, changed, example, sections, single
 from markupsafe import escape
 
 from src.cli import main
-from src.deck.check import visible_words
-from src.deck.layouts import LAYOUTS_DIR, load_layouts, models
+from src.deck.layouts import LAYOUTS_DIR, load_layouts
 from src.deck.library import DEFAULT_DECK, LIBRARY_DIR, load_library
-from src.deck.loader import read_deck, to_deck
+from src.deck.loader import read_deck
 from src.deck.uses import resolve_uses
 from src.files import FileSystem
-from src.styles.contract import (
-    MARK_SLOTS,
-    OPTIONAL_TOKENS,
-    SCRIM_TOKENS,
-    TEXT_ROLES,
-    TOKENS,
-)
 from src.styles.registry import load_styles
 
-PAGE_CSS = LAYOUTS_DIR.parent / "html" / "deck.css"
-LAYOUT_FILES = sorted(LAYOUTS_DIR.glob("**/*.html"), key=lambda p: p.name)
+pytestmark = pytest.mark.system
+
 KNOWN = sorted(load_layouts(FileSystem()))
 # The layouts the first talks were written with: the floor a later change may not sink below.
 FIRST_LAYOUTS = {
@@ -42,10 +34,6 @@ FIRST_LAYOUTS = {
 }  # fmt: skip
 # A layout's or entry's own text files; anything else beside them is a file a slide names.
 TEXT_SUFFIXES = {".html", ".yaml", ".py"}
-# A raw colour: a hex colour or a colour function (ADR-005); layouts use tokens instead.
-RAW_COLOUR = re.compile(
-    r"#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(",
-)
 # Never shown on a slide: the layout's name and the speaker notes.
 HIDDEN_KEYS = {"pattern", "notes"}
 # What a layout's example holds without showing it as text: a choice that steers the layout,
@@ -71,7 +59,8 @@ NOT_SHOWN = {
 }
 # Per layout, the changes to its example slide that must fail the build: the path changed
 # (``cards.1.tag``, positions from 0), the value put there (``None``: the field is left out)
-# and the one line the build then fails with.
+# and the one line the build then fails with. A layout whose rows are unit rows of ``RULES``
+# (tests/app/test_layout_rules.py), as the hook's are, has none here.
 BREAKS: dict[str, dict[str, tuple[str, Any, str]]] = {
     "bignum": {
         "missing value": ("value", None, "'value' is required"),
@@ -140,20 +129,6 @@ BREAKS: dict[str, dict[str, tuple[str, Any, str]]] = {
             "decider",
             ["The board"],
             "'decider' must be string",
-        ),
-    },
-    "hook": {
-        "missing headline": ("headline", None, "'headline' is required"),
-        "unknown variant": (
-            "variant",
-            "poster",
-            "'variant' must be one of full-bleed, split, artifact",
-        ),
-        "an image": ("image", "hero.png", "unknown field 'image'"),
-        "a line both command and output": (
-            "artifact",
-            {"lines": [{"cmd": "make", "out": "done"}]},
-            "'artifact.lines[1]' must hold exactly one of cmd, out",
         ),
     },
     "issuetree": {
@@ -449,23 +424,12 @@ BREAKS: dict[str, dict[str, tuple[str, Any, str]]] = {
 SWITCHING = {"tabs": "tabs", "cycle": "nodes"}
 
 
-def example(name: str) -> dict[str, Any]:
-    """The example of layout ``name``: a deck of one slide."""
-    return read_deck(FileSystem(), LAYOUTS_DIR / name / "example.yaml")
-
-
 def default_deck() -> dict[str, Any]:
     """The default deck with its ``use`` slides resolved: every layout at least once."""
     files = FileSystem()
     deck, findings = resolve_uses(read_deck(files, DEFAULT_DECK), load_library(files))
     assert findings == []
     return deck
-
-
-def single(name: str, slide: dict[str, Any] | None = None) -> dict[str, Any]:
-    """The example deck of layout ``name``, or the same deck with ``slide`` in its place."""
-    held = example(name)
-    return held if slide is None else {**held, "slides": [slide]}
 
 
 def build(tmp_path: Path, deck: dict[str, Any]) -> tuple[int, str]:
@@ -500,15 +464,6 @@ def shown_by(name: str) -> list[str]:
 
 def _slide(name: str) -> dict[str, Any]:
     return example(name)["slides"][0]
-
-
-def test_every_layout_folder_holds_an_example_of_its_own_layout() -> None:
-    folders = sorted(p.name for p in LAYOUTS_DIR.iterdir() if p.is_dir())
-
-    assert folders == KNOWN
-    assert FIRST_LAYOUTS <= set(KNOWN)
-    for name in KNOWN:
-        assert [slide["pattern"] for slide in example(name)["slides"]] == [name]
 
 
 @pytest.mark.parametrize("name", KNOWN)
@@ -638,25 +593,6 @@ def test_the_catalog_of_every_example_builds_the_same_slides_in_every_style(
     assert slides_markup.count('<section class="slide"') == len(KNOWN)
 
 
-# The word budgets dense layouts declare (ADR-004), as the prototype set them.
-BUDGETS = {
-    "bricks": 120,
-    "execsummary": 90,
-    "layers": 120,
-    "objections": 110,
-    "options": 90,
-}
-
-
-def test_dense_layouts_declare_their_own_word_budget() -> None:
-    loaded = models(load_layouts(FileSystem()))
-
-    budgets = {n: m.word_budget for n, m in loaded.items() if m.word_budget}
-    assert budgets == BUDGETS
-    for name, budget in BUDGETS.items():
-        assert _words(name) <= budget, name
-
-
 def test_a_slide_naming_no_known_layout_fails_the_build_listing_the_layouts(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -672,68 +608,6 @@ def test_a_slide_naming_no_known_layout_fails_the_build_listing_the_layouts(
     )
 
 
-# Tokens: layouts read colour and type from the design contract only.
-
-
-@pytest.mark.parametrize("path", [*LAYOUT_FILES, PAGE_CSS], ids=lambda p: p.name)
-def test_no_layout_or_page_rule_holds_a_raw_colour(path: Path) -> None:
-    assert RAW_COLOUR.findall(path.read_text(encoding="utf-8")) == []
-
-
-# The slide element itself: a selector a layout's CSS may never use, since the page alone draws
-# a slide's background and its backdrop (#78).
-SLIDE_ITSELF = re.compile(r"\.slide\b|(?<![\w.-])section\b|\[data-(pattern|backdrop)\b")
-
-
-@pytest.mark.parametrize("name", KNOWN)
-def test_no_layout_sets_a_background_or_backdrop_on_the_slide_itself(name: str) -> None:
-    css = load_layouts(FileSystem())[name].css
-    selectors = re.findall(r"([^{}]+)\{", css)
-
-    assert [s.strip() for s in selectors if SLIDE_ITSELF.search(s)] == []
-
-
-# The tracker tokens the page stylesheet defines once, each from a contract token.
-TRACKER_TOKENS = set(
-    re.findall(
-        r"^\s*(--tracker-[\w-]+):", PAGE_CSS.read_text(encoding="utf-8"), re.MULTILINE
-    )
-)
-
-
-@pytest.mark.parametrize("path", [*LAYOUT_FILES, PAGE_CSS], ids=lambda p: p.name)
-def test_every_token_a_layout_reads_is_a_contract_or_tracker_token(path: Path) -> None:
-    text = path.read_text(encoding="utf-8")
-    used = set(re.findall(r"var\((--[\w-]+)", text))
-    # A property the layout's own markup sets from the slide, as the big number's length.
-    own = set(re.findall(r"(--[\w-]+): \{\{", text))
-    # Besides the contract, the page's motion names: its :root timings and the entry and
-    # typing indexes the page script sets from data-enter and data-type.
-    roots = re.findall(r":root \{([^}]*)\}", PAGE_CSS.read_text(encoding="utf-8"))
-    assert roots
-    motion = {
-        *re.findall(r"(--motion-[\w-]+):", "".join(roots)),
-        "--enter-index",
-        "--type-index",
-    }
-    # A mark slot is a property the page sets from the family's mark, never a file name.
-    marks = {f"--mark-{slot}" for slot in MARK_SLOTS}
-    # The slide unit and the text roles every size on a slide is set from.
-    scale = {"--u", *(f"--t-{role}" for role in TEXT_ROLES)}
-
-    allowed = {
-        *TOKENS,
-        *OPTIONAL_TOKENS,
-        *SCRIM_TOKENS,
-        *TRACKER_TOKENS,
-        *motion,
-        *marks,
-        *scale,
-        *own,
-    }
-    assert used <= allowed
-
-
 def test_only_the_layouts_a_deck_uses_ship_their_css(tmp_path: Path) -> None:
     _, covers = build(tmp_path, single("cover"))
     _, cards = build(tmp_path, single("cards"))
@@ -742,44 +616,3 @@ def test_only_the_layouts_a_deck_uses_ship_their_css(tmp_path: Path) -> None:
     assert ".card {" in cards and ".head {" in cards and ".cover {" not in cards
     assert cards.count(".head {") == 1
     assert "<style>" not in cards.split("<body")[1]
-
-
-# The visible-word count: the words a layout shows, for the word budgets (ADR-004).
-
-
-def _words(name: str, **common: Any) -> int:
-    """The visible words of the example slide of ``name``, with ``common`` fields added."""
-    deck = single(name, {**_slide(name), **common})
-    (slide,) = to_deck(deck, models(load_layouts(FileSystem()))).slides
-    return visible_words(slide)
-
-
-def test_visible_words_count_the_text_a_layout_shows() -> None:
-    quote = _slide("quote")
-    expected = sum(len(quote[k].split()) for k in ("text", "cite", "role"))
-
-    assert _words("quote") == expected
-
-
-def test_visible_words_leave_out_link_targets_numbers_and_choices() -> None:
-    assert _words("closing") == sum(len(t.split()) for t in shown_by("closing"))
-    assert _words("stats") == sum(
-        len(t.split()) for t in shown_by("stats") if not t.replace(".", "").isdigit()
-    )
-    assert _words("split") == sum(len(t.split()) for t in shown_by("split"))
-    assert _words("agenda") == sum(len(t.split()) for t in shown_by("agenda"))
-
-
-def test_visible_words_ignore_the_common_slide_fields() -> None:
-    assert _words("quote", notes="many words " * 20, tags=["x"]) == _words("quote")
-
-
-def test_the_closing_links_are_pills_in_the_mono_font_edged_in_a_token() -> None:
-    css = load_layouts(FileSystem())["closing"].css
-    rule = re.search(r"\.closing-links a \{([^}]*)\}", css)
-
-    assert rule is not None
-    assert "var(--font-mono)" in rule[1]
-    assert "border-radius: 999px;" in rule[1]
-    assert re.search(r"border: 1px solid var\(--[\w-]+\);", rule[1])
-    assert "padding:" in rule[1]
