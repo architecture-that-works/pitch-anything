@@ -1,9 +1,10 @@
 """Status marks (#33, ADR-008): the scorecard, options, decision and bricks layouts show a
-measure's health (on track, at risk, off track), an option's mark and an adoption ring in the style's status tokens (--positive,
+measure's health (on track, at risk, off track), an option's mark, an adoption ring and the execsummary's proof signal in the style's status tokens (--positive,
 --warning, --danger), always with a glyph and a word beside the colour, so the meaning never
 rests on colour alone. Checked on the built HTML text (ADR-012)."""
 
 import re
+from typing import Any
 
 import pytest
 import yaml
@@ -111,3 +112,43 @@ def test_the_decision_outcomes_carry_a_glyph_and_a_word() -> None:
     assert '<span aria-hidden="true">✕ </span>If no</i>Bad' in section
     assert "var(--positive)" in _rule(page, ".decision-out.yes i span")
     assert "var(--danger)" in _rule(page, ".decision-out.no i span")
+
+
+PROOFS = [
+    {"label": "Why", "text": "It holds", "signal": "positive"},
+    {"label": "Risk", "text": "It wobbles", "signal": "warning"},
+    {"label": "Block", "text": "It stops", "signal": "danger"},
+]
+
+
+def execsummary(**fields: Any) -> dict[str, Any]:
+    """An execsummary slide of three signalled proofs, with ``fields`` added."""
+    return {
+        "pattern": "execsummary",
+        "title": "The governing thought",
+        "proofs": PROOFS,
+        "ask": "Approve the plan",
+        **fields,
+    }
+
+
+def test_each_proof_signal_shows_a_glyph_and_a_word_in_its_status_token() -> None:
+    section, page = _page(execsummary())
+
+    marks = {
+        "positive": ("✓", "On track"),
+        "warning": ("▲", "At risk"),
+        "danger": ("✕", "Blocked"),
+    }
+    for signal, (glyph, word) in marks.items():
+        assert (
+            f'<p class="execsum-signal {signal}"><span aria-hidden="true">{glyph} '
+            f"</span>{word}</p>"
+        ) in section
+        assert f".execsum-signal.{signal} span {{ color: var(--{signal}); }}" in page
+
+
+def test_a_proof_without_a_signal_shows_no_mark() -> None:
+    section, _ = _page(execsummary(proofs=[{"label": "A", "text": "a"}] * 2))
+
+    assert "execsum-signal" not in section

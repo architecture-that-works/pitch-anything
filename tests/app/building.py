@@ -15,6 +15,10 @@ from src.files import FileSystem
 
 DECK = Path("/decks/deck.yaml")
 OUT = Path("/decks/build/deck.html")
+# The canvas's example and the boxes its tests place by hand: a shape and an arrow.
+CANVAS_EXAMPLE = LAYOUTS_DIR / "canvas" / "example.yaml"
+CANVAS_BOX = {"x": 10, "y": 20, "w": 30, "h": 40}
+CANVAS_ARROW = {"kind": "arrow", "x": 10, "y": 20, "w": 30, "h": 10}
 
 
 class FakeFiles:
@@ -86,6 +90,11 @@ def build_deck(folder: Path, deck: dict[str, Any]) -> tuple[int, str]:
 def example(name: str) -> dict[str, Any]:
     """The example of layout ``name``: a deck of one slide."""
     return read_deck(FileSystem(), LAYOUTS_DIR / name / "example.yaml")
+
+
+def example_text(name: str) -> str:
+    """The example of layout ``name`` as it is written."""
+    return (LAYOUTS_DIR / name / "example.yaml").read_text(encoding="utf-8")
 
 
 def single(name: str, slide: dict[str, Any] | None = None) -> dict[str, Any]:

@@ -1,16 +1,22 @@
 """Optional style tokens (src/styles/): a style may set a gradient page, translucent cards and
 insets, a bar gradient, a title colour, tracker states and a scrim. Every token it leaves out is
 computed from the required ones, and the contrast check judges what the audience sees: a
-translucent surface composited over every background stop, at its lowest ratio."""
+translucent surface composited over every background stop, at its lowest ratio. A layout's
+own colours name tokens of the contract: the trend's axis, grid and end labels, the canvas's
+fill and stroke."""
 
+import re
 from pathlib import Path
 
 import pytest
 import yaml
 
+from src.deck.contract import split_contract
+from src.deck.layouts import LAYOUTS_DIR
 from src.files import FileSystem
 from src.styles.colour import contrast_ratio, luminance, over
 from src.styles.contract import (
+    CONTRAST_PAIRS,
     KIND_HUES,
     OPTIONAL_TOKENS,
     STATUS_HUES,
@@ -491,3 +497,53 @@ def test_the_lightest_and_darkest_points_composite_the_layers_that_lighten_or_da
         (("--grid-line", "--grain"), lightest),
         (("--deep", "--glow", "--vignette"), darkest),
     ]
+
+
+# A layout's own colours: each a token of the contract.
+
+BUILT_IN = {"atw-deep-water", "atw-chart-room", "neutral-dark", "neutral-light"}
+
+
+def _trend_colours() -> dict[str, str]:
+    css = (LAYOUTS_DIR / "trend" / "trend.html").read_text(encoding="utf-8")
+    rules = re.findall(r"([^{}]+)\{([^}]*)\}", css.split("<style>")[1])
+    return {
+        selector.strip().split("\n")[-1].strip(): declaration
+        for selector, declaration in rules
+    }
+
+
+def test_axis_grid_and_end_labels_take_their_colour_from_a_token() -> None:
+    rules = _trend_colours()
+
+    text = {
+        ".trend-tick": "--muted",
+        ".trend-end": "--muted",
+        ".trend-end.focal": "--accent-text",
+    }
+    for selector, token in text.items():
+        assert re.search(rf"(?<!-)color: var\({token}\)", rules[selector]), selector
+        assert (token, "--bg", 4.5) in CONTRAST_PAIRS
+    assert "stroke: var(--track)" in rules[".trend-grid"]
+    assert not re.search(r"#[0-9a-fA-F]{3,8}\b|rgb", "".join(rules.values()))
+    styles = load_styles(FileSystem())
+    assert BUILT_IN <= set(styles.names())
+    for name in BUILT_IN:
+        assert check_contrast(styles.get(name)) == []
+
+
+def canvas_values(key: str) -> list[str]:
+    """The names the canvas contract allows for an element's ``key`` (fill, stroke)."""
+    template = (LAYOUTS_DIR / "canvas" / "canvas.html").read_text(encoding="utf-8")
+    contract, _ = split_contract("canvas", template)
+    elements = next(f for f in contract.fields if f["name"] == "elements")
+    return elements["items"][key]["values"]
+
+
+@pytest.mark.parametrize("key", ["fill", "stroke"])
+def test_every_fill_and_stroke_name_is_a_colour_token_of_the_style_contract(
+    key: str,
+) -> None:
+    tokens = {**TOKENS, **OPTIONAL_TOKENS}
+    for name in canvas_values(key):
+        assert tokens.get(f"--{name}") == "color", (key, name)

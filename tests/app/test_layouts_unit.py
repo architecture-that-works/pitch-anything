@@ -1,5 +1,5 @@
 """Every layout's folder read without a build (ADR-004, ADR-005): it holds an example of its
-own layout, dense layouts declare their word budgets, layout and page CSS read colour, type
+own layout, dense layouts declare their word budgets (the layers map one kind per kind hue), layout and page CSS read colour, type
 and backdrop from contract tokens only, the visible-word count, and the closing's link
 pills."""
 
@@ -17,10 +17,12 @@ from test_layouts import (
 )
 
 from src.deck.check import visible_words
+from src.deck.contract import split_contract
 from src.deck.layouts import LAYOUTS_DIR, load_layouts, models
 from src.deck.loader import to_deck
 from src.files import FileSystem
 from src.styles.contract import (
+    KIND_HUES,
     MARK_SLOTS,
     OPTIONAL_TOKENS,
     SCRIM_TOKENS,
@@ -67,6 +69,14 @@ def test_dense_layouts_declare_their_own_word_budget() -> None:
     assert budgets == BUDGETS
     for name, budget in BUDGETS.items():
         assert _words(name) <= budget, name
+    # The layers map declares as many kinds as there are kind hues, each with its colours.
+    layers = (LAYOUTS_DIR / "layers" / "layers.html").read_text(encoding="utf-8")
+    declared, _ = split_contract("layers", layers)
+    kinds = next(f for f in declared.fields if f["name"] == "kinds")
+    assert kinds["max"] == len(KIND_HUES)
+    for n in range(1, len(KIND_HUES) + 1):
+        assert f".layers-cell.kind-{n} " in layers, n
+        assert f".layers-swatch.kind-{n} " in layers, n
 
 
 # Tokens: layouts read colour and type from the design contract only.
@@ -155,6 +165,22 @@ def test_visible_words_leave_out_link_targets_numbers_and_choices() -> None:
     )
     assert _words("split") == sum(len(t.split()) for t in shown_by("split"))
     assert _words("agenda") == sum(len(t.split()) for t in shown_by("agenda"))
+
+
+def test_every_layers_cell_and_chip_counts_as_words_and_references_do_not() -> None:
+    slide = _slide("layers")
+    deck = {"meta": {"title": "T"}, "slides": [slide]}
+    (model,) = to_deck(deck, models(load_layouts(FileSystem()))).slides
+    texts = [slide["kicker"], slide["title"], *slide["kinds"], slide["axis"]["label"]]
+    texts += [v for r in slide["rows"] for v in r.values()]
+    texts += [v for c in slide["columns"] for v in c.values()]
+    texts += [b["name"] for b in slide["bars"]] + [b["line"] for b in slide["bars"]]
+    texts += [z["label"] for z in slide["zones"]]
+    for row in slide["cells"]:
+        for cell in filter(None, row):
+            texts += [cell["text"]] if "text" in cell else cell["chips"]
+
+    assert visible_words(model) == sum(len(t.split()) for t in texts)
 
 
 def test_visible_words_ignore_the_common_slide_fields() -> None:

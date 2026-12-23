@@ -1,23 +1,23 @@
-"""The layers layout (src/layouts/layers/layers.html, ADR-002, ADR-005): a platform map of
-layers, lanes, shared bars, kinds, zones and steps builds to HTML in which each part sits at
-its declared place under a stable role-and-position name, kinds take their colour from the
-style's kind tokens, and every cell and chip counts as words. Checked on the built HTML text,
-without a browser (ADR-012)."""
+"""What a layout draws on the page, built into a temporary folder and checked on the built
+HTML text, without a browser (ADR-012):
+
+- layers (ADR-002, ADR-005): a platform map of layers, lanes, shared bars, kinds, zones and
+  steps builds to HTML in which each part sits at its declared place under a stable
+  role-and-position name, and kinds take their colour from the style's kind tokens;
+- canvas: the example joins three labelled shapes with two arrows.
+
+The cases built in memory are in test_layout_rendering.py."""
 
 import re
 from pathlib import Path
 from typing import Any
 
 import pytest
-from building import build_deck
+from building import CANVAS_EXAMPLE, build_deck, example, sections
 
-from src.deck.layouts import LAYOUTS_DIR
-from src.deck.loader import read_deck
-from src.files import FileSystem
+from src.cli import main
 
 pytestmark = pytest.mark.system
-
-HERE = LAYOUTS_DIR / "layers"
 
 # The tracer bullet: two layers, two lanes, one kind, one empty cell.
 TRACER: dict[str, Any] = {
@@ -47,8 +47,8 @@ def part(page: str, name: str) -> str:
 
 
 def example_map() -> dict[str, Any]:
-    """The layout's example slide (example.yaml beside this file)."""
-    return read_deck(FileSystem(), HERE / "example.yaml")["slides"][0]
+    """The layers layout's example slide."""
+    return example("layers")["slides"][0]
 
 
 def test_the_tracer_map_builds_with_its_kind_coloured_from_the_style_tokens(
@@ -133,3 +133,15 @@ def test_two_maps_in_one_deck_ship_the_layout_css_once(tmp_path: Path) -> None:
     assert code == 0
     assert page.count('data-pattern="layers"') == 2
     assert page.count(".layers-grid {") == 1
+
+
+def test_the_example_joins_three_labelled_shapes_with_two_arrows(
+    tmp_path: Path,
+) -> None:
+    out = tmp_path / "canvas.html"
+    assert main(["build", str(CANVAS_EXAMPLE), "-o", str(out)]) == 0
+    section = sections(out.read_text(encoding="utf-8"))[0]
+
+    assert section.count("canvas-shape--") == 3
+    assert section.count("canvas-label") == 3
+    assert section.count("canvas-arrow--") == 2

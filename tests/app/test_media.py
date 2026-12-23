@@ -1,7 +1,9 @@
-"""The demo layout (src/layouts/demo/demo.html, src/html/media.py, ADR-002, ADR-003): a slide
+"""Posters and clips (src/html/media.py, src/layouts/demo/demo.html, ADR-002, ADR-003): a slide
 showing a recorded demo builds into one HTML file with its poster inlined; a small clip is
 inlined, a large or online clip is linked and named by the build, and a slide without a clip
-shows where the clip lives. All checked on the built HTML text, no browser (ADR-012)."""
+shows where the clip lives. A picture or clip that cannot be read fails the build. The clip
+limit decided without a build is in test_media_unit.py; the demo's contract rules are rows of
+``RULES`` (test_layout_rules.py). All checked on the built HTML text, no browser (ADR-012)."""
 
 import re
 from pathlib import Path
@@ -9,7 +11,7 @@ from typing import Any
 
 import pytest
 import yaml
-from building import DECK, OUT, FakeFiles
+from building import DECK, OUT, FakeFiles, changed, example
 
 from src.cli import main
 from src.html.media import EMBED_LIMIT
@@ -22,6 +24,10 @@ POINTS = [{"label": f"Point {i}", "line": f"Watch step {i}."} for i in range(1, 
 
 def demo(**fields: Any) -> dict[str, Any]:
     return {"pattern": "demo", "title": "See it run", "poster": "poster.svg", **fields}
+
+
+def _split() -> dict[str, Any]:
+    return example("split")["slides"][0]
 
 
 def build(
@@ -173,24 +179,14 @@ def test_another_online_clip_is_linked_as_written() -> None:
             "deck.yaml: slide 1 (demo): 'clip' cannot be read (No such file or directory)",
         ),
         (
-            demo(points=[*POINTS, {"label": "Five", "line": "One too many."}]),
-            "deck.yaml: slide 1 (demo): 'points' must have at most 4 items",
-        ),
-        (
-            demo(points=[{"label": "A", "line": "B", "when": "0:10"}]),
-            "deck.yaml: slide 1 (demo): unknown key 'when' in 'points[1]'",
-        ),
-        (
-            {"pattern": "demo", "title": "See it run"},
-            "deck.yaml: slide 1 (demo): 'poster' is required",
+            changed(_split(), "visual", {"kind": "image", "caption": "A picture"}),
+            "deck.yaml: slide 1 (split): 'visual.src' is required",
         ),
     ],
     ids=[
         "missing poster",
         "script clip",
-        "fifth point",
-        "unknown point key",
-        "no poster",
+        "image without a picture",
     ],
 )
 def test_a_demo_that_cannot_build_fails_in_one_line_and_writes_nothing(
