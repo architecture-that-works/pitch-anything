@@ -97,12 +97,13 @@ def default_deck() -> dict[str, Any]:
     return deck
 
 
-def build_deck(folder: Path, deck: dict[str, Any]) -> tuple[int, str]:
-    """Build a deck written into ``folder``; the page is empty when the build fails."""
+def build_deck(folder: Path, deck: dict[str, Any], *flags: str) -> tuple[int, str]:
+    """Build a deck written into ``folder`` with ``pitch build`` and ``flags``; the page is
+    empty when the build fails."""
     source = folder / "deck.yaml"
     source.write_text(yaml.safe_dump(deck, sort_keys=False), encoding="utf-8")
     out = folder / "deck.html"
-    code = main(["build", str(source), "-o", str(out)])
+    code = main(["build", str(source), "-o", str(out), *flags])
     return code, out.read_text(encoding="utf-8") if out.exists() else ""
 
 

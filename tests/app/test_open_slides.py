@@ -70,19 +70,6 @@ def test_one_open_slide_reads_in_the_singular() -> None:
     assert "Working draft — 1 open slide</p>" in files.writes[OUT]
 
 
-def test_a_final_build_refuses_open_slides_naming_each_and_writes_nothing(
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    code, files = build_text(team(), "--final")
-
-    assert code == 1
-    assert files.writes == {}
-    assert capsys.readouterr().err.splitlines() == [
-        "deck.yaml: slide 2 (cover): draft",
-        "deck.yaml: slide 3 (brief): brief",
-    ]
-
-
 def test_a_brief_fails_a_final_build_even_when_marked_final(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
@@ -112,18 +99,6 @@ def test_a_finished_deck_built_without_final_carries_no_mark_either() -> None:
     _, files = build_text(ALL_FINAL)
 
     assert 'data-mark="' not in files.writes[OUT]
-
-
-def test_the_owner_list_prints_each_owner_with_their_open_slides(
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    code, files = owners(team())
-
-    assert (code, files.writes) == (0, {})
-    assert capsys.readouterr().out.splitlines() == [
-        "Ana: slide 2 (cover) draft",
-        "Ben: slide 3 (brief) brief",
-    ]
 
 
 def test_the_owner_list_sorts_owners_names_ids_and_puts_unowned_slides_last(

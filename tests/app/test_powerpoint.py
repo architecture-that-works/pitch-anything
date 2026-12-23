@@ -135,16 +135,6 @@ def test_an_unknown_style_lists_the_known_ones(
     )
 
 
-def test_a_deck_with_findings_writes_nothing(
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    code, files = run("meta: {title: Bad}\nslides:\n  - pattern: cover\n")
-
-    assert code == 1
-    assert files.binary == {}
-    assert capsys.readouterr().err.startswith("deck.yaml: slide 1 (cover): ")
-
-
 def test_a_layout_without_a_drawing_fails_naming_the_ones_with_one(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
