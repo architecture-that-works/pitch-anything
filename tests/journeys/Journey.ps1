@@ -6,7 +6,12 @@
     loads it once, whatever the number of journeys. The import sees a sandbox
     repository name, the default branch `main` and none of the board settings, so
     the module never resolves anything against the real repository; the process
-    environment is put back afterwards. The import reads no file. It also sets a
+    environment is put back afterwards. The import does read two kinds of file:
+    .github/allowed-web-domains.txt (Read-AllowedWebDomains) and the stage
+    schemas under .agents/skills/ (Read-StageSchemas, the single list). A missing or invalid file
+    stops the import, so a test that imports a copy of the module into a sandbox
+    (for example ModelTier.Tests.ps1) must make both available next to that copy,
+    at the same relative paths. The import also sets a
     recording-only breakpoint on every exported function, so the export-reach report
     (ExportReach.Tests.ps1, run last) knows which ones the journeys and tables reached.
 
@@ -18,7 +23,8 @@
     of the machine it runs on (the KANBAN_* variables, the repository owner) and the board
     the module read in an earlier journey, and sets the few settings a journey may
     lower (the required-checks ceiling); Stop-Journey puts them back and removes the
-    repo. A journey that needs a board states it: Set-JourneyBoard.
+    repo. A decision table's row that needs only the fakes starts with -NoRepo. A
+    journey that needs a board states it: Set-JourneyBoard.
 
     Not a test file (no .Tests.ps1): Pester never runs it on its own. No top-level
     param().
@@ -59,17 +65,23 @@ if (-not (Get-Module Orchestrator)) {
 #                          checks once, so "not passed at the ceiling" ends at once
 #   -RealEngine            leave Invoke-EngineTask unmocked: the engine adapter runs,
 #                          against whatever `claude` the table stands in
+#   -NoRepo                no git repository (-Files and -TestExit unused): the fakes and
+#                          the cleared settings only, for a decision table's row that
+#                          runs no round (the fake GitHub's comments in memory, the
+#                          engine at its seam); the orchestrator's log and lock still go
+#                          to a temporary folder
 function Start-Journey {
     param(
         [string]$Name = '',
         [hashtable]$Files = @{ 'README.md' = "# Sandbox`n" },
         [int[]]$TestExit = @(0),
         [int]$ChecksTimeoutSeconds = -1,
-        [switch]$RealEngine
+        [switch]$RealEngine,
+        [switch]$NoRepo
     )
     $global:OrchestratorJourneyStarts = 1 + [int]$global:OrchestratorJourneyStarts
-    $repo = New-FakeRepo -Files $Files -TestExit $TestExit
-    $null = New-FakeGitHub -Remote $repo.Remote -Journey $Name
+    $repo = if ($NoRepo) { New-JourneyLogFolder } else { New-FakeRepo -Files $Files -TestExit $TestExit }
+    $null = New-FakeGitHub -Remote "$($repo.Remote)" -Journey $Name
     $null = New-FakeEngine
     Install-FakeGitHub
     if (-not $RealEngine) { Install-FakeEngine }
@@ -106,7 +118,24 @@ function Stop-Journey {
     foreach ($n in $Repo.Machine.Keys) { [System.Environment]::SetEnvironmentVariable($n, $Repo.Machine[$n]) }
     Reset-JourneyBoardCache
     Set-OrchestratorSetting -Name RequiredChecksTimeoutSeconds -Value $Repo.ChecksTimeout
-    Remove-FakeRepo -Repo $Repo
+    if ($Repo.Remote) { Remove-FakeRepo -Repo $Repo } else { Remove-JourneyLogFolder -Folder $Repo }
+}
+
+# A temporary folder for the orchestrator's log and lock, for a start with no repository
+# (Start-Journey -NoRepo). Remove-JourneyLogFolder puts the module's own paths back.
+function New-JourneyLogFolder {
+    $module = Get-Module Orchestrator
+    $root   = Join-Path ([System.IO.Path]::GetTempPath()) "journey-$([guid]::NewGuid().ToString('N').Substring(0, 12))"
+    $saved  = & $module { @{ Log = $KanbanLogFile; Lock = $OrchestratorLockFile } }
+    & $module { param($Log, $Lock) $script:KanbanLogFile = $Log; $script:OrchestratorLockFile = $Lock } `
+        (Join-Path $root 'logs/kanban.log') (Join-Path $root 'logs/orchestrator.lock')
+    return [pscustomobject]@{ Root = $root; Saved = $saved }
+}
+
+function Remove-JourneyLogFolder {
+    param([Parameter(Mandatory)]$Folder)
+    & (Get-Module Orchestrator) { param($Log, $Lock) $script:KanbanLogFile = $Log; $script:OrchestratorLockFile = $Lock } $Folder.Saved.Log $Folder.Saved.Lock
+    Remove-Item -LiteralPath $Folder.Root -Recurse -Force -ErrorAction SilentlyContinue
 }
 
 # States the fake GitHub's board (Get-FakeBoardSettings) in the process environment, as
@@ -212,10 +241,11 @@ function Get-CarrierState {
 }
 
 # An issue body in the shape of the issue template: one section per heading the
-# orchestrator's template reader gives (Get-IssueHeadings), in the template's style.
+# orchestrator's template reader gives (Get-IssueHeadings, read in the module's scope),
+# in the template's style.
 function New-TemplateBody {
     param([string]$Text = 'The home page greets a visitor by name.')
-    $lines = foreach ($h in @(Get-IssueHeadings)) {
+    $lines = foreach ($h in @(& (Get-Module Orchestrator) { Get-IssueHeadings })) {
         switch ($h.Style) {
             'inline'   { "**$($h.Name)**: $Text" }
             'numbered' { "**$($h.Name)**:`n1. $Text" }
@@ -248,11 +278,28 @@ function New-QuestioningAnswer {
     } | ConvertTo-Json -Depth 6 -Compress | ConvertFrom-Json)
 }
 
+# The refine structure call's checked answer (.agents/skills/refine/structure.schema.json),
+# as the engine hands it back: scripted with Add-EngineResult -Task Refine -Answer.
+function New-StructureAnswer {
+    param($Body = $null, $Estimate = $null, $Priority = $null)
+    return ([ordered]@{ body = $Body; estimate = $Estimate; priority = $Priority } | ConvertTo-Json -Compress | ConvertFrom-Json)
+}
+
+# Scripts the estimate refine asks for when it cannot read the issue's board fields — an
+# issue on no board, as a journey's issue is unless it states one (#564): the structure
+# call's checked answer holding only -Estimate, which refine records in the carrier and
+# nowhere else (default 2: below ImplementLargeFrom, so a build runs ImplementSmall).
+# Scripted before the questioning, which follows it.
+function Add-RefineEstimate {
+    param([int]$Estimate = 2)
+    Add-EngineResult -Task Refine -Answer (New-StructureAnswer -Estimate $Estimate)
+}
+
 # The answer check's checked answer (.agents/skills/refine/answer-check.schema.json), as
 # the engine hands it back: scripted with Add-EngineResult -Task Refine -Answer.
 function New-AnswerCheckAnswer {
-    param([object[]]$Answers = @(), [object[]]$NewQuestions = @())
-    return ([ordered]@{ answers = @($Answers); new_questions = @($NewQuestions) } |
+    param([object[]]$Answers = @(), [object[]]$NewQuestions = @(), [object[]]$BodyChanges = @())
+    return ([ordered]@{ answers = @($Answers); new_questions = @($NewQuestions); body_changes = @($BodyChanges) } |
         ConvertTo-Json -Depth 6 -Compress | ConvertFrom-Json)
 }
 
@@ -261,9 +308,30 @@ function New-AnswerCheckAnswer {
 function New-PlanAnswer {
     param(
         [string]$Plan = "1. Read the name from the query.`n2. Put it in the greeting.`n3. Test both.",
-        [string[]]$Paths = @('src/main.py', 'tests/app/test_main.py')
+        [string[]]$Paths = @('src/main.py', 'tests/app/test_main.py'),
+        $DocsRead = [pscustomobject]@{ none_reason = 'No package is new or central to this change.' }
     )
-    return [pscustomobject]@{ plan_markdown = $Plan; paths_to_modify = @($Paths) }
+    return [pscustomobject]@{ plan_markdown = $Plan; paths_to_modify = @($Paths); docs_read = $DocsRead }
+}
+
+# The architect's checked answer (.agents/skills/architect/answer.schema.json), as the
+# engine hands it back: scripted with Add-EngineResult -Task Architect -Answer. By default
+# one placement with one function to reuse, and one purpose risk.
+function New-ArchitectAnswer {
+    param(
+        [object[]]$Placements = @([pscustomobject]@{
+            logic          = 'Read the name from the query'
+            module_map_row = 'main'
+            file           = 'src/main.py'
+            reuse          = @([pscustomobject]@{ function = 'parse_qs'; path = 'src/utils/m_query.py' })
+        }),
+        [object[]]$PurposeRisks = @([pscustomobject]@{
+            file           = 'src/main.py'
+            second_purpose = 'Building the greeting text beside the HTTP handling'
+            proposed_split = 'A greeting function in src/greeting/'
+        })
+    )
+    return [pscustomobject]@{ placements = @($Placements); purpose_risks = @($PurposeRisks) }
 }
 
 # The files a build journey's repository starts from: a README and a glossary.
@@ -300,6 +368,8 @@ function Add-ImplementRun {
         [string[]]$Implemented = @(),
         [string[]]$LeftUndone = @(),
         [string[]]$IssuesDiscovered = @(),
+        [object[]]$FollowUps = @(),
+        [object[]]$PlacementDeviations = $null,
         [switch]$AlreadyMet
     )
     $paths = @($Edits.Keys | Sort-Object)
@@ -313,18 +383,24 @@ function Add-ImplementRun {
         $Implemented = @("Changed $($paths -join ', ')")
     }
     Add-EngineResult -Task $Task -Edits $Edits -ToolCalls $calls -RefusedEdits $RefusedEdits -During $During `
-        -Answer (New-ClosingNote -Implemented $Implemented -LeftUndone $LeftUndone -IssuesDiscovered $IssuesDiscovered -AlreadyMet:$AlreadyMet)
+        -Answer (New-ClosingNote -Implemented $Implemented -LeftUndone $LeftUndone -IssuesDiscovered $IssuesDiscovered `
+            -FollowUps $FollowUps -PlacementDeviations $PlacementDeviations -AlreadyMet:$AlreadyMet)
     if ($Message) { Add-EngineResult -Task CommitMessage -Reply $Message }
 }
 
-# The implement task's checked answer: the closing note's three lists and its
-# already_met flag, as the engine returns it for .agents/skills/implement/answer.schema.json.
+# The implement task's checked answer: the closing note's three lists, its follow-ups
+# (each @{ title; why; waits_on_owner }) and its already_met flag, as the engine returns
+# it for .agents/skills/implement/answer.schema.json; with -PlacementDeviations, the
+# optional placement_deviations list (left out otherwise).
 function New-ClosingNote {
-    param([string[]]$Implemented = @(), [string[]]$LeftUndone = @(), [string[]]$IssuesDiscovered = @(), [switch]$AlreadyMet)
-    return @{
+    param([string[]]$Implemented = @(), [string[]]$LeftUndone = @(), [string[]]$IssuesDiscovered = @(),
+        [object[]]$FollowUps = @(), [object[]]$PlacementDeviations = $null, [switch]$AlreadyMet)
+    $note = @{
         implemented = @($Implemented); left_undone = @($LeftUndone); issues_discovered = @($IssuesDiscovered)
-        already_met = [bool]$AlreadyMet
+        follow_ups  = @($FollowUps); already_met = [bool]$AlreadyMet
     }
+    if ($null -ne $PlacementDeviations) { $note['placement_deviations'] = @($PlacementDeviations) }
+    return $note
 }
 
 # One queued issue through one implement → review → ship round of the orchestrator: the
