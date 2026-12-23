@@ -51,7 +51,8 @@ def scorecard(slide: Any, p: Painter) -> None:
     track, its target and its last values; the measure that needs attention under them."""
     rest = heading(p, slide)
     focus = value(slide, "focus")
-    # The focus panel holds three lines (its label, its text, its owner): a third of the room.
+    # A quarter of the room: a larger share leaves the cards with a spark line too short for
+    # their target.
     foot = rest.h // 4 if focus is not None else 0
     row = Box(rest.x, rest.y, rest.w, rest.h - foot - GAP * (foot > 0))
     metrics = value(slide, "metrics")
