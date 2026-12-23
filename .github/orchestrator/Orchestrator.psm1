@@ -11,6 +11,9 @@
 
     Load order (dependencies first):
 
+        lib/EngineConfig  the engine settings ($EngineConfig): engine, models per
+                       tier, task tiers, engine-call attempts, approved sites, refine's
+                       budget — the shared eval trigger
         lib/Config     settings, run context (Get-OrchestratorContext), the
                        $StateLabels label table, model selection (Get-TaskModel)
         lib/Util       logging, runtime, lock, issue template reader, engine ping, usage limit
@@ -29,6 +32,7 @@
 $ErrorActionPreference = 'Stop'
 
 # lib — settings, run context, logging, GitHub/board access
+. "$PSScriptRoot\lib\EngineConfig.ps1"
 . "$PSScriptRoot\lib\Config.ps1"
 . "$PSScriptRoot\lib\Util.ps1"
 . "$PSScriptRoot\lib\GitHub.ps1"
@@ -44,13 +48,13 @@ function Select-EngineAdapterName {
     param([string[]]$BaseNames, [string]$Engine)
     $match = @($BaseNames | Where-Object { $_ -ieq $Engine })
     if ($match.Count -ne 1) {
-        throw "The Engine setting '$Engine' (lib/Config.ps1) names no engine adapter in .github/orchestrator/engines/ — add engines/<Name>.ps1 or set Engine to an engine that has one."
+        throw "The Engine setting '$Engine' (lib/EngineConfig.ps1) names no engine adapter in .github/orchestrator/engines/ — add engines/<Name>.ps1 or set Engine to an engine that has one."
     }
     return $match[0]
 }
 
 $EngineAdapters    = @(Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'engines') -Filter '*.ps1' -File)
-$EngineAdapterName = Select-EngineAdapterName -BaseNames @($EngineAdapters.BaseName) -Engine "$($OrchestratorConfig.Engine)"
+$EngineAdapterName = Select-EngineAdapterName -BaseNames @($EngineAdapters.BaseName) -Engine "$($EngineConfig.Engine)"
 . @($EngineAdapters | Where-Object { $_.BaseName -ceq $EngineAdapterName })[0].FullName
 
 . "$PSScriptRoot\lib\Reconcile.ps1"
@@ -539,6 +543,9 @@ function Invoke-ImplementRound {
                 Suspend-ForUsageLimit -IssueNumber $IssueNumber -Until (Get-PauseUntil -ResumeAt $ended.ResumeAt)
                 return
             }
+            # A GitHub read that failed after its retries (read_failed, #635): nothing more
+            # is read or written — the run ends red and the issue is re-entered later.
+            if ($ended.Follows -eq 'rethrow') { throw }
             # The issue shipped — its PR was merged by hand mid-round (#377). Not a
             # failure: say so once and stop. No label (agent:shipped is terminal and
             # no state allows a move from it), no attempt, no retry, nothing pushed.
@@ -719,6 +726,14 @@ function Invoke-Orchestration {
         Invoke-ImplementRound -IssueNumber $IssueNumber -Meta $meta -Force:$Force -Run $run
 
     } catch {
+        # A GitHub read that failed after its retries (read_failed, the owner's decision on
+        # #635) is not the issue's failure: logged and rethrown, so the run ends red with no
+        # 🤖❌ comment and no agent:failed; the hourly pass or the next event re-enters it.
+        $ended = Get-StageOutcome -ErrorRecord $_
+        if ($ended.Follows -eq 'rethrow') {
+            Write-Log "❌ A GitHub read failed for issue #$IssueNumber — the run ends with no label change:`n$(Format-ErrorBlock -Raw $ended.Reason)" -Color Red
+            throw
+        }
         # ── any error → failed ────────────────────────────────────────────────
         $failReason = $_.Exception.Message
         $errBlock = Format-ErrorBlock -Raw "$_"

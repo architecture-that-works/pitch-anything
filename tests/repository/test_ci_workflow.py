@@ -141,3 +141,102 @@ def test_audit_job_runs_the_dependency_audit_command() -> None:
     assert len(runs) == 1, "the audit job runs the dependency audit command in one step"
     direct = [name for name in _job_names() if "pip-audit" in _job(name)]
     assert not direct, f"jobs {direct} run pip-audit directly; run audit.ps1 instead"
+
+
+def _eval_paths() -> dict[str, str]:
+    """Every PATHS_<NAME> regex of the eval-scope job, by NAME (SHARED included)."""
+    found = re.findall(
+        r"^\s+PATHS_(\w+):\s*'([^']*)'", _job("eval-scope"), re.MULTILINE
+    )
+    assert found, "the eval-scope job names no PATHS_* regex"
+    return dict(found)
+
+
+def _eval_targets_fired(changed: list[str]) -> set[str]:
+    """The eval targets a pull request changing these paths fires, as eval-scope decides.
+
+    The job greps the changed paths line by line: a PATHS_SHARED match fires every
+    target, and a PATHS_<TARGET> match fires that target.
+    """
+    paths = _eval_paths()
+    targets = {name.lower() for name in paths if name != "SHARED"}
+
+    def hit(pattern: str) -> bool:
+        return any(re.search(pattern, path) for path in changed)
+
+    if hit(paths["SHARED"]):
+        return targets
+    return {
+        name.lower()
+        for name, pattern in paths.items()
+        if name != "SHARED" and hit(pattern)
+    }
+
+
+ENGINE_CONFIG = ".github/orchestrator/lib/EngineConfig.ps1"
+GENERAL_CONFIG = ".github/orchestrator/lib/Config.ps1"
+
+
+def test_paths_shared_names_the_engine_settings_file_not_the_general_one() -> None:
+    """The engine settings file is the shared eval trigger; the general table is not (#636)."""
+    shared = _eval_paths()["SHARED"]
+    assert re.search(shared, ENGINE_CONFIG), (
+        f"PATHS_SHARED does not match {ENGINE_CONFIG}"
+    )
+    assert not re.search(shared, GENERAL_CONFIG), (
+        f"PATHS_SHARED matches {GENERAL_CONFIG}"
+    )
+    assert (ROOT / ENGINE_CONFIG).is_file(), f"{ENGINE_CONFIG} is missing"
+
+
+def test_a_change_to_the_general_settings_alone_fires_no_eval() -> None:
+    """A board, label or timeout edit runs no eval: no eval reads lib/Config.ps1."""
+    assert _eval_targets_fired([GENERAL_CONFIG]) == set()
+
+
+def test_a_change_to_the_engine_settings_fires_every_eval() -> None:
+    """A model or tier edit in lib/EngineConfig.ps1 runs every eval target."""
+    fired = _eval_targets_fired([GENERAL_CONFIG, ENGINE_CONFIG])
+    assert fired == {"commit", "refine", "review", "implement"}
+
+
+def _orchestrator_jobs() -> dict[str, str]:
+    """Every job of orchestrator.yml by name, comment lines dropped."""
+    text = (ROOT / ".github" / "workflows" / "orchestrator.yml").read_text(
+        encoding="utf-8"
+    )
+    code = "\n".join(l for l in text.splitlines() if not l.lstrip().startswith("#"))
+    jobs = code.split("\njobs:\n", 1)[1]
+    parts = re.split(r"^  ([A-Za-z0-9_-]+):\s*$", jobs, flags=re.MULTILINE)
+    return dict(zip(parts[1::2], parts[2::2]))
+
+
+def test_orchestrator_jobs_that_run_tests_set_origin_head_after_checkout() -> None:
+    """implement and ship (and any job naming test.ps1) must set origin/HEAD (#638).
+
+    Without it test.ps1 falls back to the full Pester run in every project.
+    """
+    jobs = _orchestrator_jobs()
+    names = {"implement", "ship"} | {n for n, t in jobs.items() if "test.ps1" in t}
+    for name in sorted(names):
+        assert name in jobs, f"no job named {name!r} in orchestrator.yml"
+        steps = re.split(r"^      - ", jobs[name], flags=re.MULTILINE)[1:]
+        checkout = next(
+            i for i, s in enumerate(steps) if s.startswith("uses: actions/checkout@")
+        )
+        set_head = [
+            i
+            for i, s in enumerate(steps)
+            if "git remote set-head origin" in s
+            and "github.event.repository.default_branch" in s
+        ]
+        assert set_head, f"job {name} checks out without git remote set-head origin"
+        assert checkout < set_head[0], f"job {name} sets origin/HEAD before checkout"
+        later = [
+            i
+            for i, s in enumerate(steps)
+            if "Orchestrator.psd1" in s or "test.ps1" in s
+        ]
+        assert all(set_head[0] < i for i in later), (
+            f"job {name} runs the orchestrator before origin/HEAD is set"
+        )
