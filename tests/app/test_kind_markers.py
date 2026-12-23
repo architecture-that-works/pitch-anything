@@ -1,6 +1,7 @@
 """The kind guard of the application's tests (tests/app/conftest.py): a test under tests/app/
 with no kind, or with more than one, is named with the kinds it carries; a test outside the
-folder is not looked at. Decided on stand-in items held in memory."""
+folder is not looked at. Decided on stand-in items held in memory. Beside it, the run's YAML
+memo hands out a fresh copy of a text parsed once."""
 
 import importlib.util
 from dataclasses import dataclass, field
@@ -61,3 +62,28 @@ def test_a_test_without_exactly_one_kind_is_named_with_its_kinds(
     item: Item, lines: list[str]
 ) -> None:
     assert conftest.unkinded([item], ROOT) == lines
+
+
+def test_a_remembered_yaml_text_is_parsed_once_and_handed_out_as_a_fresh_copy() -> None:
+    """The run's YAML memo (conftest): one parse per text and loader, and each caller may
+    change what it gets without changing what the next one gets."""
+    calls: list[object] = []
+
+    def load(stream: object, Loader: type) -> dict[str, list[int]]:
+        calls.append(stream)
+        return {"a": [1]}
+
+    load_once = conftest.remembered_load(load)
+    first = load_once("a: [1]", Loader=dict)
+    first["a"].append(2)
+    assert load_once("a: [1]", Loader=dict) == {"a": [1]}
+    assert calls == ["a: [1]"]
+
+
+@pytest.mark.parametrize("stream", [b"a: 1", None], ids=["bytes", "a stream"])
+def test_what_is_not_text_is_parsed_every_time(stream: object) -> None:
+    calls: list[object] = []
+    load_once = conftest.remembered_load(lambda s, Loader: calls.append(s))
+    load_once(stream, Loader=dict)
+    load_once(stream, Loader=dict)
+    assert calls == [stream, stream]
