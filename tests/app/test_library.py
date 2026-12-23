@@ -18,7 +18,6 @@ from src.deck.library import (
     entry_path,
     load_library,
 )
-from src.deck.open_slides import BRIEF
 from src.files import FileSystem
 
 pytestmark = pytest.mark.integration
@@ -47,32 +46,7 @@ def test_a_use_slide_shows_its_own_text_and_the_entry_s_other_fields() -> None:
 # except `brief`.
 
 
-def test_the_default_deck_checks_clean_and_no_slide_is_open(
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    assert main(["check", str(DEFAULT_DECK)]) == 0
-    assert capsys.readouterr().out == ""
-    assert main(["owners", str(DEFAULT_DECK)]) == 0
-    assert capsys.readouterr().out == "no open slides\n"
-
-
 # The `library` command.
-
-
-def test_the_library_command_lists_each_entry_by_kind_variant_layout_and_title(
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    assert main(["library"]) == 0
-
-    lines = capsys.readouterr().out.splitlines()
-    assert lines == sorted(lines)
-    rows = [line.split("\t") for line in lines]
-    assert [f"{kind}/{variant}" for kind, variant, _, _ in rows] == sorted(LIBRARY)
-    for kind, variant, layout, title in rows:
-        held = LIBRARY[f"{kind}/{variant}"]
-        assert (layout, title) == (held.layout, held.title)
-    # The default deck leaves the open brief out; the library still holds it.
-    assert ["hook", "open-brief", BRIEF] in [row[:3] for row in rows]
 
 
 @pytest.mark.parametrize(

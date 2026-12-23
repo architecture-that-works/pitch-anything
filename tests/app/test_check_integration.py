@@ -1,6 +1,5 @@
-"""`pitch check` and `pitch schema` on the committed fixtures: one line per finding and exit
-1, exit 0 on a valid deck, the big number and unknown `use` findings, and the schema on
-stdout."""
+"""`pitch check` and `pitch schema` on the committed fixtures: the big number and unknown `use`
+findings, and the schema on stdout. The check's exit codes are proved in test_pitch_verbs.py."""
 
 import json
 
@@ -11,18 +10,6 @@ from src.cli import main
 from src.deck.check import check_deck
 
 pytestmark = pytest.mark.integration
-
-
-def test_check_prints_one_line_per_finding_and_exits_1(
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    assert main(["check", str(FIXTURES / "unknown_field.yaml")]) == 1
-    assert capsys.readouterr().out == "slide 1 (cover): unknown field 'subtitel'\n"
-
-
-def test_check_exits_0_on_a_valid_deck(capsys: pytest.CaptureFixture[str]) -> None:
-    assert main(["check", str(FIXTURES / "valid.yaml")]) == 0
-    assert capsys.readouterr().out == ""
 
 
 def test_a_bignum_value_too_long_to_fit_is_one_finding_naming_slide_and_field(
