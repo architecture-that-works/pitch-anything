@@ -105,8 +105,8 @@ source once per run and hands the code under test a fresh copy; the code still c
 `yaml.load` and Jinja as it does in use.
 
 **Guards.** Enough coverage is defined by behaviour, not by a percentage: the suite must fail
-when one of these breaks. Each was broken once on purpose to see its guard fail (recorded on
-#122).
+when one of these breaks. Each behaviour of each row, both halves where a row names two, was
+broken once on purpose to see its guard fail (recorded in PR #137).
 
 | Behaviour | Guard |
 |---|---|
