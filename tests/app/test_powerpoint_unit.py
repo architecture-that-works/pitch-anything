@@ -203,7 +203,7 @@ SENTINEL_BG = ("#0A0A0A", "#0B0B0B")
 def test_a_drawing_uses_no_colour_or_font_of_its_own() -> None:
     """Every colour token a sentinel of its own, every font a sentinel name: the file holds
     only those values, each slide filled with the background's stops in order and no text
-    sized by Office."""
+    sized by Office. Over the unit budget (1.5 s of its own): it draws the whole catalog."""
     tokens = {**TOKENS, **OPTIONAL_TOKENS}
     colours = {
         t: f"#{n:06X}" for n, t in enumerate(tokens, 0x101010) if tokens[t] == COLOR
@@ -284,6 +284,7 @@ def exported() -> Pres:
 
 
 def test_the_catalog_exports_every_title_text_and_note(exported: Pres) -> None:
+    """Over the unit budget (1.5 s of its own): it exports the whole catalog, once, in memory."""
     slides = catalog()["slides"]
 
     assert (exported.slide_width, exported.slide_height) == (SLIDE_WIDTH, SLIDE_HEIGHT)

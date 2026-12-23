@@ -60,10 +60,22 @@ has a budget of 15. Most of it went to parsing the same YAML and compiling the s
 templates again in every command, so `tests/app/conftest.py` parses each YAML text and
 compiles each template source once per run and hands the code under test a fresh copy; the
 code still calls `yaml.load` and Jinja as it does in use. A busy machine doubles the
-laptop number, so CI is the measure. A new layout may add 0.3 seconds: its two cases in `test_examples.py`, each under 0.3. The four style cases there build the whole default deck twice and have their own ceiling of 1.5 seconds each, about 3 seconds of the budget together. A test slower than one
-second says why in its docstring. Each case of `test_pitch_verbs.py` has a budget of 1 second,
-and its one case that starts a process of its own (a check where the settings cannot be read,
-the only such case in the suite) a budget of 3 seconds; CI measures them with pytest's
+laptop number, so CI is the measure. Each case has the budget of its kind (decided on #113 and
+#122): 0.05 seconds for a **unit** case, 0.3 for an **integration** case and 1 for a **system**
+case. Only these cases have a budget of their own:
+
+- 3 seconds for the one case of `test_pitch_verbs.py` that starts a process of its own (a check
+  where the settings cannot be read, the only such case in the suite);
+- 1.5 seconds each for the four style cases of `test_examples.py`, which build the whole default
+  deck twice (about 3 seconds of the run together), and for four unit cases that check a whole
+  catalog, a whole deck or the whole generated schema:
+  `test_check.py::test_the_generated_schema_is_a_valid_draft_2020_12_schema`,
+  `test_powerpoint_unit.py::test_a_drawing_uses_no_colour_or_font_of_its_own`,
+  `test_powerpoint_unit.py::test_the_catalog_exports_every_title_text_and_note` and
+  `test_talk_journey_unit.py::test_the_journey_deck_passes_the_generated_schema`.
+
+A case with a budget of its own says why in its docstring. A new layout may add 0.3 seconds: its
+two cases in `test_examples.py`, each under 0.3. CI measures the cases with pytest's
 `--durations` report and no test asserts its time.
 
 **Kinds.** Every test in `tests/app/` carries exactly one kind, set once per module with

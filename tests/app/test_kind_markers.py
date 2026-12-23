@@ -1,12 +1,14 @@
 """The kind guard of the application's tests (tests/app/conftest.py): a test under tests/app/
 with no kind, or with more than one, is named with the kinds it carries; a test outside the
 folder is not looked at. Decided on stand-in items held in memory. Beside it, the run's YAML
-memo hands out a fresh copy of a text parsed once."""
+memo hands out a fresh copy of a text parsed once, and its compile memo compiles a template
+once per source and environment settings."""
 
 import importlib.util
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import jinja2
 import pytest
 
 pytestmark = pytest.mark.unit
@@ -78,6 +80,27 @@ def test_a_remembered_yaml_text_is_parsed_once_and_handed_out_as_a_fresh_copy() 
     first["a"].append(2)
     assert load_once("a: [1]", Loader=dict) == {"a": [1]}
     assert calls == ["a: [1]"]
+
+
+def test_a_template_is_compiled_once_per_source_and_environment_settings() -> None:
+    """The run's compile memo (conftest): two environments that differ only in `autoescape`
+    compile the same source to different code; the same settings compile it once."""
+    calls: list[object] = []
+    real = jinja2.Environment.compile
+
+    def counted(self: jinja2.Environment, source: object, *args: object) -> object:
+        calls.append(source)
+        return real(self, source, *args)  # type: ignore[arg-type]
+
+    compile_once = conftest.compiled_once(counted)
+    source = "{{ x }} memo row of test_kind_markers"
+    plain = compile_once(jinja2.Environment(autoescape=False), source, raw=True)
+    escaped = compile_once(jinja2.Environment(autoescape=True), source, raw=True)
+    again = compile_once(jinja2.Environment(autoescape=False), source, raw=True)
+
+    assert plain != escaped
+    assert again is plain
+    assert calls == [source, source]
 
 
 @pytest.mark.parametrize("stream", [b"a: 1", None], ids=["bytes", "a stream"])

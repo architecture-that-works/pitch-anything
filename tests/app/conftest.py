@@ -113,13 +113,9 @@ def settings_of(env: jinja2.Environment) -> tuple[object, ...]:
     )
 
 
-@pytest.fixture(autouse=True, scope="session")
-def _compile_each_template_once() -> Iterator[None]:
-    """The page renderer makes a new Jinja environment per build, so each layout template is
-    compiled again for every build: about a fifth of the run (profiled on #121). The code a
-    source compiles to depends only on the source and the environment's settings, so it is
-    compiled once per both; rendering, globals and filters still run each time."""
-    original = jinja2.Environment.compile
+def compiled_once(original: Any) -> Any:
+    """`original` (Environment.compile) run once per template source and environment
+    settings; a source that is not text is compiled every time."""
 
     def compile_once(  # noqa: PLR0913 - Environment.compile's own parameters
         self: jinja2.Environment,
@@ -136,7 +132,17 @@ def _compile_each_template_once() -> Iterator[None]:
             _compiled[key] = original(self, source, name, filename, raw, defer_init)
         return _compiled[key]
 
-    jinja2.Environment.compile = compile_once  # type: ignore[method-assign]
+    return compile_once
+
+
+@pytest.fixture(autouse=True, scope="session")
+def _compile_each_template_once() -> Iterator[None]:
+    """The page renderer makes a new Jinja environment per build, so each layout template is
+    compiled again for every build: about a fifth of the run (profiled on #121). The code a
+    source compiles to depends only on the source and the environment's settings, so it is
+    compiled once per both; rendering, globals and filters still run each time."""
+    original = jinja2.Environment.compile
+    jinja2.Environment.compile = compiled_once(original)  # type: ignore[method-assign]
     try:
         yield
     finally:
