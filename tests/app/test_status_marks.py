@@ -21,9 +21,10 @@ def _page(slide: dict) -> tuple[str, str]:
 
 def _rule(page: str, selector: str) -> str:
     """The declarations of the first CSS rule whose selector list holds ``selector``."""
-    match = re.search(rf"[^{{}}]*{re.escape(selector)}[^{{}}]*\{{([^}}]*)\}}", page)
-    assert match, selector
-    return match[1]
+    for selectors, body in re.findall(r"([^{}]+)\{([^{}]*)\}", page):
+        if selector in selectors:
+            return body
+    raise AssertionError(selector)
 
 
 def test_a_scorecard_health_is_a_glyph_a_word_and_one_status_token() -> None:

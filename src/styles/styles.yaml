@@ -9,8 +9,9 @@
 # until it exists; that adapter fills this same shape (style name -> token values).
 # Fonts name the brand font first and fall back to system fonts; nothing is ever linked from a
 # font service. A family may name one WOFF2 file per font token under `fonts:` (beside this file),
-# inlined into the page (src/styles/faces.py); no built-in family names one yet, so a screen
-# without the brand font shows system fonts. Neutral names system fonts only.
+# inlined into the page (src/styles/faces.py). The atw family inlines its three brand fonts, each
+# with its SIL Open Font License text beside it, so they show on any screen; neutral names no
+# file and uses system fonts only.
 default: atw-deep-water
 # The plain family: the one built-in family a page built with a brand pack still carries, so `S`
 # reaches the plain look beside the pack's own (src/styles/packs.py, load_registry).
@@ -21,6 +22,10 @@ families:
     label: Architecture that Works
     light: atw-chart-room
     dark: atw-deep-water
+    fonts:
+      --font-display: { file: space-grotesk.woff2, weight: "500 700" }
+      --font-body: { file: inter.woff2, weight: "400 600" }
+      --font-mono: { file: jetbrains-mono.woff2, weight: "400 500" }
   neutral:
     label: Neutral
     light: neutral-light

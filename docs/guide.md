@@ -484,9 +484,14 @@ with the same name.
 
 A file must exist, be a WOFF2 file (the `.woff2` suffix and the WOFF2 signature) and be at most
 **128 KB** (`FONT_MAX_KB` in `src/styles/faces.py`). A family that names no file shows the
-fonts its stacks name where they are installed, and system fonts elsewhere. No built-in family
-names a font file yet, so the built-in styles show system fonts where their brand font is not
-installed.
+fonts its stacks name where they are installed, and system fonts elsewhere. The Architecture
+that Works family names three files beside `src/styles/styles.yaml` (Space Grotesk, Inter and
+JetBrains Mono, each with its SIL Open Font License text beside it), so its styles show the
+brand fonts on any screen; the neutral family names none and uses system fonts. The page built
+from `src/library/deck.yaml` grows by about 276 KB with the three faces (115,594 to 397,739
+bytes, inlined as base64). Every build that carries the built-in families pays this, also a
+deck that starts in a neutral style; a build with only brand packs named carries no built-in
+face.
 
 The page grows by about **4/3 of each font file's size**, as base64 takes four characters for
 every three bytes: a 60 KB file adds about 80 KB, and three 100 KB files about 400 KB. Only the

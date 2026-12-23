@@ -209,19 +209,22 @@ def test_the_scrim_marks_pass_on_a_white_and_on_a_black_poster() -> None:
 def test_the_page_sets_the_scrim_from_its_one_definition() -> None:
     css = style_css(load_styles(FileSystem()))
 
-    assert css.splitlines()[0] == (
+    assert (
         ":root { --scrim: rgb(0 0 0 / 0.6); --scrim-mark: #FFFFFF; }"
+        in css.splitlines()
     )
 
 
-# Fonts (src/styles/faces.py): no built-in family carries a font file yet, so every built-in
-# style shows system fonts where its brand font is not installed (#90).
+# Fonts (src/styles/faces.py): the atw family carries its three brand font files (#98); neutral
+# names none and shows system fonts.
 
 
-def test_no_shipped_family_carries_a_font_file_and_neutral_names_system_fonts() -> None:
+def test_only_atw_carries_font_files_and_neutral_names_system_fonts() -> None:
     registry = load_styles(FileSystem())
 
-    assert all(family.fonts == {} for family in registry.families)
+    atw, neutral = registry.families
+    assert set(atw.fonts) == {"--font-display", "--font-body", "--font-mono"}
+    assert neutral.fonts == {}
     for name in ("neutral-light", "neutral-dark"):
         tokens = registry.get(name).tokens
         assert tokens["--font-display"].startswith("ui-sans-serif")
