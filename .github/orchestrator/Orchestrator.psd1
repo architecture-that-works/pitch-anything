@@ -54,8 +54,22 @@
         # next run while agent:backlog issues remain, then the recovery pass (#518)
         'Complete-ImplementRun'
 
+        # The implement queue's pick: the lowest-numbered open agent:backlog issue —
+        # orchestrator.yml's implement job resolves an unnamed run with it (#523)
+        'Get-NextQueuedIssue'
+
         # The owner merged or closed a PR held for approval (orchestrator.yml)
         'Complete-HeldPR'
+
+        # The one branch rule, feature/<n>-… → issue n (orchestrator.yml's pr-closed
+        # pre-check), and the issue of an open feature PR of this repository, 0 for any
+        # other — the pr-resolve job routes the owner's PR feedback to it (#537)
+        'Get-BranchIssue'
+        'Resolve-PRIssue'
+
+        # An issue closed without a merge: no state label, Shipped lane, one close note
+        # (orchestrator.yml issue-closed job; reconciliation calls it too, #522)
+        'Complete-ClosedIssue'
 
         # After every merge, start a round for each held PR that now conflicts (orchestrator.yml, #374)
         'Start-ConflictRounds'
@@ -78,14 +92,17 @@
         'Get-LaneVariables'
 
         # The one definition of each issue attribute scale (#492): setup.ps1 creates the
-        # Priority field from it and maps only its options; sync.ps1 refuses a block whose
-        # PRIORITY: or ESTIMATE: is off it
+        # Priority field from one and maps only its options, and reads the other for the
+        # Estimate field
         'Get-PriorityScale'
         'Get-EstimateScale'
 
         # setup.ps1 writes a project's .github/CODEOWNERS from GovernancePaths (#393),
         # and makes a repository created from the template the project's own (#472)
         'Write-CodeOwners'
+        # protect.ps1 and check-codeowners.ps1: the governance paths CODEOWNERS leaves
+        # without a code owner (#615)
+        'Get-UncoveredGovernancePaths'
         'Initialize-Project'
 
         # start.ps1 starts a project from the template (#481): what it starts from and
@@ -101,9 +118,10 @@
         'Get-OrchestratorSecretNames'
         'Get-OrchestratorVariableNames'
 
-        # The issue template's headings — sync.ps1 refuses a block that lacks one
-        # (#369). The template reader itself stays private.
-        'Get-IssueHeadings'
+        # The one 'both or neither' rule for the board a .env names (KANBAN_PROJECT_NUMBER
+        # and KANBAN_PROJECT_OWNER): setup.ps1 uses or creates the board by it, and
+        # start.ps1 by it puts a new project on the board of the repository it runs in (#617)
+        'Resolve-BoardChoice'
     )
 
     # Never variables: the $Kanban* run state stays private so it cannot leak into

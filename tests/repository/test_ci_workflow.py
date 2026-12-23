@@ -67,6 +67,22 @@ def test_checks_job_has_full_history_on_pull_requests() -> None:
     assert "fetch-depth: 0" in job
 
 
+def test_test_job_has_full_history_and_origin_head() -> None:
+    """test.ps1 scopes Pester by the merge-base with origin/HEAD, from local git only.
+
+    Without either, every project pull request falls back to the full Pester run.
+    """
+    job = _job("test")
+    steps = re.split(r"^      - ", job, flags=re.MULTILINE)[1:]
+    checkout = next(s for s in steps if s.startswith("uses: actions/checkout@"))
+    assert "fetch-depth: 0" in checkout
+    set_head = [s for s in steps if "git remote set-head origin" in s]
+    assert set_head, "the test job sets origin/HEAD before the full test command"
+    assert "github.event.repository.default_branch" in set_head[0]
+    test_step = next(i for i, s in enumerate(steps) if "test.ps1" in s)
+    assert steps.index(set_head[0]) < test_step, "origin/HEAD is set before the run"
+
+
 def test_folder_holds_only_checks() -> None:
     """Anything in the folder that is not a check-*.ps1 would never run."""
     stray = [
@@ -99,3 +115,29 @@ def test_required_checks_are_jobs_of_the_workflow() -> None:
     assert "checks" in required
     missing = [name for name in required if name not in _job_names()]
     assert not missing, f"RequiredChecks names checks no job reports: {missing}"
+
+
+def test_test_step_takes_its_limit_from_the_repository_variable() -> None:
+    """A project tunes the test limit with TEST_TIMEOUT_MINUTES, not a template edit."""
+    job = _job("test")
+    steps = re.split(r"^      - ", job, flags=re.MULTILINE)[1:]
+    runs = [s for s in steps if ".github/orchestrator/test.ps1" in s]
+    assert len(runs) == 1, "the test job runs the full test command in one step"
+    limit = re.search(r"^\s+timeout-minutes:\s*(.+?)\s*$", runs[0], re.MULTILINE)
+    assert limit, "the test step has no timeout-minutes"
+    assert re.fullmatch(
+        r"\$\{\{\s*fromJSON\(vars\.TEST_TIMEOUT_MINUTES \|\| '\d+'\)\s*\}\}",
+        limit.group(1),
+    ), f"timeout-minutes is {limit.group(1)!r}, not the variable with a default"
+    assert not re.search(r"^    timeout-minutes:", job, re.MULTILINE), (
+        "the limit is the step's, not a job-level timeout"
+    )
+
+
+def test_audit_job_runs_the_dependency_audit_command() -> None:
+    """One definition: the audit job and local CI run audit.ps1; nothing runs pip-audit."""
+    steps = re.split(r"^      - ", _job("audit"), flags=re.MULTILINE)[1:]
+    runs = [s for s in steps if ".github/orchestrator/audit.ps1" in s]
+    assert len(runs) == 1, "the audit job runs the dependency audit command in one step"
+    direct = [name for name in _job_names() if "pip-audit" in _job(name)]
+    assert not direct, f"jobs {direct} run pip-audit directly; run audit.ps1 instead"

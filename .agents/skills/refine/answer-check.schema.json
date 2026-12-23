@@ -22,6 +22,11 @@
             "type": "string",
             "description": "For an answered question: the owner's decision restated in one or two sentences, the chosen option's full text adjusted by anything the owner added."
           },
+          "option": {
+            "type": "string",
+            "enum": ["A", "B", "C"],
+            "description": "For an answered question whose decision is one of its offered options unchanged: that option's letter (A is the recommendation). Left out when the owner answered in their own words."
+          },
           "follow_up": {
             "type": "string",
             "description": "For an open question: what is still needed from the owner, offering the concrete options."
@@ -54,8 +59,31 @@
         "required": ["text", "recommendation", "alternatives"],
         "additionalProperties": false
       }
+    },
+    "body_changes": {
+      "type": "array",
+      "description": "The lines under the issue's Requirements or Acceptance Criteria heading that an answered question's decision changes. Empty when no decision changes the body. Never a line under Goal or Description, and never a new line.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "question": {
+            "type": "integer",
+            "description": "The number of the question marked \"answered\" whose decision changes the line, as in Q1, Q2 of the prompt."
+          },
+          "old": {
+            "type": "string",
+            "description": "One whole line copied exactly from under Requirements or Acceptance Criteria in the issue body, list marker and checkbox included."
+          },
+          "new": {
+            "type": "string",
+            "description": "The full line that replaces it, stating the decision, with the same list marker. Empty to remove the line."
+          }
+        },
+        "required": ["question", "old", "new"],
+        "additionalProperties": false
+      }
     }
   },
-  "required": ["answers", "new_questions"],
+  "required": ["answers", "new_questions", "body_changes"],
   "additionalProperties": false
 }
