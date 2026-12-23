@@ -9,6 +9,9 @@ slide markup (ADR-005): only the look changes. The default deck uses every layou
 so a layout broken in one style only is caught here unless it is the brief: that is the accepted
 gap. Each style's token contract is a unit row of test_styles.py.
 
+The page's shown text is looked for only in the slide's section body, after its opening tag, so
+the title copied into ``data-title`` cannot hide a slide that stopped showing it.
+
 No browser: the page is read as HTML text and the PowerPoint file back with python-pptx
 (ADR-003, ADR-012). A new layout adds its two cases by adding its folder; only a field its
 example holds without showing it as text is written here (``NOT_SHOWN``)."""
@@ -107,9 +110,10 @@ def test_the_example_of_a_layout_builds_and_shows_its_text(
         assert capsys.readouterr().err == ""
         assert code == 0
         (section,) = sections(page)
-        assert f'data-pattern="{name}"' in section
+        opening, _, body = section.partition(">")
+        assert f'data-pattern="{name}"' in opening
         for text in shown(slide, hidden):
-            assert str(escape(text)) in section, text
+            assert str(escape(text)) in body, text
     else:
         # Numbers are drawn through shown_number, so only the strings are looked for.
         code, presentation = build_pptx(source)
