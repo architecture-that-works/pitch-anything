@@ -16,9 +16,9 @@ names no loaded style stops every build and pptx run. A clip too large to inline
 linked instead, and
 the build prints one line per linked clip naming the slide and what must be present when it is
 shown. A style registry or pack error prints one line per finding; a deck that cannot be read,
-an unknown ``meta.style`` or ``start_style`` setting or a poster or clip that cannot be read
-prints one line naming what
-fails; a deck with findings prints one line per finding, prefixed with the deck file, to stderr.
+an unknown ``meta.style`` or ``start_style`` setting prints one line naming what fails; every
+poster, picture or clip that cannot be read prints one line each; a deck with findings prints
+one line per finding, prefixed with the deck file, to stderr.
 Either way it writes nothing and exits 1. While a deck is in the making, each open slide
 (src/deck/open_slides.py) carries an owner chip and every slide a draft note. ``--final`` refuses
 a deck with any open slide, printing one line per open slide to stderr, writing nothing and
@@ -30,7 +30,10 @@ and set only the fields it changes; every command resolves those slides before t
 one line naming it and exits 1, whatever the command.
 
 ``pitch check <deck.yaml>`` prints one line per finding and exits 1 if there is any, 0
-otherwise. ``pitch owners <deck.yaml>`` checks the deck the same way, then prints one line per
+otherwise. Once the deck passes the strict check, it also prints one line per demo poster,
+image picture or local clip that cannot be read, in the build's words (src/html/media.py,
+resolve_media); online clips and clips over the embed limit are linked, so they are not
+findings. ``pitch owners <deck.yaml>`` checks the deck the same way, then prints one line per
 owner with their open slides, or ``no open slides``, and exits 0. ``pitch schema [-o FILE]``
 writes the deck's JSON Schema, built from the same definition, to FILE or to stdout.
 ``pitch library`` lists the library and ``pitch library add`` lifts a deck's slide into it
@@ -94,7 +97,7 @@ def main(
     if args.command == "library":
         return library_command.add(args, files, layouts, library)
     if args.command == "check":
-        return 0 if _checked(files, args.deck, layouts, library) is not None else 1
+        return _check(files, args.deck, layouts, library)
     if args.command == "owners":
         return _owners(files, args.deck, layouts, library)
     if args.command == "pptx":
@@ -225,6 +228,21 @@ def _checked(
     for finding in findings:
         print(finding.message)
     return None if findings else data
+
+
+def _check(files: Files, deck: Path, layouts: Models, library: Library) -> int:
+    """The strict check, then, on a deck that passes it, one line per poster, picture or
+    local clip the build could not read, resolved against the default build/deck.html."""
+    data = _checked(files, deck, layouts, library)
+    if data is None:
+        return 1
+    out = build_output(deck, "deck.html")
+    try:
+        resolve_media(files, deck, out, to_deck(data, layouts))
+    except DeckError as err:
+        print(err)
+        return 1
+    return 0
 
 
 def _owners(files: Files, deck: Path, layouts: Models, library: Library) -> int:

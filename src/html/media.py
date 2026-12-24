@@ -1,6 +1,9 @@
 """The pictures and clips of a deck's slides, resolved for one HTML file (ADR-003): a slide's
 picture (a demo's poster, a split's image visual) is always inlined; a local clip up to ``EMBED_LIMIT`` is inlined, a larger one is linked
-relative to the HTML, and an http(s) URL is linked as written. Reads go through the Reader."""
+relative to the HTML, and an http(s) URL is linked as written. Reads go through the Reader.
+
+Every picture or local clip that cannot be read is collected into one DeckError, one line
+each, so ``pitch build`` and ``pitch check`` list the same files in the same words."""
 
 import base64
 import mimetypes
@@ -39,18 +42,34 @@ class SlideMedia:
 def resolve_media(
     files: Reader, deck_path: Path, out_path: Path, deck: Deck
 ) -> dict[int, SlideMedia]:
-    """The media of every slide with a picture, keyed by slide number (from 1). A picture or
-    local clip that cannot be read raises DeckError naming the deck, slide and field."""
+    """The media of every slide with a picture, keyed by slide number (from 1). Every picture
+    or local clip that cannot be read is collected, in slide order, and raised as one
+    DeckError with one line each, naming the deck, slide and field."""
     media = {}
+    unreadable = []
     for n, slide in enumerate(deck.slides, start=1):
         field, picture = _picture(slide)
         if field is None or not picture:
             continue
         label = f"slide {n} ({slide.pattern})"
-        where = f"{deck_path.name}: {label}"
-        clip = getattr(slide, "clip", None)
-        inlined = _inline(files, deck_path.parent / picture, where, field)
-        media[n] = SlideMedia(inlined, *_clip(files, deck_path, out_path, clip, label))
+        inlined = clip = None
+        # Each file in its own try, so a picture that cannot be read never hides the clip.
+        try:
+            inlined = _inline(
+                files, deck_path.parent / picture, f"{deck_path.name}: {label}", field
+            )
+        except DeckError as err:
+            unreadable.append(str(err))
+        try:
+            clip = _clip(
+                files, deck_path, out_path, getattr(slide, "clip", None), label
+            )
+        except DeckError as err:
+            unreadable.append(str(err))
+        if inlined is not None and clip is not None:
+            media[n] = SlideMedia(inlined, *clip)
+    if unreadable:
+        raise DeckError("\n".join(unreadable))
     return media
 
 
