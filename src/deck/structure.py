@@ -177,10 +177,6 @@ class DeckMeta(BaseModel):
 
     title: RequiredText = Field(description="the deck's title, also the page title")
     lang: Text | None = Field(None, description="the language of the deck's text")
-    author: Text | None = Field(None, description="who wrote the deck")
-    date: Text | None = Field(None, description="when the deck is given")
-    event: Text | None = Field(None, description="where the deck is given")
-    purpose: Purpose | None = Field(None, description="why this deck exists")
     profile: Profile | None = Field(None, description="delivery mode")
     style: Text | None = Field(
         None,
@@ -216,21 +212,11 @@ class SlideBase(BaseModel):
 
     pattern: str = Field(description="the layout (src/layouts/<name>/<name>.html)")
     id: Text | None = Field(None, description="stable id for links")
-    purpose: Purpose | None = Field(
-        None, description="why this slide exists (overrides meta.purpose)"
-    )
-    takeaway: Text | None = Field(
-        None, description="the one sentence the audience must keep"
-    )
     source: Text | Source | None = Field(
         None, description="where its facts come from: a string or {text, url, date}"
     )
     status: Status | None = Field(None, description="how ready the slide is")
     owner: Text | None = Field(None, description="who answers for the content")
-    updated: Text | None = Field(
-        None, description="date the content was last checked (YYYY-MM-DD)"
-    )
-    tags: list[Text] | None = Field(None, description="free tags for search and reuse")
     notes: Text | None = Field(None, description="speaker notes, never on screen")
     profile: Profile | None = Field(
         None, description="delivery mode for this slide (overrides meta.profile)"

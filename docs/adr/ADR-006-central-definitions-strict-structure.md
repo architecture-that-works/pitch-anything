@@ -25,6 +25,6 @@ Chosen option: central definitions with strict checks, because a renamed or remo
 
 ### Confirmation
 
-* The common slide fields (`SlideBase` in `src/deck/structure.py`) include purpose, takeaway, source, status, owner, updated, tags and notes
+* The common slide fields (`SlideBase` in `src/deck/structure.py`) are pattern, id, source, status, owner, notes, profile, station and footer
 * Every deck in the tests passes the strict check
 * Extending is documented in one guide

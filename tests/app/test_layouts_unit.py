@@ -184,7 +184,7 @@ def test_every_layers_cell_and_chip_counts_as_words_and_references_do_not() -> N
 
 
 def test_visible_words_ignore_the_common_slide_fields() -> None:
-    assert _words("quote", notes="many words " * 20, tags=["x"]) == _words("quote")
+    assert _words("quote", notes="many words " * 20) == _words("quote")
 
 
 def test_the_closing_links_are_pills_in_the_mono_font_edged_in_a_token() -> None:

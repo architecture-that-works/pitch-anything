@@ -1,9 +1,9 @@
 ---
 name: ADR-004-text-density-by-purpose
-description: Text density follows the purpose of the deck and slide
+description: Text density follows the purpose a presentation is checked for
 ---
 
-# ADR-004: Text density follows the purpose of the deck and slide
+# ADR-004: Text density follows the purpose a presentation is checked for
 
 ## Status
 Accepted
@@ -16,14 +16,16 @@ Recorded as D-4 in the prototype plan.
 
 ## Considered Options
 
-* Purposes with their own word budgets, chunk caps and reading sizes, set per deck and overridable per slide
+* Purposes with their own word budgets, chunk caps and reading sizes, chosen for a PowerPoint file with `pitch preflight --purpose`
 * One global word limit
 
 ## Decision Outcome
 
-Chosen option: purposes, because the check then fails a dense keynote and passes a dense comparison.
+Chosen option: purposes, because the preflight then fails a dense keynote and passes a dense comparison.
 
 ### Confirmation
 
-* Purposes are defined once (`Purpose` in `src/deck/structure.py`)
-* The check reports words over the budget of the slide's purpose
+* Purposes and their word budgets are defined once (`Purpose` and `WORD_BUDGETS` in `src/deck/structure.py`)
+* `pitch preflight --purpose` reports words over the budget of the chosen purpose
+* The deck check applies only a layout's own word budget (`word_budget`, from its contract)
+* Neither a deck nor a slide sets a purpose

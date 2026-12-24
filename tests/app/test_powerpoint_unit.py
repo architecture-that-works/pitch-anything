@@ -235,9 +235,8 @@ def test_a_drawing_uses_no_colour_or_font_of_its_own() -> None:
 
 # Fields a slide holds without showing them as words.
 NOT_SHOWN = {
-    "pattern", "notes", "id", "purpose", "takeaway", "source", "status", "owner",
-    "updated", "tags", "profile", "station", "url", "poster", "kind", "along", "current",
-    "flip", "mirror", "after", "span", "step", "variant", "ring", "signal", "mark",
+    "pattern", "notes", "id", "source", "status", "owner", "profile", "station", "url",
+    "poster", "kind", "along", "current", "flip", "mirror", "after", "span", "step", "variant", "ring", "signal", "mark",
     "direction", "health", "x",
 }  # fmt: skip
 
