@@ -30,7 +30,10 @@ and set only the fields it changes; every command resolves those slides before t
 one line naming it and exits 1, whatever the command.
 
 ``pitch check <deck.yaml>`` prints one line per finding and exits 1 if there is any, 0
-otherwise. ``pitch owners <deck.yaml>`` checks the deck the same way, then prints one line per
+otherwise. Once the deck passes the strict check, it also prints one line per demo poster,
+image picture or local clip that cannot be read, in the build's words (src/html/media.py,
+unreadable_media); online clips and clips over the embed limit are linked, so they are not
+findings. ``pitch owners <deck.yaml>`` checks the deck the same way, then prints one line per
 owner with their open slides, or ``no open slides``, and exits 0. ``pitch schema [-o FILE]``
 writes the deck's JSON Schema, built from the same definition, to FILE or to stdout.
 ``pitch library`` lists the library and ``pitch library add`` lifts a deck's slide into it
@@ -59,7 +62,7 @@ from src.deck.schema import build_deck_schema
 from src.deck.structure import Deck, DeckError, DefinitionError, SlideBase
 from src.deck.uses import resolve_and_check
 from src.files import Files, FileSystem
-from src.html.media import resolve_media
+from src.html.media import resolve_media, unreadable_media
 from src.html.render import load_assets, render
 from src.powerpoint import command as pptx
 from src.preflight import command as preflight
@@ -94,7 +97,7 @@ def main(
     if args.command == "library":
         return library_command.add(args, files, layouts, library)
     if args.command == "check":
-        return 0 if _checked(files, args.deck, layouts, library) is not None else 1
+        return _check(files, args.deck, layouts, library)
     if args.command == "owners":
         return _owners(files, args.deck, layouts, library)
     if args.command == "pptx":
@@ -225,6 +228,19 @@ def _checked(
     for finding in findings:
         print(finding.message)
     return None if findings else data
+
+
+def _check(files: Files, deck: Path, layouts: Models, library: Library) -> int:
+    """The strict check, then, on a deck that passes it, one line per poster, picture or
+    local clip the build could not read, resolved against the default build/deck.html."""
+    data = _checked(files, deck, layouts, library)
+    if data is None:
+        return 1
+    out = build_output(deck, "deck.html")
+    lines = unreadable_media(files, deck, out, to_deck(data, layouts))
+    for line in lines:
+        print(line)
+    return 1 if lines else 0
 
 
 def _owners(files: Files, deck: Path, layouts: Models, library: Library) -> int:
