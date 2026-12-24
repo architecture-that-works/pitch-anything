@@ -78,8 +78,10 @@ def breaks(old: Schema, new: Schema, at: str = "", defs: Any = ({}, {})) -> list
             out += breaks(sub, new["properties"][key], f"{at}.{key}", defs)
         else:
             out.append(f"{at}.{key}: removed")
-    if "items" in new:
-        out += breaks(old.get("items", {}), new["items"], at, defs)
+    for key in ("items", "additionalProperties"):
+        had, has = old.get(key, True), new.get(key)
+        if isinstance(has, dict) and had is not False:
+            out += breaks({} if had is True else had, has, at, defs)
     return out
 
 
@@ -174,6 +176,13 @@ BREAKS: list[tuple[str, Callable[[Schema], object], str]] = [
         ),
         ".lessons: no other keys",
     ),
+    (
+        ".layouts.journey",
+        lambda n: n["properties"]["lessons"]["anyOf"][0].update(
+            additionalProperties={"type": "string"}
+        ),
+        ".lessons: no longer accepts any value",
+    ),
     (".meta.footer", lambda n: n["anyOf"].pop(1), ": no longer accepts boolean"),
 ]
 WIDER: list[tuple[str, Callable[[Schema], object]]] = [
@@ -183,6 +192,7 @@ WIDER: list[tuple[str, Callable[[Schema], object]]] = [
     ),
     (CARDS, lambda n: n["properties"].update(icon={"type": "string"})),
     (CARDS, lambda n: n["required"].clear()),
+    (CARDS, lambda n: n.update(additionalProperties={"type": "string"})),
     (
         ".layouts.cards",
         lambda n: n["properties"]["cards"].update(maxItems=8, minItems=1),
