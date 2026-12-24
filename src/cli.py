@@ -28,7 +28,11 @@ exiting 1; otherwise it writes no working mark.
 A slide may name a default slide of the library (src/library/) with ``use: <kind>/<variant>``
 and set only the fields it changes; every command resolves those slides before the strict check
 (src/deck/uses.py), and an unknown ``use`` is a finding. A library entry that cannot load prints
-one line naming it and exits 1, whatever the command.
+one line naming it and exits 1, whatever other command.
+
+``pitch import <file.pptx> <folder>`` drafts a deck.yaml and its pictures in the folder from a
+PowerPoint file (src/ingest/command.py). It loads neither the settings nor the library, so
+neither stops it.
 
 ``pitch check <deck.yaml> [--brand-pack <folder>]... [--packs-only]`` is the plain build (no
 ``--final``) stopped before it renders and writes: the same steps, options and lines, so it
@@ -69,6 +73,7 @@ from src.deck.uses import resolve_and_check
 from src.files import Files, FileSystem
 from src.html.media import SlideMedia, resolve_media
 from src.html.render import load_assets, render
+from src.ingest import command as ingest
 from src.powerpoint import command as pptx
 from src.preflight import command as preflight
 from src.styles.contract import StyleError, StyleRegistry
@@ -88,6 +93,8 @@ def main(
 ) -> int:
     args = _parser().parse_args(argv)
     files = files or FileSystem()
+    if args.command == "import":
+        return ingest.run(args, files)
     try:
         library = load_library(files)
     except DefinitionError as err:
@@ -136,7 +143,8 @@ def _parser() -> argparse.ArgumentParser:
         prog="pitch",
         description="Build a deck.yaml into one HTML file or an editable PowerPoint "
         "file, check it, list its open slides, list the slide library, write the deck "
-        "JSON Schema, or check a PowerPoint file before it is sent.",
+        "JSON Schema, import a PowerPoint file, or check a PowerPoint file before it is "
+        "sent.",
     )
     sub = parser.add_subparsers(dest="command", required=True)
     build = sub.add_parser(
@@ -179,6 +187,7 @@ def _parser() -> argparse.ArgumentParser:
     library_command.add_parser(sub)
     pptx.add_parser(sub)
     preflight.add_parser(sub)
+    ingest.add_parser(sub)
     return parser
 
 

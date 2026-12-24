@@ -155,7 +155,7 @@ merges.
 A draft in PowerPoint becomes a deck you can build and improve with one command:
 
 ```bash
-uv run python -m src.ingest draft.pptx talks/harbour
+uv run pitch import draft.pptx talks/harbour
 ```
 
 It writes `talks/harbour/deck.yaml` and one file per picture beside it (`slide03-1.png`: the

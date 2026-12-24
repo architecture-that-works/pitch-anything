@@ -1,24 +1,24 @@
 """Each ``pitch`` verb outcome, proved once end to end on real files in a temporary folder:
 build (a page), check (clean, a finding, an unknown style refused as the build refuses it, a
 pack named by ``--brand-pack``, a plain style under ``--packs-only``), owners, schema, library
-(list, add), pptx (a file in a new build/ folder beside the deck) and preflight (the exit code
-from the one severity table), the library's default deck in both formats, the first build
-command run through its module entry, and settings that cannot be loaded stopping a check as
-they stop a build. One table holds every verb's refusal: exit 1 with nothing on stdout and why
-it stopped on stderr (a build or pptx finding, ``--final`` with open slides, check and owners of
-an unreadable deck, owners of a deck with a finding, a refused library add, preflight of a
-missing or unimportable file), and wrong usage exiting 2 with its usage on stderr.
+(list, add), pptx (a file in a new build/ folder beside the deck), preflight (the exit code
+from the one severity table) and import (a deck.yaml and its picture in a folder, and an import
+where the library and the settings cannot load), the library's default deck in both formats,
+and settings that cannot be loaded stopping a check as they stop a build. One table holds every
+verb's refusal: exit 1 with nothing on stdout and why it stopped on stderr (a build or pptx
+finding, ``--final`` with open slides, check and owners of an unreadable deck, owners of a deck
+with a finding, a refused library add, preflight of a missing or unimportable file, an import
+into a folder that holds a deck.yaml), and wrong
+usage exiting 2 with its usage on stderr.
 
-Every case reaches the command line through ``src.cli.main(argv, files, config)`` or the first
-build command's module entry, on the real file system; every deck and .pptx is invented
-(ADR-009) and a page is read as text, never rendered (ADR-012). Budget: 1 second per case, 3
-seconds for the one case that starts a process of its own; no case asserts its time, and how CI
-measures the run is in tests/README.md § Time."""
+Every case reaches the command line through ``src.cli.main(argv, files, config)``, on the real
+file system; every deck and .pptx is invented (ADR-009) and a page is read as text, never
+rendered (ADR-012). Budget: 1 second per case, 3 seconds for the one case that starts a process
+of its own; no case asserts its time, and how CI measures the run is in tests/README.md § Time."""
 
 import json
 import os
 import re
-import runpy
 import shutil
 import subprocess
 import sys
@@ -33,6 +33,7 @@ from pptx import Presentation
 from test_check import FIXTURES, LAYOUTS, LIBRARY, ROOT
 from test_pptx_preflight import CLEAN, LONG_TITLE, slide, words
 
+from src import cli
 from src.cli import main
 from src.config import Settings
 from src.deck.library import DEFAULT_DECK, LIBRARY_DIR, entry_path, load_library
@@ -40,6 +41,7 @@ from src.deck.schema import build_deck_schema
 from src.files import FileSystem
 from src.preflight.rules import SEVERITY, Rule
 from tests.app.pptx_factory import deck as pptx_deck
+from tests.app.pptx_factory import picture
 
 pytestmark = pytest.mark.system
 
@@ -137,6 +139,11 @@ def _preflight_broken(folder: Path) -> tuple[list[str], FileSystem | None]:
     return ["preflight", str(path)], None
 
 
+def _import_over_a_deck(folder: Path) -> tuple[list[str], FileSystem | None]:
+    written(folder, TWO_COVERS)
+    return ["import", str(folder / "draft.pptx"), str(folder)], None
+
+
 def _usage(folder: Path) -> tuple[list[str], FileSystem | None]:
     return ["check"], None
 
@@ -208,6 +215,12 @@ REFUSALS: dict[str, Refusal] = {
         1,
         ["broken.pptx: "],
         ["broken.pptx"],
+    ),
+    "import into a folder holding a deck": Refusal(
+        _import_over_a_deck,
+        1,
+        ["deck.yaml: already exists; nothing written"],
+        ["deck.yaml"],
     ),
     "wrong usage": Refusal(_usage, 2, ["usage: pitch"], []),
 }
@@ -444,24 +457,44 @@ def test_the_default_deck_builds_and_exports_with_no_finding(
     assert names(tmp_path) == ["default.html", "default.pptx"]
 
 
-# The first build command, and settings that stop a check as they stop a build
+# import
 
 
-def test_the_first_build_command_builds_the_same_file_as_pitch_build(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+def test_import_writes_the_deck_and_its_picture(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Run through its module entry, ``python -m src.deck.build``, in this process."""
-    assert build_deck(tmp_path, TWO_COVERS)[0] == 0
-    first = tmp_path / "first.html"
-    argv = ["src.deck.build", str(tmp_path / "deck.yaml"), "-o", str(first)]
-    monkeypatch.setattr(sys, "argv", argv)
-    monkeypatch.delitem(sys.modules, "src.deck.build", raising=False)
+    source, target = tmp_path / "draft.pptx", tmp_path / "harbour"
+    source.write_bytes(pptx_deck(picture("Pier", "At dusk")))
 
-    with pytest.raises(SystemExit) as ended:
-        runpy.run_module("src.deck.build", run_name="__main__")
+    assert main(["import", str(source), str(target)]) == 0
 
-    assert ended.value.code == 0
-    assert first.read_bytes() == (tmp_path / "deck.html").read_bytes()
+    assert capsys.readouterr().out != ""
+    assert names(target) == ["deck.yaml", "slide01-1.png"]
+
+
+def _unreadable_settings(config: Settings | None) -> Settings:
+    raise ValueError("settings cannot be read")
+
+
+def test_an_import_runs_where_the_library_and_the_settings_cannot_load(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    copy = tmp_path / "library"
+    shutil.copytree(LIBRARY_DIR, copy)
+    (copy / "hook" / "broken.yaml").write_text("title: [unclosed\n", encoding="utf-8")
+    monkeypatch.setattr(cli, "_settings", _unreadable_settings)
+    source, target = tmp_path / "draft.pptx", tmp_path / "harbour"
+    source.write_bytes(pptx_deck(picture("Pier", "At dusk")))
+    files = LibraryCopy(copy)
+
+    assert main(["import", str(source), str(target)], files) == 0
+    assert (target / "deck.yaml").is_file()
+    # The control: the same broken library stops a check.
+    assert main(["check", str(FIXTURES / "valid.yaml")], files) == 1
+    assert "library entry hook/broken" in capsys.readouterr().err
+
+
+# Settings that stop a check as they stop a build
 
 
 def test_settings_that_cannot_be_loaded_stop_a_check_as_they_stop_a_build() -> None:
