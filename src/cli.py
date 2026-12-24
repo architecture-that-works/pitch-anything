@@ -16,9 +16,9 @@ names no loaded style stops every build and pptx run. A clip too large to inline
 linked instead, and
 the build prints one line per linked clip naming the slide and what must be present when it is
 shown. A style registry or pack error prints one line per finding; a deck that cannot be read,
-an unknown ``meta.style`` or ``start_style`` setting or a poster or clip that cannot be read
-prints one line naming what
-fails; a deck with findings prints one line per finding, prefixed with the deck file, to stderr.
+an unknown ``meta.style`` or ``start_style`` setting prints one line naming what fails; every
+poster, picture or clip that cannot be read prints one line each; a deck with findings prints
+one line per finding, prefixed with the deck file, to stderr.
 Either way it writes nothing and exits 1. While a deck is in the making, each open slide
 (src/deck/open_slides.py) carries an owner chip and every slide a draft note. ``--final`` refuses
 a deck with any open slide, printing one line per open slide to stderr, writing nothing and
@@ -32,7 +32,7 @@ one line naming it and exits 1, whatever the command.
 ``pitch check <deck.yaml>`` prints one line per finding and exits 1 if there is any, 0
 otherwise. Once the deck passes the strict check, it also prints one line per demo poster,
 image picture or local clip that cannot be read, in the build's words (src/html/media.py,
-unreadable_media); online clips and clips over the embed limit are linked, so they are not
+resolve_media); online clips and clips over the embed limit are linked, so they are not
 findings. ``pitch owners <deck.yaml>`` checks the deck the same way, then prints one line per
 owner with their open slides, or ``no open slides``, and exits 0. ``pitch schema [-o FILE]``
 writes the deck's JSON Schema, built from the same definition, to FILE or to stdout.
@@ -62,7 +62,7 @@ from src.deck.schema import build_deck_schema
 from src.deck.structure import Deck, DeckError, DefinitionError, SlideBase
 from src.deck.uses import resolve_and_check
 from src.files import Files, FileSystem
-from src.html.media import resolve_media, unreadable_media
+from src.html.media import resolve_media
 from src.html.render import load_assets, render
 from src.powerpoint import command as pptx
 from src.preflight import command as preflight
@@ -237,10 +237,12 @@ def _check(files: Files, deck: Path, layouts: Models, library: Library) -> int:
     if data is None:
         return 1
     out = build_output(deck, "deck.html")
-    lines = unreadable_media(files, deck, out, to_deck(data, layouts))
-    for line in lines:
-        print(line)
-    return 1 if lines else 0
+    try:
+        resolve_media(files, deck, out, to_deck(data, layouts))
+    except DeckError as err:
+        print(err)
+        return 1
+    return 0
 
 
 def _owners(files: Files, deck: Path, layouts: Models, library: Library) -> int:

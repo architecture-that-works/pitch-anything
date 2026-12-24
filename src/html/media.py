@@ -2,15 +2,13 @@
 picture (a demo's poster, a split's image visual) is always inlined; a local clip up to ``EMBED_LIMIT`` is inlined, a larger one is linked
 relative to the HTML, and an http(s) URL is linked as written. Reads go through the Reader.
 
-``unreadable_media`` is the same walk and the same read, size and online rules for
-``pitch check``: it collects every picture or local clip that cannot be read, worded exactly
-as the build's refusal, instead of stopping at the first."""
+Every picture or local clip that cannot be read is collected into one DeckError, one line
+each, so ``pitch build`` and ``pitch check`` list the same files in the same words."""
 
 import base64
 import mimetypes
 import os
 import re
-from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
@@ -41,61 +39,38 @@ class SlideMedia:
     notice: str | None
 
 
-@dataclass(frozen=True)
-class _Walked:
-    """One slide with a picture: its number, its label, the deck-prefixed label, the field
-    naming the picture, the picture's path beside the deck and its clip, if any."""
-
-    n: int
-    label: str
-    where: str
-    field: str
-    picture: Path
-    clip: str | None
-
-
-def _walk(deck_path: Path, deck: Deck) -> Iterator[_Walked]:
-    """Every slide that shows a picture, in slide order; the build and the check share it."""
+def resolve_media(
+    files: Reader, deck_path: Path, out_path: Path, deck: Deck
+) -> dict[int, SlideMedia]:
+    """The media of every slide with a picture, keyed by slide number (from 1). Every picture
+    or local clip that cannot be read is collected, in slide order, and raised as one
+    DeckError with one line each, naming the deck, slide and field."""
+    media = {}
+    unreadable = []
     for n, slide in enumerate(deck.slides, start=1):
         field, picture = _picture(slide)
         if field is None or not picture:
             continue
         label = f"slide {n} ({slide.pattern})"
-        where = f"{deck_path.name}: {label}"
-        clip = getattr(slide, "clip", None)
-        yield _Walked(n, label, where, field, deck_path.parent / picture, clip)
-
-
-def resolve_media(
-    files: Reader, deck_path: Path, out_path: Path, deck: Deck
-) -> dict[int, SlideMedia]:
-    """The media of every slide with a picture, keyed by slide number (from 1). A picture or
-    local clip that cannot be read raises DeckError naming the deck, slide and field."""
-    media = {}
-    for item in _walk(deck_path, deck):
-        inlined = _inline(files, item.picture, item.where, item.field)
-        clip = _clip(files, deck_path, out_path, item.clip, item.label)
-        media[item.n] = SlideMedia(inlined, *clip)
+        inlined = clip = None
+        # Each file in its own try, so a picture that cannot be read never hides the clip.
+        try:
+            inlined = _inline(
+                files, deck_path.parent / picture, f"{deck_path.name}: {label}", field
+            )
+        except DeckError as err:
+            unreadable.append(str(err))
+        try:
+            clip = _clip(
+                files, deck_path, out_path, getattr(slide, "clip", None), label
+            )
+        except DeckError as err:
+            unreadable.append(str(err))
+        if inlined is not None and clip is not None:
+            media[n] = SlideMedia(inlined, *clip)
+    if unreadable:
+        raise DeckError("\n".join(unreadable))
     return media
-
-
-def unreadable_media(
-    files: Reader, deck_path: Path, out_path: Path, deck: Deck
-) -> list[str]:
-    """One line per picture or local clip that cannot be read, in slide order and in the
-    build's own words; it never stops at the first. An online clip is never touched and a
-    clip over ``EMBED_LIMIT`` is only sized, so neither is a line."""
-    lines = []
-    for item in _walk(deck_path, deck):
-        try:
-            _inline(files, item.picture, item.where, item.field)
-        except DeckError as err:
-            lines.append(str(err))
-        try:
-            _clip(files, deck_path, out_path, item.clip, item.label)
-        except DeckError as err:
-            lines.append(str(err))
-    return lines
 
 
 def _picture(slide: SlideBase) -> tuple[str | None, str | None]:
