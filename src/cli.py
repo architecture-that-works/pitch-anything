@@ -54,7 +54,7 @@ import json
 import sys
 from collections.abc import Mapping
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, TextIO
+from typing import TYPE_CHECKING, Any
 
 from src.deck import library_command
 from src.deck.layouts import Layout, load_layouts, models
@@ -97,9 +97,12 @@ def main(
         return library_command.list_entries(library)
     found = load_layouts(files)
     layouts = models(found)
-    if args.command in ("build", "check"):
+    if args.command == "check":
         # check has no -o: it resolves the media as the default build would.
-        args.out = getattr(args, "out", None) or build_output(args.deck, "deck.html")
+        args.out = build_output(args.deck, "deck.html")
+        return 0 if _ready(args, files, _settings(config), library, layouts) else 1
+    if args.command == "build":
+        args.out = args.out or build_output(args.deck, "deck.html")
         return _build(args, files, _settings(config), library, found)
     if args.command == "library":
         return library_command.add(args, files, layouts, library)
@@ -184,10 +187,10 @@ def _build(
     library: Library,
     found: Layouts,
 ) -> int:
-    """``pitch build``, or ``pitch check``: the same steps, stopped before the render."""
+    """``pitch build``: the plain build's steps, then ``--final``, the render and the write."""
     ready = _ready(args, files, config, library, models(found))
-    if ready is None or args.command == "check":
-        return 0 if ready else 1
+    if ready is None:
+        return 1
     deck, styles, start, media = ready
     if args.final and _still_open(deck, args.deck.name):
         return 1
@@ -217,11 +220,13 @@ def _ready(
     try:
         styles = load_registry(files, packs, args.packs_only)
     except StyleError as err:
-        return _refused(err, sys.stderr)
+        print(err, file=sys.stderr)
+        return None
     try:
         data = read_deck(files, args.deck)
     except DeckError as err:
-        return _refused(err, wrong)
+        print(err, file=wrong)
+        return None
     data, findings = resolve_and_check(data, library, layouts)
     prefix = f"{args.deck.name}: " if building else ""
     for finding in findings:
@@ -231,18 +236,15 @@ def _ready(
     try:
         check_setting(styles, config.start_style)
     except DeckError as err:
-        return _refused(err, sys.stderr)
+        print(err, file=sys.stderr)
+        return None
     deck = to_deck(data, layouts)
     try:
         start = start_style(deck, styles, args.deck, config.start_style)
         return deck, styles, start, resolve_media(files, args.deck, args.out, deck)
     except DeckError as err:
-        return _refused(err, wrong)
-
-
-def _refused(err: Exception, stream: TextIO) -> None:
-    """Prints ``err`` to ``stream``; the build's steps stop there."""
-    print(err, file=stream)
+        print(err, file=wrong)
+        return None
 
 
 def _still_open(deck: Deck, name: str) -> bool:
