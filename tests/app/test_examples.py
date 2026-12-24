@@ -2,7 +2,7 @@
 once per output format in the registry's default style, through the one command line: the
 page and the PowerPoint file, each with no finding and showing the slide's text. A broken
 layout fails its own case in each format it affects. Each layout × format case stays under 0.3
-seconds in CI's durations report.
+seconds; how CI measures the run is in tests/README.md § Time.
 
 Each built-in style builds the library's default deck in both formats with the default style's
 slide markup (ADR-005): only the look changes. The default deck uses every layout but the brief,

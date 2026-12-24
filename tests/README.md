@@ -94,11 +94,14 @@ integration (23.1 %) and 65 system (5.4 %) of 1,202 cases.
   `test_powerpoint_unit.py::test_the_catalog_exports_every_title_text_and_note` and
   `test_talk_journey_unit.py::test_the_journey_deck_passes_the_generated_schema`.
 
-The whole pytest run in CI with coverage has a budget of 15 seconds; measured on #122 it took
+The whole pytest run in CI with coverage has a budget of 20 seconds; measured on #122 it took
 14.6 seconds on the CI runner, the slowest case 0.8 seconds (the schema's Draft 2020-12 check).
 CI is the measure: a busy laptop can double the time. A case with a budget of its own says why in
-its docstring. A new layout may add 0.3 seconds: its two cases in `test_examples.py`, each under
-0.3. CI measures the cases with pytest's `--durations` report and no test asserts its time.
+its docstring. A new layout may add 0.5 seconds: 0.3 for its two cases in `test_examples.py`
+(page and PowerPoint, each under 0.3) and 0.2 for its extra slide in the library's default deck,
+which the four whole-deck style cases (both formats) and the shared reference build all pay for.
+CI reports the pytest runner's time on the full test run's per-runner summary line, and no test
+asserts its time; time single cases locally with `uv run pytest --durations=0`.
 Most of the run once went to parsing the same YAML and compiling the same layout templates again
 in every command, so `tests/app/conftest.py` parses each YAML text and compiles each template
 source once per run and hands the code under test a fresh copy; the code still calls

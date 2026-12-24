@@ -7,8 +7,8 @@ command run through its module entry, and a check where the settings cannot be r
 Every case reaches the command line through ``src.cli.main(argv, files, config)`` or the first
 build command's module entry, on the real file system; every deck and .pptx is invented
 (ADR-009) and a page is read as text, never rendered (ADR-012). Budget: 1 second per case, 3
-seconds for the one case that starts a process of its own; CI measures them with pytest's
-``--durations`` report and no case asserts its time (tests/README.md § Time)."""
+seconds for the one case that starts a process of its own; no case asserts its time, and how CI
+measures the run is in tests/README.md § Time."""
 
 import json
 import os
