@@ -19,7 +19,7 @@ light and dark, and `S` moves to the next style family.
 
 The other commands, each run as `uv run pitch <command>`:
 
-- `pitch check <deck.yaml>` checks a deck strictly without building it and prints one line per finding.
+- `pitch check <deck.yaml> [--brand-pack PATH]... [--packs-only]` refuses exactly what `pitch build` (without `--final`) refuses, with the same pack options, and writes nothing; it prints one line per finding.
 - `pitch owners <deck.yaml>` lists the slides that are not final yet, per owner.
 - `pitch schema -o deck.schema.json` writes the JSON Schema of a deck, for an editor that checks YAML.
 - `pitch library` lists the default slides a deck can name with `use: <kind>/<variant>`: kind, variant, layout and title.

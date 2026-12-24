@@ -6,17 +6,21 @@ from pathlib import Path
 from typing import Any, get_args
 
 import pytest
-from building import DECK, FakeFiles
+import yaml
+from building import DECK, FakeFiles, pack_files
 from jsonschema import Draft202012Validator
 
+from src.cli import main
+from src.config import Settings
 from src.deck.check import check_deck
 from src.deck.layouts import load_layouts, models
 from src.deck.library import DEFAULT_DECK, load_library
-from src.deck.loader import read_deck, start_style, to_deck
+from src.deck.loader import read_deck
 from src.deck.schema import build_deck_schema
 from src.deck.structure import DeckError, Status
 from src.deck.uses import resolve_uses
 from src.files import FileSystem
+from src.styles.packs import load_registry
 from src.styles.registry import load_styles
 from src.styles.retired import RETIRED_STYLES
 
@@ -189,16 +193,51 @@ def test_a_deck_that_cannot_be_read_is_one_error_naming_the_file_and_the_cause(
     assert str(raised.value).startswith(message)
 
 
-def test_a_meta_style_naming_no_style_is_refused_naming_the_known_styles() -> None:
-    styles = load_styles(FileSystem())
-    deck = to_deck(_deck({"title": "T", "style": "x"}), LAYOUTS)
+STYLES = load_styles(FileSystem())
+STYLE_NAMES = ", ".join(STYLES.names())
+PACK_FILES = pack_files()
+PACK = str(next(iter(PACK_FILES)).parent)
+PACK_ONLY = load_registry(FakeFiles(PACK_FILES), [Path(PACK)], packs_only=True)
+UNKNOWN = "deck.yaml: meta.style {!r} is unknown; known styles: {}"
+# What a plain build refuses, as ``pitch check`` reports it: (meta.style, the start_style
+# setting, flags) -> (stdout, stderr); a pass prints nothing.
+REFUSALS = {
+    "a clean deck under the default settings": ((None, None, ()), ("", "")),
+    "an unknown meta.style": (("x", None, ()), (UNKNOWN.format("x", STYLE_NAMES), "")),
+    "an unknown start_style setting": (
+        ("neutral-dark", "nope", ()),
+        ("", f"start_style 'nope' is unknown; known styles: {STYLE_NAMES}"),
+    ),
+    "a pack style without its pack": (
+        ("fernhollow-dark", None, ()),
+        (UNKNOWN.format("fernhollow-dark", STYLE_NAMES), ""),
+    ),
+    "a pack style with its pack": (
+        ("fernhollow-dark", None, ("--brand-pack", PACK)),
+        ("", ""),
+    ),
+    "a plain style with --packs-only": (
+        ("neutral-dark", None, ("--brand-pack", PACK, "--packs-only")),
+        (UNKNOWN.format("neutral-dark", ", ".join(PACK_ONLY.names())), ""),
+    ),
+}
 
-    with pytest.raises(DeckError) as raised:
-        start_style(deck, styles, DECK)
 
-    assert str(raised.value) == (
-        f"deck.yaml: meta.style 'x' is unknown; known styles: {', '.join(styles.names())}"
-    )
+@pytest.mark.parametrize(("given", "printed"), REFUSALS.values(), ids=REFUSALS)
+def test_check_refuses_a_style_as_a_plain_build_does(
+    capsys: pytest.CaptureFixture[str],
+    given: tuple[str | None, str | None, tuple[str, ...]],
+    printed: tuple[str, str],
+) -> None:
+    style, setting, flags = given
+    meta = {"title": "T"} if style is None else {"title": "T", "style": style}
+    files = FakeFiles({DECK: yaml.safe_dump(_deck(meta)), **PACK_FILES})
+
+    code = main(["check", str(DECK), *flags], files, Settings(start_style=setting))
+
+    out, err = capsys.readouterr()
+    assert (out.rstrip("\n"), err.rstrip("\n")) == printed
+    assert code == (1 if any(printed) else 0)
 
 
 @pytest.mark.parametrize(

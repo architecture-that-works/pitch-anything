@@ -37,7 +37,7 @@ library once but the open brief (see [Start from the library](#start-from-the-li
 ```bash
 uv run pitch build talk/deck.yaml            # writes talk/build/deck.html
 uv run pitch build talk/deck.yaml -o out.html
-uv run pitch check talk/deck.yaml            # the strict check only, one line per finding
+uv run pitch check talk/deck.yaml            # refuses what the build refuses, writes nothing
 uv run pitch schema -o deck.schema.json      # the JSON Schema, for an editor that checks YAML
 ```
 
