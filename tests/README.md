@@ -13,7 +13,7 @@ One folder per kind of test. Each folder of the repository, and where it is test
 
 | Folder of the repository | Tested in | How |
 |---|---|---|
-| `src/` — the application: `cli.py`, `deck/`, `layouts/`, `styles/`, `html/`, `powerpoint/`, `library/`, `ingest/`, `preflight/` and the sample server (`main.py`, `config.py`, `utils/`) | `tests/app/` | pytest, one file per behaviour: a deck builds into one offline HTML file (`test_build.py`), a deck is checked strictly against its one structure definition and its JSON Schema (`test_check.py`, fixtures in `tests/app/fixtures/`), a layout contract declares fields and rules (`test_contract.py`), every layout's example (`src/layouts/<name>/example.yaml`, a deck of one slide) builds once per format, page and PowerPoint, in the default style with no finding and shows its slide's text, and each built-in style builds the library's default deck in both formats with the default style's slide markup (`test_examples.py`: one case per layout and format, one per style; the accepted gap is a layout broken in one style only that the default deck does not use, today the brief alone), every layout reads colour and type from tokens only (`test_layouts_unit.py` reads the folders, tokens and word counts without a build; `test_layouts.py` holds what they share and no build), every layout's contract rules are unit rows of `RULES` over the strict deck check, each one finding naming slide, layout and field, beside each example passing the check and a slide naming no known layout (`test_layout_rules.py`), the tabs and the cycle switch without a script, one radio per item named by the slide's index (`test_switching.py`), what a layout draws on the page: the trend's line chart, the big number sized to half the slide, one row per variant of the hook, the canvas's shapes, placeholders and arrows placed by hand, the execsummary's decider, the layers map, and the finish of the agenda, cards, compare and tabs (`test_layout_rendering.py`, `test_layout_rendering_unit.py`, `test_layout_rendering_system.py`; their PowerPoint drawings in `test_powerpoint*.py`), posters and clips: the poster inlined, a clip up to the limit inlined, a larger or online one linked and named, and a picture or clip that cannot be read refused (`test_media.py`, `test_media_unit.py`), every font size of a layout, a partial and the page is a text role of the one type scale, set from the slide unit the page reads the window for once (`test_type_scale.py`), status marks pair their colour with a glyph and a word, the execsummary's proof signals among them (`test_status_marks.py`), the style registry loads only styles that set every token and pass the contrast check, each built-in style setting every contract token in a unit row of its own (`test_styles.py`, `test_style_tokens.py`), the atw styles hold exactly the design system snapshot's values, every colour and backdrop opacity they set is mapped, and the snapshot is the version the mapping names (`test_design_system_tokens.py`), a brand pack held in memory builds a deck in its own styles, marks, emblem, fonts and signature line, or dresses a built-in family, beside the plain family (`test_brand_packs.py`), or fails with one line per problem naming the pack (`test_brand_packs_unit.py`, one row per failure over `load_packs`), and one written at test time outside the source tree (an invented brand) builds (`test_brand_packs_system.py`), the settings come from the committed `pitch.yaml` and the user's `pitch.local.yaml` over it, never from the environment (`test_settings.py`), which slides are open and the owner list's order (`test_open_slides_unit.py`) and the marks an open slide carries (`test_open_slides.py`), motion: the marks a built slide carries for entries in sequence, the entrances of the opening and closing slides and the typed terminal, build steps, count-up numbers and the checklist meter full as built (a table of `test_layout_rendering.py`), the timing names defined once in the page stylesheet and set by no layout or style (`test_motion_unit.py`, `test_style_tokens.py`); the page's own script is not tested (ADR-012), `*word*` and `**word**` emphasis in a title, a statement or a quote: the grammar's rows and the PowerPoint runs (`test_emphasis_unit.py`) and one page build (`test_emphasis.py`), the step in focus on the cycle and the pipeline (`test_focus.py`, `test_focus_unit.py`), the chart geometry, the text of a number and how end labels are spread (`test_charts.py`), stations and tracker (`test_talk_journey.py`), the slide library: `use:` slides resolve or are a finding, the default deck uses every entry but the open brief once and every layout but `brief` at least once (`test_library_unit.py`), `pitch library add` lifts a slide or refuses (`test_library.py`, fixtures in `tests/app/fixtures/library/`), a deck exports as an editable PowerPoint file read back with python-pptx: the fit rule over the painter, text measurement, each style's look, colours and fonts from the look only, each layout's drawing over a deck of one slide and the catalog's titles, texts and notes, all drawn in memory (`test_powerpoint_unit.py`), and through `pitch pptx` the refusals that write nothing and the style order (`test_powerpoint.py`), a PowerPoint file drafts a deck: where each slide lands and what the report names, in memory (`test_ingest_pptx_unit.py`), the refusals of `python -m src.ingest` (`test_ingest_pptx.py`) and one import on real files that checks, builds and exports back (`test_ingest_pptx_system.py`), its invented .pptx files made by `pptx_factory.py` (ADR-009), a PowerPoint file is checked before it is sent: each rule and its boundaries on the file's facts in memory, the media, hidden slides, fonts and storyline (`test_pptx_preflight_unit.py`), the facts read from a .pptx and the exit code by the severity table (`test_pptx_preflight.py`), each `pitch` verb outcome once end to end on real files in a temporary folder: build, a refused build and `--final` writing nothing, check clean and with a finding, owners, schema, library list and add (on a copy of the library), pptx and its refusal, the preflight exit code from the one severity table with the file's bytes unchanged, the default deck in both formats, the first build command through its module entry and a check where the settings cannot be read (`test_pitch_verbs.py`), the shape of `src/` holds (`test_repo_shape.py`), the sample server answers requests (`test_main.py`, `test_log.py`), every test carries exactly one kind and the run's YAML memo hands out fresh copies (`test_kind_markers.py`, the guard and the memo in `tests/app/conftest.py`). A module whose cases are of more than one kind is split by kind into `test_<behaviour>_<kind>.py` beside it (§ The application's tests). Counted by the 80% coverage gate for `src/` |
+| `src/` — the application: `cli.py`, `deck/`, `layouts/`, `styles/`, `html/`, `powerpoint/`, `library/`, `ingest/`, `preflight/` and the sample server (`main.py`, `config.py`, `utils/`) | `tests/app/` | pytest, one file per behaviour: a deck builds into one offline HTML file (`test_build.py`), the page beside the deck on real files and the library deck's three faces inlined (`test_build_system.py`), and the one `pitch` script and the page stylesheet's contract tokens read as committed text (`test_build_unit.py`), a deck is checked strictly against its one structure definition and its JSON Schema (`test_check.py`, fixtures in `tests/app/fixtures/`), `pitch schema` on stdout with each field described (`test_check_integration.py`) and an unreadable deck on real files (`test_check_system.py`), a layout contract declares fields and rules (`test_contract.py`), and a layout folder on disk without its template is no layout and is read again when it changes (`test_contract_system.py`), every layout's example (`src/layouts/<name>/example.yaml`, a deck of one slide) builds once per format, page and PowerPoint, in the default style with no finding and shows its slide's text, and each built-in style builds the library's default deck in both formats with the default style's slide markup (`test_examples.py`: one case per layout and format, one per style; its gap is stated under § The application's tests), every layout reads colour and type from tokens only (`test_layouts_unit.py` reads the folders, tokens and word counts without a build; `test_layouts.py` holds what they share and no build), every layout's contract rules are unit rows of `RULES` over the strict deck check, each one finding naming slide, layout and field, beside each example passing the check and a slide naming no known layout (`test_layout_rules.py`), the tabs and the cycle switch without a script, one radio per item named by the slide's index (`test_switching.py`), what a layout draws on the page: the trend's line chart, the big number sized to half the slide, one row per variant of the hook, the canvas's shapes, placeholders and arrows placed by hand, the execsummary's decider, the layers map, and the finish of the agenda, cards, compare and tabs (`test_layout_rendering.py`, `test_layout_rendering_unit.py`, `test_layout_rendering_system.py`; their PowerPoint drawings in `test_powerpoint*.py`), posters and clips: the poster inlined, a clip up to the limit inlined, a larger or online one linked and named, and a picture or clip that cannot be read refused (`test_media.py`, `test_media_unit.py`), every font size of a layout, a partial and the page is a text role of the one type scale, set from the slide unit the page reads the window for once (`test_type_scale.py`), a dense slide's title set as a heading on a built page (`test_type_scale_integration.py`), status marks pair their colour with a glyph and a word, the execsummary's proof signals among them (`test_status_marks.py`), the style registry loads only styles that set every token and pass the contrast check, each built-in style setting every contract token in a unit row of its own (`test_styles.py`, `test_style_tokens.py`), the atw styles hold exactly the design system snapshot's values, every colour and backdrop opacity they set is mapped, and the snapshot is the version the mapping names (`test_design_system_tokens.py`), a brand pack held in memory builds a deck in its own styles, marks, emblem, fonts and signature line, or dresses a built-in family, beside the plain family (`test_brand_packs.py`), or fails with one line per problem naming the pack (`test_brand_packs_unit.py`, one row per failure over `load_packs`), and one written at test time outside the source tree (an invented brand) builds (`test_brand_packs_system.py`), the settings come from the committed `pitch.yaml` and the user's `pitch.local.yaml` over it, never from the environment (`test_settings.py`), the local file replacing a key of the committed one on disk (`test_settings_system.py`), which slides are open and the owner list's order (`test_open_slides_unit.py`) and the marks an open slide carries (`test_open_slides.py`), motion: the marks a built slide carries for entries in sequence, the entrances of the opening and closing slides and the typed terminal, build steps, count-up numbers and the checklist meter full as built (a table of `test_layout_rendering.py`), the timing names defined once in the page stylesheet and set by no layout or style (`test_motion_unit.py`, `test_style_tokens.py`); the page's keys, steps and motion are not tested in CI (§ The application's tests, ADR-012), `*word*` and `**word**` emphasis in a title, a statement or a quote: the grammar's rows and the PowerPoint runs (`test_emphasis_unit.py`) and one page build (`test_emphasis.py`), the step in focus on the cycle and the pipeline (`test_focus.py`, `test_focus_unit.py`), the chart geometry, the text of a number and how end labels are spread (`test_charts.py`), stations and tracker (`test_talk_journey.py`), the tracker's tokens and the journey deck against the generated schema (`test_talk_journey_unit.py`) and a slide at an unknown station failing `pitch check` (`test_talk_journey_integration.py`), the slide library: `use:` slides resolve or are a finding, the default deck uses every entry but the open brief once and every layout but `brief` at least once (`test_library_unit.py`), `pitch library add` lifts a slide or refuses (`test_library.py`, fixtures in `tests/app/fixtures/library/`), three `use:` slides and the default deck built on real files with no working mark (`test_library_system.py`), a deck exports as an editable PowerPoint file read back with python-pptx: the fit rule over the painter, text measurement, each style's look, colours and fonts from the look only, each layout's drawing over a deck of one slide and the catalog's titles, texts and notes, all drawn in memory (`test_powerpoint_unit.py`), and through `pitch pptx` the refusals that write nothing and the style order (`test_powerpoint.py`), and the export's file interface on real files, never overwriting (`test_powerpoint_system.py`), a PowerPoint file drafts a deck: where each slide lands and what the report names, in memory (`test_ingest_pptx_unit.py`), the refusals of `python -m src.ingest` (`test_ingest_pptx.py`) and one import on real files that checks, builds and exports back (`test_ingest_pptx_system.py`), its invented .pptx files made by `pptx_factory.py` (ADR-009), a PowerPoint file is checked before it is sent: each rule and its boundaries on the file's facts in memory, the media, hidden slides, fonts and storyline (`test_pptx_preflight_unit.py`), the facts read from a .pptx and the exit code by the severity table (`test_pptx_preflight.py`), a missing file exiting 1 (`test_pptx_preflight_system.py`), each `pitch` verb outcome once end to end on real files in a temporary folder: build, a refused build and `--final` writing nothing, check clean and with a finding, owners, schema, library list and add (on a copy of the library), pptx and its refusal, the preflight exit code from the one severity table with the file's bytes unchanged, the default deck in both formats, the first build command through its module entry and a check where the settings cannot be read (`test_pitch_verbs.py`), the shape of `src/` holds (`test_repo_shape.py`), the sample server answers requests (`test_main.py`, `test_log.py`) and takes its identity from the distribution holding the package (`test_main_unit.py`), every test carries exactly one kind and the run's YAML memo hands out fresh copies (`test_kind_markers.py`, the guard and the memo in `tests/app/conftest.py`). A module whose cases are of more than one kind is split by kind into `test_<behaviour>_<kind>.py` beside it (§ The application's tests). Counted by the 80% coverage gate for `src/` |
 | `docs/adr/`, `AGENTS.md`, `CONTEXT.md` and the other documents | `.github/checks/` | the checks job, not a test |
 | the PowerShell scripts as source: the Library/Runnable contract, the GraphQL budget, the engine boundary, the settings table | `.github/checks/` | the checks job, not a test |
 | the size of the Python code: a module under `src/`, and every function's complexity, arguments and statements | `.github/checks/`; the `[tool.ruff.lint]` section of `pyproject.toml` | the checks job and the lint job, not a test |
@@ -21,7 +21,8 @@ One folder per kind of test. Each folder of the repository, and where it is test
 | the orchestrator, its checks, workflows and skills | `tests/journeys/`, `tests/decisions/`, `tests/fakes/`, `tests/repository/`, `tests/evals/` | each folder's guide beside it: `tests/journeys/README.md`, `tests/repository/README.md`, `tests/evals/README.md` |
 
 Each check, and what it guards, and each file of those last folders are mapped once, in the
-Module Map of `CONTEXT.md` (the checks, tests and orchestrator journeys and decisions rows).
+Module Map of `TEMPLATE.md` (its checks, template tests and orchestrator journeys and decisions
+rows).
 
 The template owns those last folders: every project carries and runs them, and takes them
 anew with the orchestrator (`.github/orchestrator/README.md` § Take a newer template).
@@ -44,53 +45,68 @@ measured line coverage and the floor, and exits non-zero when either runner fail
 **The application** (pytest):
 
 ```bash
-uv run pytest tests/app src/layouts                                  # quick pass
-uv run pytest tests/app src/layouts --cov=src --cov-report=term-missing --cov-fail-under=80
+uv run pytest tests/app                                              # quick pass
+uv run pytest tests/app --cov=src --cov-report=term-missing --cov-fail-under=80
 uv run pytest -x tests/app/test_main.py                              # one file, stop on first failure
-uv run pytest tests/app -m unit --collect-only -q                    # count one kind: unit, integration or system
+uv run pytest -m unit --collect-only -q                              # count one kind: unit, integration or system
 ```
 
 The coverage floor is 80% (`--cov-fail-under=80`); the `test` job fails below it.
 
-## The application's tests: time, guards and rules
+## The application's tests: kinds, mix, time, guards and rules
 
-**Time.** The quick pass takes about 17 seconds on an idle laptop and has a budget of 20; the
-whole pytest run with coverage takes about 13.5 seconds on the CI runner (measured on #121) and
-has a budget of 15. Most of it went to parsing the same YAML and compiling the same layout
-templates again in every command, so `tests/app/conftest.py` parses each YAML text and
-compiles each template source once per run and hands the code under test a fresh copy; the
-code still calls `yaml.load` and Jinja as it does in use. A busy machine doubles the
-laptop number, so CI is the measure. Each case has the budget of its kind (decided on #113 and
-#122): 0.05 seconds for a **unit** case, 0.3 for an **integration** case and 1 for a **system**
-case. Only these cases have a budget of their own:
+Which test a behaviour needs, at which level, and when a test is deleted is decided by
+`.agents/skills/implement/REFERENCE.md` § Test Strategy; it applies here as written and is not
+repeated. This section gives what that strategy is measured against in this project: the kinds,
+the mix, the time budgets, the guards and the rules.
+
+**Kinds.** Every test in `tests/app/` carries exactly one kind, set once per module with
+`pytestmark = pytest.mark.<kind>`; the kinds and the guard that refuses a test with none or two
+are defined once, in `tests/app/conftest.py` (`KINDS`), not in `pyproject.toml`. The first rule
+that fits decides, in this order: **system** (`system`) when the test uses `tmp_path`, a socket
+or a subprocess, or checks the repository's shape; **integration** (`integration`) when it
+drives the command line `main(argv, files)`, over `FakeFiles` or real files; **unit** (`unit`)
+otherwise, a decision on input already in memory or committed (fixtures, layout and page
+source). A module whose cases are of more than one kind keeps its main kind and moves the
+others, unchanged, into `test_<behaviour>_<kind>.py` beside it, which imports what both share
+from the module.
+
+**Mix.** The target is 70 % unit, 20 % integration and 10 % system cases, by case count. It is
+a target, not a gate: no check enforces it. Count one kind with
+
+```bash
+uv run pytest -m <kind> --collect-only -q                            # once each: unit, integration, system
+```
+
+The three counts add up to the app total. Measured on #122: 859 unit (71.5 %), 278
+integration (23.1 %) and 65 system (5.4 %) of 1,202 cases.
+
+**Time.** Each case has the budget of its kind: 0.05 seconds for a **unit** case, 0.3 for an
+**integration** case and 1 for a **system** case. Only these cases have a budget of their own:
 
 - 3 seconds for the one case of `test_pitch_verbs.py` that starts a process of its own (a check
   where the settings cannot be read, the only such case in the suite);
 - 1.5 seconds each for the four style cases of `test_examples.py`, which build the whole default
-  deck twice (about 3 seconds of the run together), and for four unit cases that check a whole
-  catalog, a whole deck or the whole generated schema:
+  deck in both formats, and for four unit cases that check a whole catalog, a whole deck or the
+  whole generated schema:
   `test_check.py::test_the_generated_schema_is_a_valid_draft_2020_12_schema`,
   `test_powerpoint_unit.py::test_a_drawing_uses_no_colour_or_font_of_its_own`,
   `test_powerpoint_unit.py::test_the_catalog_exports_every_title_text_and_note` and
   `test_talk_journey_unit.py::test_the_journey_deck_passes_the_generated_schema`.
 
-A case with a budget of its own says why in its docstring. A new layout may add 0.3 seconds: its
-two cases in `test_examples.py`, each under 0.3. CI measures the cases with pytest's
-`--durations` report and no test asserts its time.
-
-**Kinds.** Every test in `tests/app/` carries exactly one kind, set once per module with
-`pytestmark = pytest.mark.<kind>`; the kinds and the guard that refuses a test with none or two
-are defined once, in `tests/app/conftest.py` (`KINDS`), not in `pyproject.toml`. The first rule
-that fits decides, in this order: **system** when the test uses `tmp_path`, a socket or a
-subprocess, or checks the repository's shape; **integration** when it drives the command line
-`main(argv, files)`, over `FakeFiles` or real files; **unit** otherwise, a decision on input
-already in memory or committed (fixtures, layout and page source). A module whose cases are of
-more than one kind keeps its main kind and moves the others, unchanged, into
-`test_<behaviour>_<kind>.py` beside it, which imports what both share from the module. The
-three counts of `-m unit`, `-m integration` and `-m system` add up to the app total.
+The whole pytest run in CI with coverage has a budget of 15 seconds; measured on #122 it took
+14.6 seconds on the CI runner, the slowest case 0.8 seconds (the schema's Draft 2020-12 check).
+CI is the measure: a busy laptop can double the time. A case with a budget of its own says why in
+its docstring. A new layout may add 0.3 seconds: its two cases in `test_examples.py`, each under
+0.3. CI measures the cases with pytest's `--durations` report and no test asserts its time.
+Most of the run once went to parsing the same YAML and compiling the same layout templates again
+in every command, so `tests/app/conftest.py` parses each YAML text and compiles each template
+source once per run and hands the code under test a fresh copy; the code still calls
+`yaml.load` and Jinja as it does in use.
 
 **Guards.** Enough coverage is defined by behaviour, not by a percentage: the suite must fail
-when one of these breaks. Each was broken once on purpose to see its guard fail.
+when one of these breaks. Each behaviour of each row, both halves where a row names two, was
+broken once on purpose to see its guard fail (recorded in PR #137).
 
 | Behaviour | Guard |
 |---|---|
@@ -100,7 +116,7 @@ when one of these breaks. Each was broken once on purpose to see its guard fail.
 | A wrong deck is refused, naming slide and field, and nothing is written | `test_check.py`: `test_a_malformed_deck_is_a_finding_not_a_crash`, `test_each_invalid_fixture_fails_naming_the_slide_and_field`, `test_a_deck_that_cannot_be_read_is_one_error_naming_the_file_and_the_cause`; `test_build.py`: `test_a_deck_without_meta_title_fails_and_writes_nothing` |
 | `pitch check` exits 1 on a finding, and needs no settings | `test_pitch_verbs.py`: `test_check_prints_one_line_per_finding_and_exits_1`, `test_a_check_runs_where_the_settings_cannot_be_read` |
 | Every layout folder is a layout, builds its example, passes the check and refuses its `RULES` rows | `test_layouts_unit.py`: `test_every_layout_folder_holds_an_example_of_its_own_layout`; `test_examples.py`: `test_the_example_of_a_layout_builds_and_shows_its_text`, once per format; `test_layout_rules.py`: `test_the_example_of_each_layout_passes_the_check_with_no_finding`, `test_a_slide_that_breaks_its_layout_is_one_finding_naming_slide_layout_and_field` |
-| The default deck's slide markup is the same in every built-in style, page and PowerPoint; only the style changes; each built-in style sets every contract token | `test_examples.py`: `test_a_built_in_style_builds_the_default_deck_with_the_default_markup`; `test_styles.py`: `test_a_built_in_style_sets_every_contract_token`. Accepted gap: a layout broken in one style only, when the default deck does not use that layout — today the brief alone |
+| The default deck's slide markup is the same in every built-in style, page and PowerPoint; only the style changes; each built-in style sets every contract token | `test_examples.py`: `test_a_built_in_style_builds_the_default_deck_with_the_default_markup`; `test_styles.py`: `test_a_built_in_style_sets_every_contract_token` |
 | The page carries every style; a style that fails contrast is refused | `test_build.py`: `test_a_built_deck_holds_every_style_and_starts_in_meta_style`, `test_a_style_failing_contrast_on_a_gradient_fails_the_build` |
 | A brand pack from outside the tree adds its style and marks | `test_brand_packs_system.py`: `test_a_deck_builds_in_the_packs_light_and_dark_style_from_outside_the_tree` |
 | A draft marks open slides; `--final` refuses while one is open | `test_open_slides_unit.py`: `test_a_slide_is_open_when_a_draft_a_review_or_a_brief`; `test_open_slides.py`: `test_a_draft_build_marks_the_open_slides_and_leaves_the_final_one_clean`; `test_pitch_verbs.py`: `test_a_final_build_refuses_open_slides_one_line_each_writing_nothing` |
@@ -114,6 +130,16 @@ when one of these breaks. Each was broken once on purpose to see its guard fail.
 | A `use:` slide takes the entry's fields with its own replacing them; an unknown `use` names the kind's entries | `test_library_unit.py`: `test_a_use_slide_takes_the_entry_s_fields_with_its_own_replacing_them`, `test_a_use_naming_no_entry_or_a_resolved_slide_that_fails_is_one_finding`; `test_library_system.py`: `test_three_use_slides_build_with_an_overridden_title_and_list` |
 | A preflight rule finds what it names, at the size limit and the word budget's boundaries; the exit code follows the severity table | `test_pptx_preflight_unit.py`: `test_each_rule_is_one_finding_naming_the_slide_and_what_is_wrong`, `test_a_file_over_the_size_limit_warns_naming_both_sizes`, `test_a_shown_slide_over_its_purpose_s_word_budget_is_an_error`; `test_pptx_preflight.py`: `test_the_exit_code_follows_the_severity_of_the_findings` |
 | The repository keeps its shape | `test_repo_shape.py` |
+
+**Accepted gap.** Each layout's example is built in the default style only, and the default deck
+is built in all four built-in styles. A layout the default deck leaves out, today only the brief,
+can break in one other style without CI noticing.
+
+**Not tested in CI.** How the page presents — its keys, its build steps, its motion and the
+slide link — runs only in a browser, and CI runs none (`docs/adr/ADR-012-no-browser-in-ci.md`).
+It is checked locally in a browser, so the list holds no guard for it. CI checks only what a
+build writes for it: the motion marks a built slide carries (`test_layout_rendering.py`) and the
+timing names of the page stylesheet (`test_motion_unit.py`).
 
 **Rules.** The standard is `.agents/skills/implement/REFERENCE.md`: its coding principles, its
 rules for a test, its fixture and table conventions and its rule that every test traces to an
