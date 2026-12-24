@@ -87,10 +87,10 @@ integration (23.1 %) and 65 system (5.4 %) of 1,202 cases.
 - 3 seconds for the one case of `test_pitch_verbs.py` that starts a process of its own (settings
   that cannot be loaded stopping a check and a build, the only such case in the suite);
 - 1.5 seconds each for the four style cases of `test_examples.py`, which build the whole default
-  deck in both formats, and for five unit cases that check a whole catalog, a whole deck or the
+  deck in both formats, and for four unit cases that check a whole catalog, a whole deck or the
   whole generated schema, and one that compares every layout's whole schema with version 1:
   `test_check.py::test_the_generated_schema_is_a_valid_draft_2020_12_schema`,
-  `test_deck_interface_v1.py::test_the_live_interface_keeps_everything_of_version_1`,
+  `test_deck_interface_v1.py::test_the_live_interface_keeps_all_of_version_1`,
   `test_powerpoint_unit.py::test_a_drawing_uses_no_colour_or_font_of_its_own`,
   `test_powerpoint_unit.py::test_the_catalog_exports_every_title_text_and_note` and
   `test_talk_journey_unit.py::test_the_journey_deck_passes_the_generated_schema`.
@@ -132,7 +132,7 @@ broken once on purpose to see its guard fail (recorded in PR #137).
 | A big number fits half the slide; one too long to fit is a finding | `test_layout_rendering.py` and `test_layout_rendering_unit.py`, the bignum cases; `test_check.py`: `test_a_bignum_value_fits_or_is_one_finding_naming_slide_and_field` |
 | A `use:` slide takes the entry's fields with its own replacing them; an unknown `use` names the kind's entries | `test_library_unit.py`: `test_a_use_slide_takes_the_entry_s_fields_with_its_own_replacing_them`, `test_a_use_naming_no_entry_or_a_resolved_slide_that_fails_is_one_finding`; `test_library_system.py`: `test_three_use_slides_build_with_an_overridden_title_and_list` |
 | A preflight rule finds what it names, at the size limit and the word budget's boundaries; the exit code follows the severity table | `test_pptx_preflight_unit.py`: `test_each_rule_is_one_finding_naming_the_slide_and_what_is_wrong`, `test_a_file_over_the_size_limit_warns_naming_both_sizes`, `test_a_shown_slide_over_its_purpose_s_word_budget_is_an_error`; `test_pptx_preflight.py`: `test_the_exit_code_follows_the_severity_of_the_findings` |
-| Version 1 of the deck interface: a removed or tightened field, layout, style, default slide, verb, purpose or limit fails; an addition passes; the frozen default deck still passes the full check | `test_deck_interface_v1.py`: `test_an_interface_change_that_can_refuse_a_deck_of_today_is_one_break`, `test_an_addition_or_widening_is_never_a_break`, `test_the_live_interface_keeps_everything_of_version_1`, `test_the_frozen_default_deck_passes_the_full_check` |
+| Version 1 of the deck interface: a removed or tightened field, layout, style, default slide, verb, purpose or limit fails; an addition passes; the frozen default deck still passes the full check | `test_deck_interface_v1.py`: `test_a_removal_or_tightening_is_one_break`, `test_an_addition_or_widening_is_no_break`, `test_the_live_interface_keeps_all_of_version_1`, `test_the_frozen_default_deck_passes_the_full_check` |
 | The repository keeps its shape | `test_repo_shape.py` |
 
 **Accepted gap.** Each layout's example is built in the default style only, and the default deck
