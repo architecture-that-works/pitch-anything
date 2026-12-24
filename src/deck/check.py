@@ -204,7 +204,7 @@ def visible_words(slide: SlideBase) -> int:
     """Words in the slide's layout fields: text, list-of-text items and the text keys of
     records, in nested lists too. Numbers, integers, booleans, choices, link targets and
     references to another field's items are not words, empty places count none, and the
-    common slide fields (notes, source, tags …) are not shown by the layout."""
+    common slide fields (notes, source, owner …) are not shown by the layout."""
     fields = type(slide).model_fields
     return sum(
         _words(getattr(slide, name), info.rebuild_annotation())

@@ -29,7 +29,7 @@ LIBRARY = load_library(FileSystem())
 SCHEMA = Draft202012Validator(build_deck_schema(LAYOUTS, LIBRARY))
 INVALID = {
     "unknown_field": (1, "subtitel", "unknown-field"),
-    "bad_type": (1, "tags", "bad-type"),
+    "bad_type": (1, "owner", "bad-type"),
     "bad_value": (1, "status", "bad-value"),
     "missing_field": (0, "title", "missing-field"),
     "unknown_key": (1, "source", "unknown-key"),

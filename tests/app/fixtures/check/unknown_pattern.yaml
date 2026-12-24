@@ -1,9 +1,6 @@
 meta:
   title: Quarterly pitch
   lang: en
-  author: The team
-  date: 2026
-  purpose: briefing
   profile: exec-brief
 slides:
   - pattern: cover
@@ -12,12 +9,9 @@ slides:
     subtitle: Where we stand
     byline: The team
     id: opening
-    takeaway: We are on track
     source: {text: Annual report, url: "https://example.org", date: 2026-01-01}
     status: final
     owner: Finance
-    updated: 2026-12-01
-    tags: [finance, q3]
     notes: Pause after the title
   - pattern: gallery
     title: Closing act

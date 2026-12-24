@@ -14,7 +14,7 @@ from src.styles.contract import StyleRegistry
 
 
 class _DeckLoader(yaml.SafeLoader):
-    """Safe YAML that keeps dates and clock times as written (``updated: 2026-12-01`` and
+    """Safe YAML that keeps dates and clock times as written (``date: 2026-01-01`` and
     ``duration: 1:42`` are text, not YAML 1.1 base-60 numbers), as an editor validating
     against the JSON Schema (YAML 1.2) sees them."""
 
