@@ -43,7 +43,7 @@ is not edited here.
 
 | You are looking for | It lives in |
 |---|---|
-| The command line: `pitch build`, `check`, `owners`, `schema` | `src/cli.py`. `python -m src.deck.build` is an older name for `pitch build` and still works |
+| The command line: `pitch build`, `check`, `owners`, `schema`, `import` | `src/cli.py` |
 | What a deck may hold: its `meta`, the fields every slide shares | `src/deck/structure.py`. `pitch schema` writes it as JSON Schema |
 | The strict check of a deck, and every message it prints | `src/deck/check.py`, `src/deck/findings.py` |
 | A layout: its fields, markup and CSS in one template, its example deck, its tests | its own folder, `src/layouts/<name>/` |

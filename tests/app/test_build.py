@@ -111,7 +111,7 @@ def test_a_deck_without_meta_title_fails_and_writes_nothing(
     assert capsys.readouterr().err == "deck.yaml: meta: 'title' is required\n"
 
 
-# One command line: `pitch <verb>`; the first build command stays as another name for it.
+# One command line: `pitch <verb>`.
 
 
 COVER = """\

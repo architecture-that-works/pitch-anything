@@ -1,4 +1,4 @@
-"""``python -m src.ingest`` end to end on real files: an invented .pptx (ADR-009) in, a
+"""``pitch import`` end to end on real files: an invented .pptx (ADR-009) in, a
 deck.yaml and its picture written into a folder, then the deck checked, built with every text
 and exported back to PowerPoint with its picture and caption."""
 
@@ -14,7 +14,6 @@ from test_ingest_pptx_unit import FIVE
 
 from src import cli
 from src.files import FileSystem
-from src.ingest.__main__ import main
 
 pytestmark = pytest.mark.system
 
@@ -25,7 +24,7 @@ def test_a_pptx_drafts_a_deck_that_checks_builds_and_exports_back(
     source, target = tmp_path / "draft.pptx", tmp_path / "out"
     source.write_bytes(deck(*FIVE))
 
-    assert main([str(source), str(target)], FileSystem()) == 0
+    assert cli.main(["import", str(source), str(target)], FileSystem()) == 0
 
     assert (target / "slide03-1.png").read_bytes() == PICTURE
     deck_file, page_file, pptx = (

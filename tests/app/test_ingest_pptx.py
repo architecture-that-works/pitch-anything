@@ -1,6 +1,5 @@
-"""``python -m src.ingest`` (src/ingest/__main__.py) over files in memory: a file that cannot be
-read or imported, one over a cap, a missing file, a target that cannot be written, an existing
-deck.yaml and a picture of a name the target holds each print one line, write nothing and exit
+"""``pitch import`` (src/ingest/command.py) over files in memory: a file that cannot be read or
+imported, one over a cap, a missing file, a target that cannot be written, an existing deck.yaml and a picture of a name the target holds each print one line, write nothing and exit
 1; an imported webp picture is embedded in the page its deck builds. Where each slide lands is
 in ``test_ingest_pptx_unit.py``; one import on real files that builds and exports back is in
 ``test_ingest_pptx_system.py``."""
@@ -24,7 +23,6 @@ from test_ingest_pptx_unit import FIVE, SOURCE, TARGET
 
 from src.cli import main as pitch
 from src.ingest import powerpoint
-from src.ingest.__main__ import main
 
 pytestmark = pytest.mark.integration
 
@@ -93,7 +91,7 @@ def test_a_refused_import_writes_nothing_and_says_why_on_one_line(
     unwritable = TARGET / "unwritable" in held
     files = (_Unwritable if unwritable else FakeFiles)(held)
 
-    assert main([str(SOURCE), str(TARGET)], files) == 1
+    assert pitch(["import", str(SOURCE), str(TARGET)], files) == 1
 
     out, err = capsys.readouterr()
     assert out == "" and err.count("\n") == 1 and err.startswith(start)
@@ -104,7 +102,7 @@ def test_an_imported_webp_picture_is_embedded_in_the_page_its_deck_builds() -> N
     image = webp()
     data = as_webp(deck(picture("The north pier", "The pier at low tide")), image)
     files = FakeFiles({SOURCE: data})
-    assert main([str(SOURCE), str(TARGET)], files) == 0
+    assert pitch(["import", str(SOURCE), str(TARGET)], files) == 0
     written = yaml.safe_load(files.writes[TARGET / "deck.yaml"])
 
     built = FakeFiles(

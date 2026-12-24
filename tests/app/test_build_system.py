@@ -1,7 +1,7 @@
 """Building on the real file system: the page beside the deck, an unreadable deck as one line
 writing nothing, and the library deck inlining its three faces. Why a deck cannot be read (not
-there, not UTF-8, not YAML) is a unit row of test_check.py. The page at a chosen path and the
-first build command are proved in test_pitch_verbs.py."""
+there, not UTF-8, not YAML) is a unit row of test_check.py. The page at a chosen path is proved
+in test_pitch_verbs.py."""
 
 import re
 from pathlib import Path
