@@ -36,9 +36,11 @@ writes the deck's JSON Schema, built from the same definition, to FILE or to std
 ``pitch library`` lists the library and ``pitch library add`` lifts a deck's slide into it
 (src/deck/library_command.py).
 
-``pitch pptx <deck.yaml> [--style <name>] -o <out.pptx>`` draws the checked deck as an editable
-PowerPoint file (src/powerpoint/command.py). ``pitch preflight <file.pptx>`` checks a PowerPoint
-file before it is sent and writes nothing (src/preflight/command.py).
+``pitch pptx <deck.yaml> [--style <name>] [-o <out.pptx>]`` draws the checked deck as an
+editable PowerPoint file (src/powerpoint/command.py), by default ``build/deck.pptx`` beside the
+deck next to the build's ``deck.html``; it never overwrites a file. ``pitch preflight
+<file.pptx>`` checks a PowerPoint file before it is sent and writes nothing
+(src/preflight/command.py).
 """
 
 import argparse
@@ -96,8 +98,14 @@ def main(
     if args.command == "owners":
         return _owners(files, args.deck, layouts, library)
     if args.command == "pptx":
+        args.out = args.out or build_output(args.deck, "deck.pptx")
         return pptx.run(args, files, _settings(config), layouts, library)
     return _schema(files, args.out, layouts, library)
+
+
+def build_output(deck: Path, name: str) -> Path:
+    """Where a verb writes ``name`` without ``-o``: the ``build`` folder beside the deck."""
+    return deck.parent / "build" / name
 
 
 def _settings(config: Settings | None) -> Settings:
@@ -163,7 +171,7 @@ def _parser() -> argparse.ArgumentParser:
 def _build(
     args: argparse.Namespace, files: Files, config: Settings, library: Library
 ) -> int:
-    out: Path = args.out or args.deck.parent / "build" / "deck.html"
+    out: Path = args.out or build_output(args.deck, "deck.html")
     try:
         packs = args.brand_packs or config.brand_packs
         styles = load_registry(files, packs, args.packs_only)

@@ -229,11 +229,14 @@ and the page, never to a style, so a deck moves the same way in every style (ADR
 ## Export to PowerPoint
 
 ```bash
-uv run pitch pptx deck.yaml --style atw-chart-room -o workshop.pptx
+uv run pitch pptx deck.yaml --style atw-chart-room
 ```
 
 This writes one 16:9 PowerPoint file in the style you name, so co-editors can change the slides
-by hand. Without `--style` it uses the style the build starts in (`meta.style`, then
+by hand. Without `-o <out.pptx>` the file is `build/deck.pptx` beside the deck, next to the
+build's `deck.html`, and the `build/` folder is created if it is missing. An existing file is
+never overwritten, since it may hold your edits made in PowerPoint: the run says so on one line,
+writes nothing and exits 1. Without `--style` it uses the style the build starts in (`meta.style`, then
 `start_style`, then the default; see [Switch styles](#switch-styles)), and a style of a pack in
 `brand_packs` may be named. The marks and the signature line are not drawn in the file yet. Each title sits in the slide's title placeholder, every text is a live text box, every
 shape is a native shape, and `notes` become the speaker notes. A shape is named after its field
@@ -591,7 +594,7 @@ repository (ADR-001, ADR-009).
 
    ```bash
    uv run pitch build talk/deck.yaml
-   uv run pitch pptx talk/deck.yaml -o talk.pptx
+   uv run pitch pptx talk/deck.yaml
    ```
 
    The deck starts in your start style unless its `meta.style` names another. The cover shows
