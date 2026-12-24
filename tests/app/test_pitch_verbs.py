@@ -1,9 +1,10 @@
 """Each ``pitch`` verb outcome, proved once end to end on real files in a temporary folder:
-build (a page, a refused deck, ``--final`` with an open slide), check (clean, a finding),
-owners, schema, library (list, add), pptx (a file in a new build/ folder beside the deck, a
-refused deck) and preflight (the exit code from the one severity table), the library's default
-deck in both formats, the first build command run through its module entry, and a check where
-the settings cannot be read.
+build (a page, a refused deck, ``--final`` with an open slide), check (clean, a finding, an
+unknown style refused as the build refuses it, a pack named by ``--brand-pack``, a plain style
+under ``--packs-only``), owners, schema, library (list, add), pptx (a file in a new build/
+folder beside the deck, a refused deck) and preflight (the exit code from the one severity
+table), the library's default deck in both formats, the first build command run through its
+module entry, and settings that cannot be loaded stopping a check as they stop a build.
 
 Every case reaches the command line through ``src.cli.main(argv, files, config)`` or the first
 build command's module entry, on the real file system; every deck and .pptx is invented
@@ -23,7 +24,7 @@ from typing import Any, cast
 
 import pytest
 import yaml
-from building import build_deck
+from building import build_deck, write_pack
 from pptx import Presentation
 from test_check import FIXTURES, LAYOUTS, LIBRARY, ROOT
 from test_pptx_preflight import CLEAN, LONG_TITLE, slide, words
@@ -127,6 +128,52 @@ def test_check_prints_one_line_per_finding_and_exits_1(
     assert main(["check", str(written(tmp_path, ONE_FINDING))]) == 1
     (line,) = capsys.readouterr().out.splitlines()
     assert line.startswith("slide 1 (cover): ")
+
+
+UNKNOWN_STYLE: dict[str, Any] = {**TWO_COVERS, "meta": {"title": "T", "style": "nope"}}
+
+
+def test_check_and_build_refuse_an_unknown_style_for_the_same_reason(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main(["check", str(written(tmp_path, UNKNOWN_STYLE))]) == 1
+    (line,) = capsys.readouterr().out.splitlines()
+    assert line.startswith("deck.yaml: meta.style 'nope' is unknown; known styles: ")
+
+    assert build_deck(tmp_path, UNKNOWN_STYLE) == (1, "")
+    assert capsys.readouterr().err == line + "\n"
+
+
+PACK_STYLED: dict[str, Any] = {
+    **TWO_COVERS,
+    "meta": {"title": "T", "style": "fernhollow-dark"},
+}
+PLAIN_STYLED: dict[str, Any] = {
+    **TWO_COVERS,
+    "meta": {"title": "T", "style": "neutral-dark"},
+}
+PACK_FLAGS = {
+    "a pack style passes with its pack": (PACK_STYLED, (), 0),
+    "a plain style is refused with --packs-only": (PLAIN_STYLED, ("--packs-only",), 1),
+}
+
+
+@pytest.mark.parametrize(("deck", "flags", "code"), PACK_FLAGS.values(), ids=PACK_FLAGS)
+def test_check_reads_the_pack_options_as_build_does(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    deck: dict[str, Any],
+    flags: tuple[str, ...],
+    code: int,
+) -> None:
+    pack = ["--brand-pack", str(write_pack(tmp_path / "packs"))]
+    source = written(tmp_path, deck)
+
+    assert main(["check", str(source), *pack, *flags]) == code
+    printed = capsys.readouterr()
+    assert printed.err == ""
+    assert (printed.out == "") == (code == 0)
+    assert build_deck(tmp_path, deck, *pack, *flags)[0] == code
 
 
 def test_owners_prints_one_line_per_owner_and_exits_0(
@@ -283,7 +330,7 @@ def test_the_default_deck_builds_and_exports_with_no_finding(
     assert names(tmp_path) == ["default.html", "default.pptx"]
 
 
-# The first build command and a check without settings
+# The first build command, and settings that stop a check as they stop a build
 
 
 def test_the_first_build_command_builds_the_same_file_as_pitch_build(
@@ -303,18 +350,21 @@ def test_the_first_build_command_builds_the_same_file_as_pitch_build(
     assert first.read_bytes() == (tmp_path / "deck.html").read_bytes()
 
 
-def test_a_check_runs_where_the_settings_cannot_be_read() -> None:
-    """Only build, pptx and preflight read the settings (src/config.py): a broken one stops no
-    check. The one case that starts a process of its own, with a budget of 3 seconds: the
-    command line imports the settings lazily (``_settings`` in src/cli.py) and PORT comes from
-    the environment, so only a fresh process proves that a check never imports them."""
-    run = subprocess.run(
-        [sys.executable, "-m", "src.cli", "check", str(FIXTURES / "valid.yaml")],
-        cwd=ROOT,
-        env={**os.environ, "PORT": "not a number"},
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+def test_settings_that_cannot_be_loaded_stop_a_check_as_they_stop_a_build() -> None:
+    """Check and build both read the settings (src/config.py). The one case that starts a
+    process of its own, with a budget of 3 seconds: the command line imports the settings
+    lazily (``_settings`` in src/cli.py) and PORT comes from the environment, so only a fresh
+    process loads them anew."""
+    deck = str(FIXTURES / "valid.yaml")
+    for verb in (["check", deck], ["build", deck, "-o", os.devnull]):
+        run = subprocess.run(
+            [sys.executable, "-m", "src.cli", *verb],
+            cwd=ROOT,
+            env={**os.environ, "PORT": "not a number"},
+            capture_output=True,
+            text=True,
+            check=False,
+        )
 
-    assert (run.returncode, run.stdout, run.stderr) == (0, "", "")
+        assert run.returncode != 0
+        assert "port" in run.stderr

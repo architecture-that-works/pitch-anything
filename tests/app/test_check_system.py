@@ -1,6 +1,6 @@
 """The strict check on the real file system: an unreadable deck is one line. The verb outcomes
-themselves (exit codes, a refused build writing nothing, the schema written to a file, a check
-without settings) are proved once in test_pitch_verbs.py; why a deck cannot be read is a unit
+themselves (exit codes, a refused build writing nothing, the schema written to a file, settings
+that stop a check as they stop a build) are proved once in test_pitch_verbs.py; why a deck cannot be read is a unit
 row of test_check.py. One deck whose poster is missing proves that ``pitch check`` and
 ``pitch build`` refuse it for the same reason, in the same words."""
 
