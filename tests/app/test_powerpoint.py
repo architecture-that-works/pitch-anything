@@ -1,7 +1,8 @@
 """``pitch pptx`` (src/powerpoint/command.py, ADR-003) through the command line over files in
-memory: a deck is written as one editable PowerPoint file and its summary line printed; a text
-that does not fit, a picture that is not one, an existing file (also one saved during the
-export), an unknown style or start_style and a layout without a drawing each write nothing and
+memory: a deck is written as one editable PowerPoint file, at ``-o`` or else at
+``build/deck.pptx`` beside the deck, and its summary line printed; a text that does not fit, a
+picture that is not one, an existing file (at ``-o`` or the default path, also one saved during
+the export or by a first run), an unknown style or start_style and a layout without a drawing each write nothing and
 exit 1; and without ``--style`` the export follows meta.style, then the start_style setting,
 then the registry's default, a brand pack's style included. What a drawing decides is in
 ``test_powerpoint_unit.py``. No browser and no PowerPoint: the file is read back with
@@ -31,6 +32,7 @@ pytestmark = pytest.mark.integration
 FILES = FileSystem()
 STYLES = load_styles(FILES)
 OUT = Path("/decks/deck.pptx")
+DEFAULT_OUT = DECK.parent / "build" / "deck.pptx"
 
 
 def text_of(shape: Any) -> str:
@@ -54,17 +56,23 @@ slides:
 """
 
 
+# The -o given, and the path the deck is written to.
+WRITTEN = {"at -o": (["-o", str(OUT)], OUT), "without -o": ([], DEFAULT_OUT)}
+
+
+@pytest.mark.parametrize(("flags", "path"), WRITTEN.values(), ids=WRITTEN)
 def test_a_deck_is_written_as_one_pptx_and_its_summary_printed(
-    capsys: pytest.CaptureFixture[str],
+    flags: list[str], path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     files = FakeFiles({DECK: COVER})
-    args = ["pptx", str(DECK), "--style", "neutral-light", "-o", str(OUT)]
+    args = ["pptx", str(DECK), "--style", "neutral-light", *flags]
 
     assert main(args, files) == 0
 
     out = capsys.readouterr().out.strip()
-    assert out.startswith(f"wrote {OUT} (1 slide, ") and out.endswith(" KB)")
-    (slide,) = Presentation(io.BytesIO(files.binary[OUT])).slides
+    assert out.startswith(f"wrote {path} (1 slide, ") and out.endswith(" KB)")
+    assert list(files.binary) == [path]
+    (slide,) = Presentation(io.BytesIO(files.binary[path])).slides
     assert slide.shapes.title is not None
     assert slide.shapes.title.text_frame.text == "The title"
     assert notes_of(slide) == "Say this first."
@@ -91,13 +99,16 @@ DRAWN = ", ".join(sorted(set(DRAWINGS) - {"cover"}))
 
 @dataclass(frozen=True)
 class Refusal:
-    """A refused export: the deck, --style, the start_style setting, the files beside the
-    deck, the file fake, a layout whose drawing is taken away, and the one line on stderr."""
+    """A refused export: the deck, --style, the start_style setting, the -o path (None: no
+    -o), whether a first identical run writes the file, the files beside the deck, the file
+    fake, a layout whose drawing is taken away, and the one line on stderr."""
 
     line: str
     deck: str = COVER
     style: str = "neutral-light"
     setting: str | None = None
+    out: Path | None = OUT
+    twice: bool = False
     beside: Mapping[str, bytes] = field(default_factory=dict)
     fake: type[FakeFiles] = FakeFiles
     undrawn: str | None = None
@@ -120,6 +131,16 @@ REFUSALS = {
     ),
     "a file saved during the export": Refusal(
         f"{OUT}: already exists; pptx never overwrites a file", fake=_SavedMeanwhile
+    ),
+    "an existing default path": Refusal(
+        f"{DEFAULT_OUT}: already exists; pptx never overwrites a file",
+        out=None,
+        beside={"build/deck.pptx": b"hand edits"},
+    ),
+    "a second run without -o": Refusal(
+        f"{DEFAULT_OUT}: already exists; pptx never overwrites a file",
+        out=None,
+        twice=True,
     ),
     "an unknown style": Refusal(
         f"style 'sepia' is unknown; known styles: {KNOWN}", style="sepia"
@@ -145,10 +166,16 @@ def test_a_refused_export_writes_nothing_and_says_why_on_one_line(
         monkeypatch.delitem(DRAWINGS, case.undrawn)
     beside = {DECK.parent / k: v for k, v in case.beside.items()}
     files = case.fake({DECK: case.deck, **beside})
-    args = ["pptx", str(DECK), "--style", case.style, "-o", str(OUT)]
+    args = ["pptx", str(DECK), "--style", case.style]
+    args += [] if case.out is None else ["-o", str(case.out)]
+    config = Settings(start_style=case.setting)
+    if case.twice:
+        assert main(args, files, config) == 0
+        capsys.readouterr()
+    before = dict(files.binary)
 
-    assert main(args, files, Settings(start_style=case.setting)) == 1
-    assert files.binary == {}
+    assert main(args, files, config) == 1
+    assert files.binary == before
     assert capsys.readouterr().err.splitlines() == [case.line]
 
 

@@ -1,11 +1,12 @@
-"""``pitch pptx <deck.yaml> [--style <name>] -o <out.pptx>``: checks the deck as the build does
+"""``pitch pptx <deck.yaml> [--style <name>] [-o <out.pptx>]``: checks the deck as the build does
 and draws it as an editable 16:9 PowerPoint file (src/powerpoint/export.py) in the named style,
 or without ``--style`` in the style the build starts in (src/deck/loader.py, start_style); a
 style of a ``brand_packs`` pack may be named (src/styles/packs.py, load_registry). It prints one
-line with the path, the slide count and the file size, and exits 0. An existing output file, an
-unknown style or ``start_style`` setting, a deck that cannot be read or has findings, a layout
-without a PowerPoint drawing or a text that does not fit its box prints one line each to stderr,
-writes nothing and exits 1."""
+line with the path, the slide count and the file size, and exits 0. The command line hands in the
+output path: ``-o``, else ``build/deck.pptx`` beside the deck (src/cli.py, build_output); its
+folder is created if missing. An existing output file, an unknown style or ``start_style``
+setting, a deck that cannot be read or has findings, a layout without a PowerPoint drawing or a
+text that does not fit its box prints one line each to stderr, writes nothing and exits 1."""
 
 import argparse
 import sys
@@ -40,7 +41,10 @@ def add_parser(sub: Any) -> None:
         help="a style's name (default: meta.style, then the start_style setting)",
     )
     pptx.add_argument(
-        "-o", "--out", type=Path, required=True, help="the new .pptx; never overwritten"
+        "-o",
+        "--out",
+        type=Path,
+        help="the new .pptx (default: build/deck.pptx beside the deck); never overwritten",
     )
 
 
@@ -51,14 +55,15 @@ def run(
     layouts: Mapping[str, type[SlideBase]],
     library: Library,
 ) -> int:
+    out: Path = args.out  # resolved by the command line: -o, else its default
     try:
         styles = load_registry(files, config.brand_packs)
         data = read_deck(files, args.deck)
         check_setting(styles, config.start_style)
     except (StyleError, DeckError) as err:
         return _fail([str(err)])
-    if files.exists(args.out):  # fail fast; the write itself refuses too
-        return _fail([_EXISTS.format(args.out)])
+    if files.exists(out):  # fail fast; the write itself refuses too
+        return _fail([_EXISTS.format(out)])
     if args.style is not None and args.style not in styles.styles:
         known = ", ".join(styles.names())
         return _fail([f"style {args.style!r} is unknown; known styles: {known}"])
@@ -75,10 +80,10 @@ def run(
             return _fail([str(err)])
         if drawn.data is not None:
             try:
-                files.create_bytes(args.out, drawn.data)
+                files.create_bytes(out, drawn.data)
             except FileExistsError:
-                return _fail([_EXISTS.format(args.out)])
-            print(drawn.summary(args.out, len(deck.slides)), *drawn.notices, sep="\n")
+                return _fail([_EXISTS.format(out)])
+            print(drawn.summary(out, len(deck.slides)), *drawn.notices, sep="\n")
             return 0
         lines = drawn.findings
     return _fail([f"{args.deck.name}: {line}" for line in lines])

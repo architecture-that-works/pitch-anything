@@ -1,8 +1,9 @@
 """Each ``pitch`` verb outcome, proved once end to end on real files in a temporary folder:
 build (a page, a refused deck, ``--final`` with an open slide), check (clean, a finding),
-owners, schema, library (list, add), pptx (a file, a refused deck) and preflight (the exit code
-from the one severity table), the library's default deck in both formats, the first build
-command run through its module entry, and a check where the settings cannot be read.
+owners, schema, library (list, add), pptx (a file in a new build/ folder beside the deck, a
+refused deck) and preflight (the exit code from the one severity table), the library's default
+deck in both formats, the first build command run through its module entry, and a check where
+the settings cannot be read.
 
 Every case reaches the command line through ``src.cli.main(argv, files, config)`` or the first
 build command's module entry, on the real file system; every deck and .pptx is invented
@@ -229,10 +230,11 @@ def test_library_add_writes_the_entry_and_one_use_line(
 
 
 def test_pptx_writes_a_powerpoint_file_that_opens(tmp_path: Path) -> None:
-    out = tmp_path / "deck.pptx"
+    build = tmp_path / "build"
+    assert not build.exists()
 
-    assert main(["pptx", str(written(tmp_path, TWO_COVERS)), "-o", str(out)]) == 0
-    assert len(Presentation(str(out)).slides) == 2
+    assert main(["pptx", str(written(tmp_path, TWO_COVERS))]) == 0
+    assert len(Presentation(str(build / "deck.pptx")).slides) == 2
 
 
 def test_pptx_refuses_a_deck_with_a_finding_writing_nothing(
