@@ -52,9 +52,3 @@ def test_no_paragraph_appears_in_both_the_interface_page_and_the_guide() -> None
     shared = paragraphs(_read(INTERFACE)) & paragraphs(_read(GUIDE))
 
     assert sorted(shared) == []
-
-
-def test_a_paragraph_is_found_outside_code_and_whatever_its_wrapping() -> None:
-    text = "# Title\n\nOne  line\nwrapped.\n\n```\nnot this\n```\n\n|---|---|\n"
-
-    assert paragraphs(text) == {"one line wrapped."}

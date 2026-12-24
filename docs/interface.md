@@ -81,8 +81,8 @@ reports, and splits them over two streams:
   listing, the schema without `-o`, the findings of `check` on the deck, and the findings and
   report of `preflight`.
 - **stderr** carries why a command stopped: a deck that cannot be read, the findings of
-  `build`, `pptx`, `owners` and `library add` (prefixed with the deck file), a style, brand pack
-  or setting that does not load, an existing output file, a file that cannot be read or
+  `build`, `pptx` and `library add` (prefixed with the deck file) and of `owners`, a style,
+  brand pack or setting that does not load, an existing output file, a file that cannot be read or
   imported, and wrong usage.
 
 The exit code says how it ended:

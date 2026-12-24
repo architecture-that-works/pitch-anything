@@ -513,8 +513,8 @@ Name one or more pack folders in either of two ways:
     - /home/me/brands/fernhollow
   ```
 
-- **The build option.** The `--brand-pack` option is repeatable. When you give it, it replaces
-  the setting for that run:
+- **The build option.** `--brand-pack` names a pack for one run, as
+  [Retrieve](interface.md#retrieve) defines it:
 
   ```bash
   uv run pitch build talk/deck.yaml --brand-pack ~/brands/fernhollow
