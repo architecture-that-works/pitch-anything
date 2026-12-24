@@ -15,6 +15,12 @@ Install the dependencies:
 uv sync
 ```
 
+Build the default deck. It shows every default slide.
+
+```bash
+uv run pitch build src/library/deck.yaml -o build/default.html
+```
+
 Then follow [the interface](docs/interface.md) for the talk folder and every `pitch` verb. To
 write your own deck, see a layout, or add a layout or a style, read [the guide](docs/guide.md).
 

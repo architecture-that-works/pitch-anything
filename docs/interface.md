@@ -38,6 +38,12 @@ harbour-talk/
 
 ## Retrieve
 
+```bash
+uv run pitch check harbour-talk/deck.yaml   # says what is wrong, writes nothing
+uv run pitch build harbour-talk/deck.yaml   # writes harbour-talk/build/deck.html
+uv run pitch pptx harbour-talk/deck.yaml    # writes harbour-talk/build/deck.pptx
+```
+
 Every command is `uv run pitch <verb>`, run from the repository. A path is read from the folder
 you run it in.
 
