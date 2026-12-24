@@ -1,6 +1,6 @@
 """Working marks (src/deck/open_slides.py, ADR-006): while a deck is in the making, each open slide
 shows an owner chip and every slide a draft note; a finished deck carries no mark, with or
-without ``--final``; ``owners`` of an invalid deck prints its finding. Checked on the built HTML
+without ``--final``; ``owners`` of an invalid deck prints its finding on stderr. Checked on the built HTML
 text, the exit codes and the printed lines (ADR-012). Which slides are open and the owner list's
 order are unit rows of test_open_slides_unit.py; ``--final`` refusing open slides and ``owners``
 printing its lines are proved in test_pitch_verbs.py."""
@@ -98,6 +98,8 @@ def test_the_owner_list_of_an_invalid_deck_prints_its_finding(
     code, _ = owners(team().replace("status: draft", "status: done"))
 
     assert code == 1
-    assert "slide 2 (cover): 'status' must be one of draft, review, final" in (
-        capsys.readouterr().out
+    printed = capsys.readouterr()
+    assert (
+        "slide 2 (cover): 'status' must be one of draft, review, final" in printed.err
     )
+    assert printed.out == ""

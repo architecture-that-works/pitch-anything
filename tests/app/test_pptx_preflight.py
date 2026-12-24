@@ -7,7 +7,7 @@ in test_pitch_verbs.py. Every .pptx is invented and built here (ADR-009)."""
 import io
 import re
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import pytest
 from pptx.presentation import Presentation as Deck
@@ -148,18 +148,21 @@ def words(count: int) -> str:
 
 @pytest.fixture
 def preflight(capsys: pytest.CaptureFixture[str]) -> Any:
-    """Runs ``pitch preflight`` on a .pptx held in memory: its exit code and printed lines."""
+    """Runs ``pitch preflight`` on a .pptx held in memory: its exit code and the lines it
+    printed on ``stream``."""
 
     def call(
         data: bytes,
         *options: str,
         limit: float = 20,
         extra: dict[Path, bytes] | None = None,
+        stream: Literal["out", "err"] = "out",
     ) -> tuple[int, list[str]]:
         files = FakeFiles({PPTX: data, **(extra or {})})
         config = Settings(pptx_size_limit_mb=limit)
         code = main(["preflight", str(PPTX), *options], files, config)
-        return code, capsys.readouterr().out.splitlines()
+        printed = capsys.readouterr()
+        return code, (printed.out if stream == "out" else printed.err).splitlines()
 
     return call
 
@@ -274,6 +277,6 @@ def test_the_exit_code_follows_the_severity_of_the_findings(
 def test_an_unreadable_file_prints_the_cause_and_exits_1(
     preflight: Any, data: bytes, cause: str
 ) -> None:
-    code, lines = preflight(data)
+    code, lines = preflight(data, stream="err")
     assert code == 1
     assert len(lines) == 1 and cause in lines[0]
