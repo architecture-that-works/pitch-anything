@@ -4,28 +4,19 @@
 
 Turn a YAML outline into a single-file HTML pitch deck: slide layouts, styles and presenter tools, readable on a phone.
 
+How to submit a talk, get the page and the PowerPoint file back, and what version 1 promises:
+[the interface](docs/interface.md).
+
 ## Run it
 
-Install the dependencies and build the default deck, which shows every default slide of the
-library once:
+Install the dependencies:
 
 ```bash
 uv sync
-uv run pitch build src/library/deck.yaml -o build/default.html
 ```
 
-Open the file in a browser. The arrow keys move through the slides, `M` switches between
-light and dark, and `S` moves to the next style family.
-
-The other commands, each run as `uv run pitch <command>`:
-
-- `pitch check <deck.yaml> [--brand-pack PATH]... [--packs-only]` refuses exactly what `pitch build` (without `--final`) refuses, with the same pack options, and writes nothing; it prints one line per finding.
-- `pitch owners <deck.yaml>` lists the slides that are not final yet, per owner.
-- `pitch schema -o deck.schema.json` writes the JSON Schema of a deck, for an editor that checks YAML.
-- `pitch library` lists the default slides a deck can name with `use: <kind>/<variant>`: kind, variant, layout and title.
-
-To write your own deck, see a layout, or add a layout or a style, read
-[the guide](docs/guide.md).
+Then follow [the interface](docs/interface.md) for the talk folder and every `pitch` verb. To
+write your own deck, see a layout, or add a layout or a style, read [the guide](docs/guide.md).
 
 Run every test:
 
@@ -43,7 +34,7 @@ is not edited here.
 
 | You are looking for | It lives in |
 |---|---|
-| The command line: `pitch build`, `check`, `owners`, `schema`, `import` | `src/cli.py` |
+| The command line: every `pitch` verb, listed in [the interface](docs/interface.md#retrieve) | `src/cli.py` |
 | What a deck may hold: its `meta`, the fields every slide shares | `src/deck/structure.py`. `pitch schema` writes it as JSON Schema |
 | The strict check of a deck, and every message it prints | `src/deck/check.py`, `src/deck/findings.py` |
 | A layout: its fields, markup and CSS in one template, its example deck, its tests | its own folder, `src/layouts/<name>/` |
@@ -54,7 +45,7 @@ is not edited here.
 | The HTML page: its skeleton, stylesheet and script (keys, style switch, motion, tracker) | `src/html/shell.html`, `src/html/deck.css`, `src/html/deck.js` |
 | Turning a checked deck into that page; inlining posters and clips | `src/html/render.py`, `src/html/media.py` |
 | The default slides a deck uses by name (`<kind>/<variant>.yaml`) and the default deck that shows each once | `src/library/`; the code that loads and resolves them is `src/deck/library.py`, `src/deck/uses.py` |
-| Your own decks | anywhere, inside or outside the repository. A build writes `build/deck.html` beside the deck unless `-o` names a file; git ignores every `build/` folder |
+| Your own decks | anywhere, inside or outside the repository; the talk folder is in [the interface](docs/interface.md#submit) |
 | Settings: the shipped `pitch.yaml`, your own `pitch.local.yaml` (git-ignored) over it, and environment variables and secrets in `.env` | `src/config.py` |
 | The tests, by what the application does, and the decks they use | `tests/app/`, `tests/app/fixtures/`; a layout's own test sits in its folder |
 | How to write a deck, switch styles, load a brand pack, add a layout or a style | [`docs/guide.md`](docs/guide.md) |
