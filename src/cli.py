@@ -91,7 +91,7 @@ def main(
     files: Files | None = None,
     config: Settings | None = None,
 ) -> int:
-    args = _parser().parse_args(argv)
+    args = parser().parse_args(argv)
     files = files or FileSystem()
     if args.command == "import":
         return ingest.run(args, files)
@@ -138,15 +138,17 @@ def _settings(config: Settings | None) -> Settings:
     return settings
 
 
-def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
+def parser() -> argparse.ArgumentParser:
+    """The ``pitch`` argument parser: one subparser per verb, the top-level verbs a deck
+    author runs."""
+    top = argparse.ArgumentParser(
         prog="pitch",
         description="Build a deck.yaml into one HTML file or an editable PowerPoint "
         "file, check it, list its open slides, list the slide library, write the deck "
         "JSON Schema, import a PowerPoint file, or check a PowerPoint file before it is "
         "sent.",
     )
-    sub = parser.add_subparsers(dest="command", required=True)
+    sub = top.add_subparsers(dest="command", required=True)
     build = sub.add_parser(
         "build",
         help="build a deck.yaml into one self-contained HTML file",
@@ -188,7 +190,7 @@ def _parser() -> argparse.ArgumentParser:
     pptx.add_parser(sub)
     preflight.add_parser(sub)
     ingest.add_parser(sub)
-    return parser
+    return top
 
 
 def _build(

@@ -1,0 +1,56 @@
+# The pitch-anything default deck: every default slide of this library that is not an open slide
+# once, and so every layout at least once except `brief`. Build it as it is, or start a talk from
+# the slides it names:
+#   uv run pitch build src/library/deck.yaml -o build/default.html
+#   uv run pitch library            # every default slide: kind, variant, layout and title
+# It sets no meta.style, so it starts in the registry's default (Architecture that Works dark);
+# M switches to light, as does ?style=atw&mode=light. Invented content only (ADR-009).
+# The open brief (hook/open-brief) is left out: a `brief` slide is always open, and one open slide
+# puts a draft note on every slide. To see it, write `- use: hook/open-brief` in your own deck,
+# or build the brief layout's example: uv run pitch build src/layouts/brief/example.yaml
+meta:
+  title: The pitch-anything default deck
+  lang: en
+  journey:
+    picture: nested
+    stations:
+      - {name: The field, line: Where every talk starts}
+      - {name: The team, line: Who builds it}
+      - {name: You, line: What you take home}
+slides:
+  - use: hook/cover-with-mark
+  - use: hook/audience-question
+  - use: hook/thesis-and-number
+  - use: hook/two-line-statement
+  - use: hook/thesis-with-terminal
+  - use: team/speaker-profile
+  - use: decide/one-page-summary
+  - use: agenda/journey-overview
+  - use: agenda/road-ahead
+  - use: quote/peer-words
+  - use: chapter/chapter
+  - use: analysis/why-now
+  - use: analysis/issue-tree
+  - use: team/six-cards
+  - use: team/layer-ownership
+  - use: architecture/canvas-sketch
+  - use: architecture/building-blocks
+  - use: demo/code-beside-claim
+  - use: demo/terminal-session
+  - use: demo/live-clip
+  - use: metrics/three-numbers
+  - use: metrics/one-big-number
+  - use: metrics/trend-line
+  - use: metrics/scorecard
+  - use: compare/claim-and-pushback
+  - use: compare/options-behind-tabs
+  - use: options/two-paths
+  - use: objections/fair-challenges
+  - use: roadmap/pipeline
+  - use: roadmap/timeline
+  - use: roadmap/now-next-later
+  - use: roadmap/feedback-loop
+  - use: findings/ready-to-move
+  - use: decide/the-ask
+  - use: close/line-to-remember
+  - use: close/closing-question
