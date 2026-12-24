@@ -19,7 +19,9 @@ def test_check_reports_an_unreadable_deck(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     assert main(["check", str(tmp_path / "missing.yaml")]) == 1
-    assert capsys.readouterr().out.startswith("missing.yaml: cannot be read")
+    printed = capsys.readouterr()
+    assert printed.out == ""
+    assert printed.err.startswith("missing.yaml: cannot be read")
 
 
 def test_check_and_build_refuse_a_deck_whose_poster_cannot_be_read(

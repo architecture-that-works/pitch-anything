@@ -32,12 +32,14 @@ one line naming it and exits 1, whatever the command.
 
 ``pitch check <deck.yaml> [--brand-pack <folder>]... [--packs-only]`` is the plain build (no
 ``--final``) stopped before it renders and writes: the same steps, options and lines, so it
-refuses exactly what that build refuses. What is wrong with the deck (a deck that cannot be
-read, a finding without the deck prefix, an unknown ``meta.style``, a poster, picture or clip
-that cannot be read) goes to stdout; what stops the command (a registry or pack error, an
+refuses exactly what that build refuses. What is wrong with the deck (a finding without the
+deck prefix, an unknown ``meta.style``, a poster, picture or clip that cannot be read) goes to
+stdout; what stops the command (a deck that cannot be read, a registry or pack error, an
 unknown ``start_style`` setting) to stderr. It exits 1 on any of them, else 0 saying nothing.
-``pitch owners <deck.yaml>`` checks the deck the same way, then prints one line per
-owner with their open slides, or ``no open slides``, and exits 0. ``pitch schema [-o FILE]``
+``pitch owners <deck.yaml>`` reads and strictly checks the deck, then prints one line per
+owner with their open slides, or ``no open slides``, and exits 0; a deck that cannot be read
+or has findings prints why on stderr and exits 1. Every verb exits 0 done, 1 refused and 2
+on wrong usage (the argument parser's own exit, its message on stderr). ``pitch schema [-o FILE]``
 writes the deck's JSON Schema, built from the same definition, to FILE or to stdout.
 ``pitch library`` lists the library and ``pitch library add`` lifts a deck's slide into it
 (src/deck/library_command.py).
@@ -54,7 +56,7 @@ import json
 import sys
 from collections.abc import Mapping
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from src.deck import library_command
 from src.deck.layouts import Layout, load_layouts, models
@@ -212,8 +214,9 @@ def _ready(
 ) -> tuple[Deck, StyleRegistry, str, dict[int, SlideMedia]] | None:
     """The plain build's steps up to and including the media, in its order, for build and
     check: what the build renders, or None after printing the first step's refusal. What
-    stops the command goes to stderr; what is wrong with the deck goes to stdout for check,
-    and for build to stderr, each finding prefixed with the deck file."""
+    stops the command (a deck that cannot be read among it) goes to stderr; what is wrong with
+    the deck goes to stdout for check, and for build to stderr, each finding prefixed with the
+    deck file."""
     building = args.command == "build"
     wrong = sys.stderr if building else sys.stdout
     packs = args.brand_packs or config.brand_packs
@@ -225,7 +228,7 @@ def _ready(
     try:
         data = read_deck(files, args.deck)
     except DeckError as err:
-        print(err, file=wrong)
+        print(err, file=sys.stderr)
         return None
     data, findings = resolve_and_check(data, library, layouts)
     prefix = f"{args.deck.name}: " if building else ""
@@ -255,25 +258,18 @@ def _still_open(deck: Deck, name: str) -> bool:
     return bool(still_open)
 
 
-def _checked(
-    files: Files, deck: Path, layouts: Models, library: Library
-) -> dict[str, Any] | None:
-    """The deck's resolved data when it reads and passes the strict check; otherwise prints
-    the error or one line per finding and returns None."""
+def _owners(files: Files, deck: Path, layouts: Models, library: Library) -> int:
+    """``pitch owners``: one line per owner on stdout, or exit 1 after printing why it
+    stopped (the deck cannot be read, or one line per finding) on stderr."""
     try:
         data = read_deck(files, deck)
     except DeckError as err:
-        print(err)
-        return None
+        print(err, file=sys.stderr)
+        return 1
     data, findings = resolve_and_check(data, library, layouts)
     for finding in findings:
-        print(finding.message)
-    return None if findings else data
-
-
-def _owners(files: Files, deck: Path, layouts: Models, library: Library) -> int:
-    data = _checked(files, deck, layouts, library)
-    if data is None:
+        print(finding.message, file=sys.stderr)
+    if findings:
         return 1
     for line in owner_lines(open_slides(to_deck(data, layouts))):
         print(line)

@@ -17,4 +17,6 @@ def test_a_missing_file_exits_1(
 ) -> None:
     path = str(tmp_path / "gone.pptx")
     assert main(["preflight", path], FileSystem(), Settings()) == 1
-    assert "no such file" in capsys.readouterr().out
+    printed = capsys.readouterr()
+    assert "no such file" in printed.err
+    assert printed.out == ""

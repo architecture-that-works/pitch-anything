@@ -1,10 +1,13 @@
 """Each ``pitch`` verb outcome, proved once end to end on real files in a temporary folder:
-build (a page, a refused deck, ``--final`` with an open slide), check (clean, a finding, an
-unknown style refused as the build refuses it, a pack named by ``--brand-pack``, a plain style
-under ``--packs-only``), owners, schema, library (list, add), pptx (a file in a new build/
-folder beside the deck, a refused deck) and preflight (the exit code from the one severity
-table), the library's default deck in both formats, the first build command run through its
-module entry, and settings that cannot be loaded stopping a check as they stop a build.
+build (a page), check (clean, a finding, an unknown style refused as the build refuses it, a
+pack named by ``--brand-pack``, a plain style under ``--packs-only``), owners, schema, library
+(list, add), pptx (a file in a new build/ folder beside the deck) and preflight (the exit code
+from the one severity table), the library's default deck in both formats, the first build
+command run through its module entry, and settings that cannot be loaded stopping a check as
+they stop a build. One table holds every verb's refusal: exit 1 with nothing on stdout and why
+it stopped on stderr (a build or pptx finding, ``--final`` with open slides, check and owners of
+an unreadable deck, owners of a deck with a finding, a refused library add, preflight of a
+missing or unimportable file), and wrong usage exiting 2 with its usage on stderr.
 
 Every case reaches the command line through ``src.cli.main(argv, files, config)`` or the first
 build command's module entry, on the real file system; every deck and .pptx is invented
@@ -19,8 +22,9 @@ import runpy
 import shutil
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, NamedTuple, cast
 
 import pytest
 import yaml
@@ -88,28 +92,148 @@ def test_build_writes_the_page(tmp_path: Path) -> None:
     assert "Opening pier" in page and "Closing pier" in page
 
 
-def test_build_refuses_a_deck_with_a_finding_writing_nothing(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+# Every verb's refusal: exit 1, nothing on stdout, why it stopped on stderr
+
+
+def outcome(argv: list[str], files: FileSystem | None = None) -> int:
+    """``main(argv, files)``'s exit code, or the argument parser's own on wrong usage."""
+    try:
+        return main(argv, files, Settings())
+    except SystemExit as ended:
+        return cast(int, ended.code)
+
+
+def _deck(deck: dict[str, Any], *argv: str) -> Any:
+    def setup(folder: Path) -> tuple[list[str], FileSystem | None]:
+        verb, *rest = argv
+        return [verb, str(written(folder, deck)), *rest], None
+
+    return setup
+
+
+def _missing(verb: str) -> Any:
+    def setup(folder: Path) -> tuple[list[str], FileSystem | None]:
+        return [verb, str(folder / "missing.yaml")], None
+
+    return setup
+
+
+def _library_add(folder: Path) -> tuple[list[str], FileSystem | None]:
+    copy = folder / "library"
+    shutil.copytree(LIBRARY_DIR, copy)
+    argv = ["library", "add", str(folder / "missing.yaml"), "--slide", "1"]
+    return [*argv, "--as", "hook/gone", "--title", "T", "--when", "W"], LibraryCopy(
+        copy
+    )
+
+
+def _preflight_gone(folder: Path) -> tuple[list[str], FileSystem | None]:
+    return ["preflight", str(folder / "gone.pptx")], None
+
+
+def _preflight_broken(folder: Path) -> tuple[list[str], FileSystem | None]:
+    path = folder / "broken.pptx"
+    path.write_bytes(b"not a PowerPoint file")
+    return ["preflight", str(path)], None
+
+
+def _usage(folder: Path) -> tuple[list[str], FileSystem | None]:
+    return ["check"], None
+
+
+FINDING_LINE = "slide 1 (cover): "
+
+
+class Refusal(NamedTuple):
+    """A verb run on an invented input: its exit code, the starts of its stderr lines, and the
+    folder's names after it (None: not compared)."""
+
+    setup: Callable[[Path], tuple[list[str], FileSystem | None]]
+    code: int
+    starts: list[str]
+    left: list[str] | None
+
+
+REFUSALS: dict[str, Refusal] = {
+    "build with a finding": Refusal(
+        _deck(ONE_FINDING, "build"),
+        1,
+        [f"deck.yaml: {FINDING_LINE}"],
+        ["deck.yaml"],
+    ),
+    "build --final with open slides": Refusal(
+        _deck(TWO_OPEN, "build", "--final"),
+        1,
+        ["deck.yaml: slide 2 (cover): draft", "deck.yaml: slide 3 (cover): review"],
+        ["deck.yaml"],
+    ),
+    "check of an unreadable deck": Refusal(
+        _missing("check"),
+        1,
+        ["missing.yaml: cannot be read"],
+        [],
+    ),
+    "owners of an unreadable deck": Refusal(
+        _missing("owners"),
+        1,
+        ["missing.yaml: cannot be read"],
+        [],
+    ),
+    "owners of a deck with a finding": Refusal(
+        _deck(ONE_FINDING, "owners"),
+        1,
+        [FINDING_LINE],
+        ["deck.yaml"],
+    ),
+    "pptx with a finding": Refusal(
+        _deck(ONE_FINDING, "pptx"),
+        1,
+        [f"deck.yaml: {FINDING_LINE}"],
+        ["deck.yaml"],
+    ),
+    "library add refused": Refusal(
+        _library_add,
+        1,
+        ["missing.yaml: cannot be read"],
+        None,
+    ),
+    "preflight of a missing file": Refusal(
+        _preflight_gone,
+        1,
+        ["gone.pptx: no such file"],
+        [],
+    ),
+    "preflight of an unimportable file": Refusal(
+        _preflight_broken,
+        1,
+        ["broken.pptx: "],
+        ["broken.pptx"],
+    ),
+    "wrong usage": Refusal(_usage, 2, ["usage: pitch"], []),
+}
+
+
+@pytest.mark.parametrize("row", REFUSALS.values(), ids=REFUSALS)
+def test_a_refused_verb_prints_only_its_reason_on_stderr(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], row: Refusal
 ) -> None:
-    code, page = build_deck(tmp_path, ONE_FINDING)
+    argv, files = row.setup(tmp_path)
 
-    assert (code, page) == (1, "")
-    (line,) = capsys.readouterr().err.splitlines()
-    assert line.startswith("deck.yaml: slide 1 (cover): ")
-    assert names(tmp_path) == ["deck.yaml"]
-
-
-def test_a_final_build_refuses_open_slides_one_line_each_writing_nothing(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    code, page = build_deck(tmp_path, TWO_OPEN, "--final")
-
-    assert (code, page) == (1, "")
-    assert capsys.readouterr().err.splitlines() == [
-        "deck.yaml: slide 2 (cover): draft",
-        "deck.yaml: slide 3 (cover): review",
-    ]
-    assert names(tmp_path) == ["deck.yaml"]
+    assert outcome(argv, files) == row.code
+    printed = capsys.readouterr()
+    assert printed.out == ""
+    if row.code == 2:
+        assert printed.err.startswith(row.starts[0])
+    else:
+        # A line naming a file by its full path is read from the folder's name on.
+        lines = [
+            line.removeprefix(f"{tmp_path}{os.sep}")
+            for line in printed.err.splitlines()
+        ]
+        assert len(lines) == len(row.starts)
+        assert all(map(str.startswith, lines, row.starts))
+    if row.left is not None:
+        assert names(tmp_path) == row.left
 
 
 # check, owners, schema
@@ -282,16 +406,6 @@ def test_pptx_writes_a_powerpoint_file_that_opens(tmp_path: Path) -> None:
 
     assert main(["pptx", str(written(tmp_path, TWO_COVERS))]) == 0
     assert len(Presentation(str(build / "deck.pptx")).slides) == 2
-
-
-def test_pptx_refuses_a_deck_with_a_finding_writing_nothing(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    source = written(tmp_path, ONE_FINDING)
-
-    assert main(["pptx", str(source), "-o", str(tmp_path / "deck.pptx")]) == 1
-    assert capsys.readouterr().err.startswith("deck.yaml: slide 1 (cover): ")
-    assert names(tmp_path) == ["deck.yaml"]
 
 
 # preflight
