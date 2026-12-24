@@ -14,11 +14,17 @@
     at the same relative paths. The import also sets a
     recording-only breakpoint on every exported function, so the export-reach report
     (ExportReach.Tests.ps1, run last) knows which ones the journeys and tables reached.
+    Each breakpoint removes itself on its first hit, so the thousands of later calls run
+    without one; a fresh record ($global:OrchestratorExportReach reset to $null, as the
+    full test command does before its Pester run) sets them all again on the next load
+    of this file.
 
     Then loads the fakes (tests/fakes/): GitHub, the engine, the repo, and the stand-in
     CLI that the engine adapter's own tables run against.
-    Start-Journey gives one journey a fresh set of them, with `gh` and
-    Invoke-EngineTask mocked in the module's scope, points the run context at the
+    Start-Journey gives one journey a fresh set of them, with the fake `gh` in front of the
+    CLI (a plain function, until Stop-Journey) and Invoke-EngineTask mocked in the
+    module's scope (and the stand-in full test command
+    run in the test's own process, unless -RealTestProcess), points the run context at the
     fake's repository (GITHUB_REPOSITORY, GITHUB_DEFAULT_BRANCH), clears every setting
     of the machine it runs on (the KANBAN_* variables, the repository owner) and the board
     the module read in an earlier journey, and sets the few settings a journey may
@@ -43,12 +49,24 @@ if (-not (Get-Module Orchestrator)) {
     } finally {
         foreach ($n in $names) { [System.Environment]::SetEnvironmentVariable($n, $saved[$n]) }
     }
-    # Each call of an exported function is recorded by name, wherever it comes from — a
-    # journey, a table, a Command, or the module itself.
+}
+
+# Each exported function's first call is recorded by name, wherever it comes from — a
+# journey, a table, a Command, or the module itself — and its breakpoint then removes
+# itself. Set again for each fresh record: none yet, or the full test command reset it.
+if ($null -eq $global:OrchestratorExportReach) {
+    if ($global:OrchestratorExportReachBreakpoints) {
+        foreach ($id in @($global:OrchestratorExportReachBreakpoints.Values)) { Remove-PSBreakpoint -Id $id -ErrorAction SilentlyContinue }
+    }
+    $global:OrchestratorExportReach = @{}
+    $global:OrchestratorExportReachBreakpoints = @{}
     foreach ($name in @((Get-Module Orchestrator).ExportedFunctions.Keys)) {
         $record = [scriptblock]::Create(
-            "if (`$null -eq `$global:OrchestratorExportReach) { `$global:OrchestratorExportReach = @{} }; `$global:OrchestratorExportReach['$name'] = `$true")
-        $null = Set-PSBreakpoint -Command $name -Action $record
+            "`$global:OrchestratorExportReach['$name'] = `$true; " +
+            "if (`$global:OrchestratorExportReachBreakpoints.ContainsKey('$name')) { " +
+            "Remove-PSBreakpoint -Id `$global:OrchestratorExportReachBreakpoints['$name'] -ErrorAction SilentlyContinue; " +
+            "`$global:OrchestratorExportReachBreakpoints.Remove('$name') }")
+        $global:OrchestratorExportReachBreakpoints[$name] = (Set-PSBreakpoint -Command $name -Action $record).Id
     }
 }
 
@@ -65,11 +83,22 @@ if (-not (Get-Module Orchestrator)) {
 #                          checks once, so "not passed at the ceiling" ends at once
 #   -RealEngine            leave Invoke-EngineTask unmocked: the engine adapter runs,
 #                          against whatever `claude` the table stands in
+#   -Template              this repository's own files committed over -Files, as in a
+#                          repository created from the template (the project journeys)
+#   -RealTestProcess       the implement stage starts the stand-in full test command in a
+#                          PowerShell process of its own, on the command line it runs in
+#                          a real run; without it the stand-in runs in the test's own
+#                          process (Install-FakeTestCommand). One journey keeps the real
+#                          process, so that command line stays tested.
 #   -NoRepo                no git repository (-Files and -TestExit unused): the fakes and
 #                          the cleared settings only, for a decision table's row that
 #                          runs no round (the fake GitHub's comments in memory, the
 #                          engine at its seam); the orchestrator's log and lock still go
 #                          to a temporary folder
+# A test that calls Invoke-Orchestration always starts with a temporary repository, never
+# with -NoRepo: the orchestrator resets the working tree it runs in to origin, and with
+# -NoRepo that is the clone the tests run from. The starting repository is built once per
+# run and copied for each test (tests/fakes/Repo.ps1), so it costs little.
 function Start-Journey {
     param(
         [string]$Name = '',
@@ -77,23 +106,30 @@ function Start-Journey {
         [int[]]$TestExit = @(0),
         [int]$ChecksTimeoutSeconds = -1,
         [switch]$RealEngine,
+        [switch]$Template,
+        [switch]$RealTestProcess,
         [switch]$NoRepo
     )
     $global:OrchestratorJourneyStarts = 1 + [int]$global:OrchestratorJourneyStarts
-    $repo = if ($NoRepo) { New-JourneyLogFolder } else { New-FakeRepo -Files $Files -TestExit $TestExit }
+    $repo = if ($NoRepo) { New-JourneyLogFolder } else { New-FakeRepo -Files $Files -TestExit $TestExit -Template:$Template }
     $null = New-FakeGitHub -Remote "$($repo.Remote)" -Journey $Name
     $null = New-FakeEngine
     Install-FakeGitHub
     if (-not $RealEngine) { Install-FakeEngine }
+    $global:FakeTestCommandInProcess = $false
+    if ($RealTestProcess) { $global:OrchestratorRealTestProcessJourneys = 1 + [int]$global:OrchestratorRealTestProcessJourneys }
+    elseif (-not $NoRepo) { Install-FakeTestCommand }
     # The orchestrator's console log stays in its log file (in the repo's folder);
-    # the run's output is Pester's. $env:JOURNEY_LOG shows it.
-    if (-not $env:JOURNEY_LOG) { Mock Write-Host -ModuleName Orchestrator -MockWith { } }
+    # the run's output is Pester's. $env:JOURNEY_LOG shows it. A plain function in the
+    # module's own scope, not a Pester mock (far cheaper per call); Stop-Journey removes it.
+    if (-not $env:JOURNEY_LOG) { & (Get-Module Orchestrator) { function script:Write-Host { } } }
     # The board, local CI and the rest of the KANBAN_* settings are settings of the
     # machine that runs a journey, not of the journey, and so are the workflow run a
-    # CI runner is in and its job summary, and the App a workflow run signs in as: cleared
-    # here, put back by Stop-Journey. So is what the module read from an earlier journey's board.
+    # CI runner is in and its job summary, and the App a workflow run signs in as and the
+    # tokens it signs in with (GH_TOKEN, and the drain's FIRST_TOKEN): cleared here, put back
+    # by Stop-Journey. So is what the module read from an earlier journey's board.
     $machine = @{}
-    $names = @('GITHUB_REPOSITORY', 'GITHUB_DEFAULT_BRANCH', 'GITHUB_REPOSITORY_OWNER', 'GITHUB_RUN_ID', 'GITHUB_STEP_SUMMARY', 'GH_APP_SLUG') +
+    $names = @('GITHUB_REPOSITORY', 'GITHUB_DEFAULT_BRANCH', 'GITHUB_REPOSITORY_OWNER', 'GITHUB_RUN_ID', 'GITHUB_STEP_SUMMARY', 'GH_APP_SLUG', 'GH_TOKEN', 'FIRST_TOKEN') +
              @([System.Environment]::GetEnvironmentVariables('Process').Keys | Where-Object { "$_" -like 'KANBAN_*' })
     foreach ($n in $names) {
         $machine[$n] = [System.Environment]::GetEnvironmentVariable($n)
@@ -112,6 +148,8 @@ function Start-Journey {
 function Stop-Journey {
     param($Repo)
     if (-not $Repo) { return }
+    Uninstall-FakeGitHub
+    & (Get-Module Orchestrator) { Remove-Item -LiteralPath 'function:script:Write-Host' -Force -ErrorAction SilentlyContinue }
     foreach ($n in @([System.Environment]::GetEnvironmentVariables('Process').Keys | Where-Object { "$_" -like 'KANBAN_*' })) {
         [System.Environment]::SetEnvironmentVariable($n, $null)
     }
@@ -146,12 +184,12 @@ function Set-JourneyBoard {
     foreach ($k in $settings.Keys) { [System.Environment]::SetEnvironmentVariable($k, $settings[$k]) }
 }
 
-# What the module read from a board — its items and its id — lasts for one process in
-# a real run; between journeys it is forgotten, so each one reads its own board.
+# What the module read from a board — each issue's card and its id — lasts for one
+# process in a real run; between journeys it is forgotten, so each one reads its own board.
 function Reset-JourneyBoardCache {
     & (Get-Module Orchestrator) {
-        $script:_CachedItems = $null; $script:_CachedProjectId = $null
-        $script:_ProjectIdFailed = $false; $script:_ItemsFailed = $false
+        $script:_CachedCards = @{}; $script:_CachedProjectId = $null
+        $script:_ProjectIdFailed = $false; $script:_BoardReadFailed = $false
     }
 }
 
@@ -450,4 +488,33 @@ function New-HeldIssue {
     $label = Get-FakeStateLabel $Number
     if ($label -ne 'human:approval') { throw "New-HeldIssue: #$Number ended at '$label', not human:approval.`n$(Get-JourneyStory $Number)" }
     return @($global:FakeGitHub.PullRequests | Where-Object { $_.Head -like "feature/$Number-*" })[0]
+}
+
+# A queued issue held for the owner, written straight into the fake GitHub and the
+# journey's remote (-Repo) — no implement → review → ship round runs: the issue at
+# human:approval with the carrier a held issue has (its attempt and held_for_approval),
+# its branch feature/<n>-<slug> on the remote holding the glossary change -Row, and its
+# open pull request from that branch. What New-HeldIssue leaves, for a table row that
+# tests what a comment or a review does to a held pull request. Returns the pull request.
+function Add-HeldPullRequest {
+    param([Parameter(Mandatory)]$Repo, [Parameter(Mandatory)][int]$Number, [Parameter(Mandatory)][string]$Title, [Parameter(Mandatory)][string]$Row)
+    $branch  = & (Get-Module Orchestrator) { param($n, $t) Get-BranchName -Number $n -Title $t } $Number $Title
+    $message = "docs(#$Number): $($Title.ToLower())"
+    $sha = Push-RemoteCommit -Repo $Repo -Branch $branch -Message $message -Files @{ 'CONTEXT.md' = (Get-GlossaryText -Rows $Row) }
+    $prNumber = [math]::Max((Get-FakeNextNumber), $Number + 1)
+    $at = '2026-11-01T10:10:00Z'
+    $state = @{
+        attempts          = @([ordered]@{
+            attempt = 1; of = (Get-OrchestratorSetting -Name MaxRetries); stage = 'implement'; reason = ''; timestamp = $at
+            implemented = @('Changed CONTEXT.md'); left_undone = @(); issues_discovered = @(); follow_ups = @()
+        })
+        held_for_approval = [ordered]@{ pr = $prNumber; sha = $sha; at = $at }
+        attempt_count     = 0
+    }
+    Add-FakeIssue -Number $Number -Title $Title -Body (New-PlannedIssueBody -Number $Number -State $state) -Labels @('human:approval')
+    $pr = Add-FakePullRequest -Number $prNumber -Head $branch
+    $pr.Title   = $message
+    $pr.Body    = "## Summary`n`n- Changed CONTEXT.md`n`nCloses #$Number"
+    $pr.HeadSha = $sha
+    return $pr
 }

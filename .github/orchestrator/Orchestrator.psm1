@@ -17,6 +17,8 @@
         lib/Config     settings, run context (Get-OrchestratorContext), the
                        $StateLabels label table, model selection (Get-TaskModel)
         lib/Util       logging, runtime, lock, issue template reader, engine ping, usage limit
+        TemplateRecord the template record's shape, text form and owned-list parser —
+                       pure, shared with update.ps1 and test.ps1 — for setup's claim
         lib/GitHub     labels, lanes, comments, board, issue-body carrier sections
         lib/Reconcile  re-entry (Restart-Issue) and the hourly check over stuck states
         engines/       the adapter the Engine setting names (engines/Claude.ps1 for
@@ -35,6 +37,7 @@ $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\lib\EngineConfig.ps1"
 . "$PSScriptRoot\lib\Config.ps1"
 . "$PSScriptRoot\lib\Util.ps1"
+. "$PSScriptRoot\TemplateRecord.ps1"
 . "$PSScriptRoot\lib\GitHub.ps1"
 
 # engines — the adapter of the engine the Engine setting names. The setting is
@@ -191,7 +194,7 @@ function Get-CommentRoute {
 function Invoke-CommentRoute {
     param([int]$IssueNumber, [int]$PRNumber, [hashtable]$Run)
     # The one line the pull request gets: the record and acknowledgement stay on the issue.
-    $linkPR = { if ($PRNumber) { Add-Comment -Number $PRNumber -PullRequest -Body "· Feedback routed to #$IssueNumber, see the issue." } }
+    $linkPR = { if ($PRNumber) { Add-Comment -Number $PRNumber -Body "· Feedback routed to #$IssueNumber, see the issue." } }
 
     $route = Get-CommentRoute -Labels @(Get-IssueLabel -IssueNumber $IssueNumber)
     Write-Log "  Comment router: label='$($route.Label)' → OnComment='$($route.OnComment)'" -Color DarkGray
@@ -212,21 +215,9 @@ function Invoke-CommentRoute {
             return $stage
         }
         'revise' {
-            # Found by the branch rule (Get-IssuePR), not the title: a renamed issue
-            # still finds the PR that pr-resolve routed its feedback from.
-            if ((Get-IssuePR -IssueNumber $IssueNumber) -eq 0) {
-                Add-Comment -Number $IssueNumber -Body "· no open PR found for this issue — comment noted, but no revision started"
-                & $linkPR
-                return $false
-            }
-            # Queued at agent:backlog: its label event starts the implement run, and
-            # the hold moves into the carrier (approval_required), so ship holds the
-            # PR again. A pending run the queue replaces leaves the issue at
-            # agent:backlog, where the drain picks it up (#518).
-            Set-AgentState -IssueNumber $IssueNumber -Label 'agent:backlog'
-            Add-Comment -Number $IssueNumber -Body "· revision queued at agent:backlog — the implement run will pick up the owner's change request"
+            $queued = Start-Revision -IssueNumber $IssueNumber
             & $linkPR
-            return $true
+            return $queued
         }
         'ack' {
             Add-Comment -Number $IssueNumber -Body "· comment noted"
@@ -242,10 +233,10 @@ function Invoke-CommentRoute {
 
 # ── refine path — refine -> architect -> plan ─────────────────────────────────
 
-# Decision: the issue is open.
+# Decision: the issue is open — its REST state (Read-Issue), lowercase 'open' or 'closed'.
 function Test-IssueOpen {
     param([string]$State)
-    return $State -eq 'OPEN'
+    return $State -ceq 'open'
 }
 
 # Decision: the issue carries the owner's human:approval label.
@@ -267,15 +258,9 @@ function Test-WaitsOnDecisions {
                   @($State.open_questions | Where-Object { $_ }).Count -gt 0)
 }
 
-# Decision: the open questions were already asked (the carrier's questions_asked_at).
-function Test-QuestionsAsked {
-    param($State = $null)
-    return [bool]($State.PSObject.Properties['questions_asked_at'] -and $State.questions_asked_at)
-}
-
 # Decision: what the answer check found — 'pause' (its outcome's Follows), 'error' (the
-# check failed), 'no-reply' (no new owner comment to judge), 'open' (questions remain)
-# or 'answered'.
+# engine gave no checked answer on the reply), 'no-reply' (no new owner comment to
+# judge), 'open' (questions remain) or 'answered'.
 function Get-AnswerCheckVerdict {
     param($Check, [string]$Follows)
     if ($Follows -eq 'pause')     { return 'pause' }
@@ -299,7 +284,7 @@ function Invoke-RefinePath {
     $MaxRetries = $OrchestratorConfig.MaxRetries # attempts per round — the settings table, lib/Config.ps1
 
     Write-Log "━━━ Orchestrator (Refine): issue #$IssueNumber — $($Meta.title)" -Color Cyan
-    $labels = @($Meta.labels.name)
+    $labels = @($Meta.labels)
     if (-not (Test-IssueOpen -State $Meta.state)) {
         Write-Log "  Issue #$IssueNumber is $($Meta.state) — skipping alignment." -Color DarkGray
         return $false
@@ -324,7 +309,7 @@ function Invoke-RefinePath {
     # a pause or a retry may have cleared the label, or stopped the run between
     # recording the questions and asking them. Whether they were asked is read
     # from the carrier's questions_asked_at — never asked: the first ask posts
-    # them; already asked: the label only, so no second copy is posted.
+    # them; already asked: the hand-over without a message, so no second copy is posted.
     $state = Get-IssueState -IssueNumber $IssueNumber
     if (Test-WaitsOnDecisions -State $state) {
         $check   = Invoke-AnswerCheck -IssueNumber $IssueNumber
@@ -335,20 +320,21 @@ function Invoke-RefinePath {
                 return $false
             }
             'error' {
-                Add-Comment -Number $IssueNumber -Body "🤖⚠️ Could not check your reply — comment again to retry.`n``````text`n$($check.Error)`n``````"
-                return $false
+                # Nothing judged: the run ends red at agent:refining, and the recovery pass
+                # restarts it — the owner never has to comment twice (#655).
+                Stop-Stage -Outcome $check.Outcome -Message $check.Error
             }
             'no-reply' {
                 Write-Log "⏸ Issue #$IssueNumber waits on $($check.Open) decision(s); no new reply from the owner." -Color Yellow
                 if (Test-QuestionsAsked -State $state) {
-                    Set-AgentState -IssueNumber $IssueNumber -Label 'human:decision'
+                    Submit-OwnerHandover -IssueNumber $IssueNumber -Label 'human:decision'
                 } else {
                     Request-Decisions -IssueNumber $IssueNumber -Answered 0
                 }
                 return $false
             }
             'open' {
-                Request-Decisions -IssueNumber $IssueNumber -Answered $check.Answered
+                Request-Decisions -IssueNumber $IssueNumber -Answered $check.Answered -ReadAt $check.ReadAt -State $check.State
                 return $false
             }
         }
@@ -401,8 +387,8 @@ function Invoke-RefinePath {
                 return $false
             }
             if ((Get-AttemptVerdict -Attempt $attempt -MaxRetries $MaxRetries) -eq 'exhausted') {
-                Set-AgentFailedState -IssueNumber $IssueNumber -FailedAt $Run.Stage -Reason $reason
-                Add-Comment -Number $IssueNumber -Body "🤖❌ Refine failed after $attempt attempts at $($Run.Stage) — needs you. Every attempt is listed in the issue's **Attempts** section; comment on this issue to retry.`n``````text`n$reason`n``````"
+                Set-AgentFailedState -IssueNumber $IssueNumber -FailedAt $Run.Stage -Reason $reason `
+                    -Body "🤖❌ Refine failed after $attempt attempts at $($Run.Stage) — needs you. Every attempt is listed in the issue's **Attempts** section; comment on this issue to retry.`n``````text`n$reason`n``````"
                 Write-Log "❌ Alignment error for issue #$IssueNumber : $reason" -Color Red
                 return $false
             }
@@ -463,6 +449,17 @@ function Test-StashSaved {
 function Get-FirstReasonLine {
     param([string]$Reason)
     return ($Reason -split '\r?\n' | Where-Object { $_.Trim() } | Select-Object -First 1)
+}
+
+# Decision: the owner's message for a round that ends on 'fail' — the stage's own
+# (-OwnerMessage) when it wrote one, else the 🤖❌ comment with the error block of
+# -Reason and the outcome's -Advice when it has one.
+function Format-FailComment {
+    param([string]$Reason = '', [string]$Advice = '', [string]$OwnerMessage = '')
+    if ($OwnerMessage) { return $OwnerMessage }
+    $body = "🤖❌ Failed — needs you`n`n$(Format-ErrorBlock -Raw $Reason)"
+    if ($Advice) { $body += "`n`n$Advice" }
+    return $body
 }
 
 # Decision: what ship did — 'held' when it held the issue at human:approval rather than
@@ -543,8 +540,9 @@ function Invoke-ImplementRound {
                 Suspend-ForUsageLimit -IssueNumber $IssueNumber -Until (Get-PauseUntil -ResumeAt $ended.ResumeAt)
                 return
             }
-            # A GitHub read that failed after its retries (read_failed, #635): nothing more
-            # is read or written — the run ends red and the issue is re-entered later.
+            # A GitHub read or write that failed after its retries (read_failed, #635;
+            # write_failed, #645): nothing more is read or written — the run ends red and
+            # the issue is re-entered later.
             if ($ended.Follows -eq 'rethrow') { throw }
             # The issue shipped — its PR was merged by hand mid-round (#377). Not a
             # failure: say so once and stop. No label (agent:shipped is terminal and
@@ -560,13 +558,10 @@ function Invoke-ImplementRound {
             # same way on the same budget; an edit the engine refuses (#346) or conflict
             # markers left in a merged file (#367) are not changed by a retry either —
             # the owner's comment starts a new round that carries their guidance. A
-            # stage that already told the owner posted its own comment (no Advice).
+            # stage that wrote its own message to the owner passes it on the stop.
             if ($ended.Follows -eq 'fail') {
-                Set-AgentFailedState -IssueNumber $IssueNumber -FailedAt $Run.Stage -Reason $reason
-                if ($ended.Advice) {
-                    $errBlock = Format-ErrorBlock -Raw $reason
-                    Add-Comment -Number $IssueNumber -Body "🤖❌ Failed — needs you`n`n$errBlock`n`n$($ended.Advice)"
-                }
+                Set-AgentFailedState -IssueNumber $IssueNumber -FailedAt $Run.Stage -Reason $reason `
+                    -Body (Format-FailComment -Reason $reason -Advice "$($ended.Advice)" -OwnerMessage $ended.OwnerMessage)
                 Write-Log "⛔ Issue #$IssueNumber — $reason" -Color Red
                 return
             }
@@ -587,9 +582,8 @@ function Invoke-ImplementRound {
                 return
             }
             if ((Get-AttemptVerdict -Attempt $attempt -MaxRetries $MaxRetries) -eq 'exhausted') {
-                Set-AgentFailedState -IssueNumber $IssueNumber -FailedAt $Run.Stage -Reason $reason
                 $errBlock = Format-ErrorBlock -Raw $reason
-                Add-Comment -Number $IssueNumber -Body ("🤖❌ Failed after $attempt attempts — needs you`n`n" +
+                Set-AgentFailedState -IssueNumber $IssueNumber -FailedAt $Run.Stage -Reason $reason -Body ("🤖❌ Failed after $attempt attempts — needs you`n`n" +
                     "The last attempt failed at **$($Run.Stage)**:`n`n$errBlock`n`n" +
                     "Every attempt is listed in the issue's **Attempts** section. Fix it hands-on, or explain what " +
                     "should change, then comment on this issue (for example ""retry"", or your guidance) — that " +
@@ -620,8 +614,17 @@ function Test-WorktreeDirty {
     return [bool]$Status
 }
 
+# Decision: the message of the stash the return to the default branch makes for issue
+# -IssueNumber's work left on its feature branch — the one copy: the save of a build that
+# outlasted its sign-in finds that stash by it (Select-BranchSwitchStash, #665).
+function Format-BranchSwitchStashMessage {
+    param([Parameter(Mandatory)][int]$IssueNumber)
+    return "auto: pre-branch-switch from issue #$IssueNumber orchestrator"
+}
+
 # Always return to a clean, origin-synced default branch so the next issue starts fresh.
-# The stash the implement round saved comes back first.
+# The stash the implement round saved comes back first. Work left on the feature branch is
+# stashed (Format-BranchSwitchStashMessage); the branch and its local commits are kept.
 function Invoke-ReturnToDefaultBranch {
     param([int]$IssueNumber, $DefaultBranch, [bool]$Stashed)
     if ($Stashed) { git stash pop 2>&1 | Out-Null }
@@ -630,7 +633,7 @@ function Invoke-ReturnToDefaultBranch {
     if (Test-MustLeaveBranch -Current $curr -Default $DefaultBranch) {
         if (Test-WorktreeDirty -Status (git status --porcelain 2>$null)) {
             git stash push --include-untracked --quiet `
-                -m "auto: pre-branch-switch from issue #$IssueNumber orchestrator" 2>$null
+                -m (Format-BranchSwitchStashMessage -IssueNumber $IssueNumber) 2>$null
         }
         Write-Log "  ↩ Returning to $DefaultBranch (feature branch '$curr' preserved for human review)." -Color DarkGray
         git checkout --quiet $DefaultBranch 2>$null
@@ -711,7 +714,9 @@ function Invoke-Orchestration {
     $run = @{ Path = $From; Stage = $From; Stashed = $false }
 
     try {
-        $meta = gh issue view $IssueNumber --repo $ctx.Repo --json title,labels,state | ConvertFrom-Json
+        # Over REST (Read-Issue): a failed read ends the run red, never with an empty title,
+        # label list or state (#645).
+        $meta = Read-Issue -IssueNumber $IssueNumber -What 'run start'
 
         # Each path's output is the run's output; a path that ends the run ends it here.
         # The comment router runs first, so the comment job in orchestrator.yml has one entry point.
@@ -726,25 +731,22 @@ function Invoke-Orchestration {
         Invoke-ImplementRound -IssueNumber $IssueNumber -Meta $meta -Force:$Force -Run $run
 
     } catch {
-        # A GitHub read that failed after its retries (read_failed, the owner's decision on
-        # #635) is not the issue's failure: logged and rethrown, so the run ends red with no
-        # 🤖❌ comment and no agent:failed; the hourly pass or the next event re-enters it.
+        # A GitHub read or write that failed after its retries (read_failed, the owner's
+        # decision on #635; write_failed, #645), or a reply the engine gave no checked
+        # answer on (unchecked_reply, #655), is not the issue's failure: logged and
+        # rethrown, so the run ends red with no 🤖❌ comment and no agent:failed; the hourly
+        # pass or the next event re-enters it.
         $ended = Get-StageOutcome -ErrorRecord $_
         if ($ended.Follows -eq 'rethrow') {
-            Write-Log "❌ A GitHub read failed for issue #$IssueNumber — the run ends with no label change:`n$(Format-ErrorBlock -Raw $ended.Reason)" -Color Red
+            Write-Log "❌ Issue #$IssueNumber ended on $($ended.Outcome) — the run ends red, its label left as it is:`n$(Format-ErrorBlock -Raw $ended.Reason)" -Color Red
             throw
         }
         # ── any error → failed ────────────────────────────────────────────────
-        $failReason = $_.Exception.Message
-        $errBlock = Format-ErrorBlock -Raw "$_"
-        Add-Comment -Number $IssueNumber -Body "🤖❌ Orchestrator Error`n`n$errBlock"
+        # Through the agent:failed hand-over: the error comment is posted first, so it is
+        # there even when the label cannot move (#480); a label that cannot move ends the run red.
         Write-Log "❌ Orchestrator error for issue #$IssueNumber : $_" -Color Red
-        # The single owner-approved try/catch (decision on #480): the error comment above is always posted.
-        try {
-            Set-AgentFailedState -IssueNumber $IssueNumber -FailedAt $run.Stage -Reason $failReason
-        } catch {
-            Write-Log "  ⚠️ Could not set agent:failed for issue #$IssueNumber : $_" -Color Yellow
-        }
+        Set-AgentFailedState -IssueNumber $IssueNumber -FailedAt $run.Stage -Reason $_.Exception.Message `
+            -Body "🤖❌ Orchestrator Error`n`n$(Format-ErrorBlock -Raw "$_")"
     } finally {
         Release-OrchestratorLock
         Invoke-ReturnToDefaultBranch -IssueNumber $IssueNumber -DefaultBranch $ctx.DefaultBranch -Stashed $run.Stashed

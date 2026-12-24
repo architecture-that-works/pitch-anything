@@ -34,21 +34,23 @@ function Set-IssueLabel {
     # frequent gh call in a drain — so moving it onto the near-idle REST budget is
     # the biggest GraphQL lever. A swap is two REST calls (DELETE then POST) rather
     # than one GraphQL edit; REST capacity is plentiful, so that trade is worth it.
+    # Each is retried like every other write (Invoke-GhWrite): one that still fails
+    # throws write_failed, so no run goes on as if the label had moved (#655).
     if ($Remove) {
         # URL-encode the label name — it is a path segment. agent:* labels work
         # unencoded, but a future label with a space or slash would not; gh api
         # passes the path through without re-encoding (%3A stays %3A).
         $removeEnc = [uri]::EscapeDataString($Remove)
-        $out = gh api --method DELETE "repos/$KanbanRepo/issues/$Number/labels/$removeEnc" 2>&1 | Out-String
-        # 404 just means the label was already absent — not worth surfacing.
-        if ($LASTEXITCODE -ne 0 -and -not (Test-LabelAbsent -Output $out)) {
-            Write-Log "  ⚠️ Failed to remove label '$Remove' on #${Number}: $($out.Trim())" -Color Yellow
+        $null = Invoke-GhWrite -Step "remove the label $Remove from #$Number" -Block {
+            $out = gh api --method DELETE "repos/$KanbanRepo/issues/$Number/labels/$removeEnc" 2>&1 | Out-String
+            # 404 just means the label was already absent: the removal is done.
+            if ($LASTEXITCODE -ne 0 -and (Test-LabelAbsent -Output $out)) { $global:LASTEXITCODE = 0 }
+            $out
         }
     }
     if ($Add) {
-        $out = gh api --method POST "repos/$KanbanRepo/issues/$Number/labels" -f "labels[]=$Add" 2>&1 | Out-String
-        if ($LASTEXITCODE -ne 0) {
-            Write-Log "  ⚠️ Failed to add label '$Add' on #${Number}: $($out.Trim())" -Color Yellow
+        $null = Invoke-GhWrite -Step "add the label $Add to #$Number" -Block {
+            gh api --method POST "repos/$KanbanRepo/issues/$Number/labels" -f "labels[]=$Add" 2>&1 | Out-String
         }
     }
 }
@@ -87,6 +89,13 @@ $KanbanPrdEndMarker   = '<!-- AGENT-PRD:END -->'
 # re-rendered whenever they change, so the owner reads (and answers) them in the issue.
 $KanbanDecisionsBeginMarker = '<!-- DECISIONS:BEGIN -->'
 $KanbanDecisionsEndMarker   = '<!-- DECISIONS:END -->'
+
+# INHERITED-DECISIONS bounds the parent's owner decisions that plan copies into each child
+# of a split (Format-InheritedDecisions, Plan.ps1, #667). Apart from DECISIONS, which
+# Set-DecisionSection rewrites from the child's own carrier; the BEGIN line also ends the
+# list section above it, so Get-IssueSectionLines never reads the block as criteria.
+$KanbanInheritedBeginMarker = '<!-- INHERITED-DECISIONS:BEGIN -->'
+$KanbanInheritedEndMarker   = '<!-- INHERITED-DECISIONS:END -->'
 
 # ATTEMPTS is the failure history: every failed attempt (stage, what failed, when)
 # and the current status, so the next attempt — agent or human — sees what was tried.
@@ -175,31 +184,57 @@ function Update-BodySection {
     return "$Body`n`n$Section"
 }
 
-# The one reader of an issue body: for Get-IssueState and for every writer that upserts a
-# section into it (-What names the section, for the log). Read through Invoke-GhRead, so a
-# read that still fails after its retries throws read_failed — never $null (#635).
-function Read-IssueBody {
-    param([int]$IssueNumber, [string]$What)
-    return (Invoke-GhRead -Step "read the body of issue #$IssueNumber ($What)" -Block {
-        gh issue view $IssueNumber --repo $KanbanRepo --json body --jq '.body' 2>&1 | Out-String
-    })
+# The issue fields every stage reads, as one REST answer (GET repos/<repo>/issues/<n>).
+$KanbanIssueJq = '{title: .title, body: .body, state: .state, labels: [.labels[].name]}'
+
+# The one reader of an issue, shared by every stage: { title; body; state; labels[] } over
+# REST — never GraphQL, whose limit every project of the App shares (#645). state is REST's
+# lowercase 'open' or 'closed', labels their names, a missing body ''. Read through
+# Invoke-GhRead, so a read that still fails after its retries throws read_failed; an
+# answer that is not JSON, or has no title or state, throws read_failed too. It never
+# answers with an empty issue (#635). -What names what the read is for, for the log.
+function Read-Issue {
+    param([Parameter(Mandatory)][int]$IssueNumber, [string]$What = '')
+    $step  = "read issue #$IssueNumber$(if ($What) { " ($What)" })"
+    $raw   = "$(Invoke-GhRead -Step $step -Block {
+        gh api "repos/$KanbanRepo/issues/$IssueNumber" --jq $KanbanIssueJq 2>&1 | Out-String
+    })".Trim()
+    $issue = $null
+    if ($raw) { try { $issue = $raw | ConvertFrom-Json -ErrorAction Stop } catch { $issue = $null } }
+    if ($null -eq $issue -or -not "$($issue.title)" -or -not "$($issue.state)") {
+        Stop-Stage -Outcome read_failed -Message "Could not ${step}: gh's answer names no title or state:`n$raw"
+    }
+    return [pscustomobject]@{
+        title  = "$($issue.title)"
+        body   = "$($issue.body)"
+        state  = "$($issue.state)"
+        labels = @($issue.labels | Where-Object { $_ } | ForEach-Object { "$_" })
+    }
 }
 
-# Writes the whole issue body. $false (logged, naming -What) when gh refuses it.
+# The one reader of an issue body: for Get-IssueState and for every writer that upserts a
+# section into it (-What names the section, for the log). The body of Read-Issue, so a
+# failed read throws read_failed — never $null (#635).
+function Read-IssueBody {
+    param([int]$IssueNumber, [string]$What)
+    return (Read-Issue -IssueNumber $IssueNumber -What "body: $What").body
+}
+
+# The one body writer: the whole issue body, PATCH repos/<repo>/issues/<n> over REST, the
+# request a JSON file so the text is sent as it is. Retried like a read (Invoke-GhWrite):
+# a write that still fails after its retries throws write_failed (-What names the
+# section), so no caller goes on as if it were saved (#645). Returns nothing.
 function Write-IssueBody {
     param([int]$IssueNumber, [string]$Body, [string]$What)
     $tmp = New-TemporaryFile
     try {
-        $Body | Out-File $tmp.FullName -Encoding utf8
-        $out = gh issue edit $IssueNumber --repo $KanbanRepo --body-file $tmp.FullName 2>&1 | Out-String
-        if ($LASTEXITCODE -ne 0) {
-            Write-Log "  ⚠️ Failed to write $What on #${IssueNumber}: $($out.Trim())" -Color Yellow
-            return $false
+        ConvertTo-Json -InputObject @{ body = $Body } -Compress | Out-File $tmp.FullName -Encoding utf8
+        $null = Invoke-GhWrite -Step "write the $What of issue #$IssueNumber" -Block {
+            gh api --method PATCH "repos/$KanbanRepo/issues/$IssueNumber" --input $tmp.FullName 2>&1 | Out-String
         }
     } finally {
         Remove-Item $tmp.FullName -ErrorAction SilentlyContinue
     }
-    return $true
 }
 
 # Decision: the AGENT-STATE block for a carrier — its JSON fenced between the markers.
@@ -215,7 +250,7 @@ function Set-PlanningState {
     $body = Read-IssueBody -IssueNumber $IssueNumber -What 'state'
     $newBody = Update-BodySection -Body $body -BeginMarker $KanbanStateBeginMarker -EndMarker $KanbanStateEndMarker `
         -Section (Format-CarrierBlock -State $State)
-    $null = Write-IssueBody -IssueNumber $IssueNumber -Body $newBody -What 'planning state'
+    Write-IssueBody -IssueNumber $IssueNumber -Body $newBody -What 'planning state'
 }
 
 # Decision: is the issue ready to be built — refined, architected and planned, with nothing open?
@@ -403,7 +438,7 @@ function Set-AgentBrief {
     $body = Read-IssueBody -IssueNumber $IssueNumber -What 'Agent Brief'
     $newBody = Update-BodySection -Body $body -BeginMarker $KanbanBriefBeginMarker -EndMarker $KanbanBriefEndMarker `
         -Section (Format-AgentBrief -Brief $Brief -PopulatedBy $PopulatedBy -Now (Get-Date))
-    $null = Write-IssueBody -IssueNumber $IssueNumber -Body $newBody -What 'Agent Brief'
+    Write-IssueBody -IssueNumber $IssueNumber -Body $newBody -What 'Agent Brief'
 }
 
 # Upserts a marker-bounded Markdown section into the issue body (Update-BodySection). The
@@ -422,7 +457,7 @@ function Set-IssueBodySection {
     $body = Read-IssueBody -IssueNumber $IssueNumber -What 'body-section'
     $newBody = Update-BodySection -Body $body -BeginMarker $BeginMarker -EndMarker $EndMarker `
         -Section "$BeginMarker`n$Markdown`n$EndMarker"
-    return Write-IssueBody -IssueNumber $IssueNumber -Body $newBody -What 'body section'
+    Write-IssueBody -IssueNumber $IssueNumber -Body $newBody -What 'body section'
 }
 
 # ── Decisions in the issue (the carrier) ─────────────────────────────────────
@@ -496,7 +531,7 @@ function Set-DecisionSection {
     param([Parameter(Mandatory)][int]$IssueNumber, [Parameter(Mandatory)]$State)
     $markdown = Format-DecisionSection -State $State
     if ($null -eq $markdown) { return }
-    $null = Set-IssueBodySection -IssueNumber $IssueNumber `
+    Set-IssueBodySection -IssueNumber $IssueNumber `
         -BeginMarker $KanbanDecisionsBeginMarker -EndMarker $KanbanDecisionsEndMarker `
         -Markdown $markdown
 }
@@ -568,15 +603,15 @@ function Get-CommentsPath {
 # went through the orchestrator carries many comments, so the one wanted can sit beyond
 # the first hundred. Each is { login; type; association; created_at; body }: the author's
 # fields Test-OrchestratorAuthor reads. -Since limits to comments created or edited after
-# that moment (Get-CommentsPath). A failed read throws.
+# that moment (Get-CommentsPath). Read through Invoke-GhRead: a read that still fails after
+# its retries throws read_failed, never a plain error (#645).
 function Read-IssueComments {
     param([Parameter(Mandatory)][int]$IssueNumber, [object]$Since = $null)
 
     $path = Get-CommentsPath -Repo $KanbanRepo -IssueNumber $IssueNumber -Since $Since
     # One JSON object per line (@json), across every page.
     $jq = '.[] | {login: .user.login, type: .user.type, association: .author_association, created_at: .created_at, body: .body} | @json'
-    $out = gh api --paginate $path --jq $jq 2>&1
-    if ($LASTEXITCODE -ne 0) { throw "Could not read comments on #${IssueNumber}: $(($out | Out-String).Trim())" }
+    $out = Invoke-GhRead -Step "read the comments on issue #$IssueNumber" -Block { gh api --paginate $path --jq $jq 2>&1 }
     return @($out | Where-Object { "$_".Trim() } | ForEach-Object {
         try { "$_" | ConvertFrom-Json } catch { $null }
     } | Where-Object { $_ })
@@ -1008,7 +1043,7 @@ function Set-AttemptsSection {
     param([Parameter(Mandatory)][int]$IssueNumber, [Parameter(Mandatory)]$State, [int]$Max = 0)
     $markdown = Format-AttemptsSection -State $State -Max $Max
     if ($null -eq $markdown) { return }
-    $null = Set-IssueBodySection -IssueNumber $IssueNumber `
+    Set-IssueBodySection -IssueNumber $IssueNumber `
         -BeginMarker $KanbanAttemptsBeginMarker -EndMarker $KanbanAttemptsEndMarker `
         -Markdown $markdown
 }
@@ -1104,12 +1139,15 @@ function Resume-PausedIssues {
         return
     }
 
+    # Each due issue in its own catch: one whose write fails is logged and does not stop the others.
     foreach ($d in $due) {
         # Clear the pause first: Restart-Issue re-reads the carrier, so writing this
         # older state object after it would undo its attempt reset.
-        $cleared = Get-PauseClear -State $d.State
-        if ($cleared) { Set-PlanningState -IssueNumber $d.Number -State $cleared }
-        $went = Restart-Issue -IssueNumber $d.Number -Reason 'usage limit lifted'
+        $went = try {
+            $cleared = Get-PauseClear -State $d.State
+            if ($cleared) { Set-PlanningState -IssueNumber $d.Number -State $cleared }
+            Restart-Issue -IssueNumber $d.Number -Reason 'usage limit lifted'
+        } catch { Write-Log "  ⚠️ Issue #$($d.Number): $($_.Exception.Message)" -Color Yellow; $null }
         if ($went) {
             Write-Log "▶ Issue #$($d.Number) resumed ($went)." -Color Green
         } else {
@@ -1137,15 +1175,54 @@ function Update-FailedState {
     return $state
 }
 
+# The agent:failed hand-over: -Body tells the owner why, then failed_at and failed_reason
+# go into the carrier, then the label (Submit-OwnerHandover). Every agent:failed with a
+# message goes through here; a pull request closed unmerged alone sets it label first.
 function Set-AgentFailedState {
-    param([int]$IssueNumber, [string]$FailedAt, [string]$Reason)
+    param([int]$IssueNumber, [string]$FailedAt, [string]$Reason, [Parameter(Mandatory)][string]$Body)
 
-    $state = Get-IssueState -IssueNumber $IssueNumber
-    if ($state) {
-        Set-PlanningState -IssueNumber $IssueNumber -State (Update-FailedState -State $state -FailedAt $FailedAt -Reason $Reason)
+    $state  = Get-IssueState -IssueNumber $IssueNumber
+    $failed = if ($state) { Update-FailedState -State $state -FailedAt $FailedAt -Reason $Reason } else { $null }
+    Submit-OwnerHandover -IssueNumber $IssueNumber -Label 'agent:failed' -Body $Body -State $failed
+}
+
+# Decision: the open questions were already asked (the carrier's questions_asked_at).
+function Test-QuestionsAsked {
+    param($State = $null)
+    return [bool]($State -and $State.PSObject.Properties['questions_asked_at'] -and $State.questions_asked_at)
+}
+
+# Decision: a hand-over to -Label may go without a message — only back to human:decision,
+# and only when the carrier -State records that the questions were already asked.
+function Test-HandoverMessageOptional {
+    param([string]$Label, $State = $null)
+    return $Label -eq 'human:decision' -and (Test-QuestionsAsked -State $State)
+}
+
+# The one hand-over of the turn to the owner (#655): human:decision, human:approval or
+# agent:failed. In a fixed order — -Body as a required comment, then -State into the
+# carrier when given, then the label, always last. A post or a write that still fails
+# throws write_failed and the label has not moved, so the issue is still the agent's and
+# the recovery pass retries it: an issue never waits on the owner without a message that
+# says so. -Body may be left out only when the carrier shows the questions were asked
+# (Test-HandoverMessageOptional); otherwise it throws before anything is written.
+function Submit-OwnerHandover {
+    param(
+        [Parameter(Mandatory)][int]$IssueNumber,
+        [Parameter(Mandatory)][ValidateSet('human:decision', 'human:approval', 'agent:failed')][string]$Label,
+        [string]$Body = '',
+        [pscustomobject]$State = $null
+    )
+    if ($Body) {
+        Add-Comment -Number $IssueNumber -Required -Body $Body
+    } else {
+        $carrier = if ($State) { $State } else { Get-IssueState -IssueNumber $IssueNumber }
+        if (-not (Test-HandoverMessageOptional -Label $Label -State $carrier)) {
+            throw "Submit-OwnerHandover: issue #$IssueNumber cannot go to $Label without a message — no message has told the owner."
+        }
     }
-
-    Set-AgentState -IssueNumber $IssueNumber -Label 'agent:failed'
+    if ($State) { Set-PlanningState -IssueNumber $IssueNumber -State $State }
+    Set-AgentState -IssueNumber $IssueNumber -Label $Label
 }
 
 # Decision: the board lane of state label -Label, from $StateLabels (lib/Config.ps1) — the
@@ -1342,7 +1419,7 @@ function Format-ShippedStopComment {
 
 function Add-ShippedStopComment {
     param([Parameter(Mandatory)][int]$IssueNumber)
-    $title    = (gh issue view $IssueNumber --repo $KanbanRepo --json title | ConvertFrom-Json).title
+    $title    = (Read-Issue -IssueNumber $IssueNumber -What 'title for the branch').title
     $branch   = Get-BranchName -Number $IssueNumber -Title $title
     $mergedPR = @(gh pr list --head $branch --state merged --json number --limit 1 2>$null | ConvertFrom-Json)
     Add-Comment -Number $IssueNumber -Body (Format-ShippedStopComment -MergedPRs $mergedPR)
@@ -1350,13 +1427,12 @@ function Add-ShippedStopComment {
 
 # Ends a round whose attempt failed before the agent ran with the same reason as the
 # attempt before it (Get-RepeatDecision 'stop', #565): agent:failed at -Stage with
-# -Reason, and one 🤖❌ comment naming the repeated reason. The attempt is recorded
-# by the caller, as every failed attempt is.
+# -Reason, through the agent:failed hand-over with one 🤖❌ comment naming the repeated
+# reason. The attempt is recorded by the caller, as every failed attempt is.
 function Stop-RepeatedRound {
     param([Parameter(Mandatory)][int]$IssueNumber, [Parameter(Mandatory)][string]$Stage, [string]$Reason = '')
-    Set-AgentFailedState -IssueNumber $IssueNumber -FailedAt $Stage -Reason $Reason
     $errBlock = Format-ErrorBlock -Raw $Reason
-    Add-Comment -Number $IssueNumber -Body ("🤖❌ Stopped — the same failure happened twice before the agent ran at **$Stage**`n`n" +
+    Set-AgentFailedState -IssueNumber $IssueNumber -FailedAt $Stage -Reason $Reason -Body ("🤖❌ Stopped — the same failure happened twice before the agent ran at **$Stage**`n`n" +
         "$errBlock`n`nAnother attempt would fail the same way, so none was started. Every attempt is listed in the " +
         "issue's **Attempts** section. Fix the cause, then comment on this issue — that starts a new round.")
     Write-Log "⛔ Issue #$IssueNumber — the same failure twice before the agent ran at $Stage; round stopped." -Color Red
@@ -1378,26 +1454,43 @@ function Clear-StateLabels {
 
 # The issue's close as REST gives it: state (open | closed), state_reason (completed |
 # not_planned | duplicate | null), closed_by (the closer's login), pull_request (true
-# for a pull request) and labels. Read from the fields, never from text. Throws on a
-# failed read.
+# for a pull request) and labels. Read from the fields, never from text. Read through
+# Invoke-GhRead, so a read that still fails after its retries throws read_failed (#656).
 $KanbanIssueCloseJq = '{state: .state, state_reason: .state_reason, closed_by: .closed_by.login, pull_request: (.pull_request != null), labels: [.labels[].name]}'
 
 function Get-IssueClose {
     param([Parameter(Mandatory)][int]$IssueNumber)
-    $raw = gh api "repos/$KanbanRepo/issues/$IssueNumber" --jq $KanbanIssueCloseJq 2>&1 | Out-String
-    if ($LASTEXITCODE -ne 0) { throw "Could not read issue #${IssueNumber}: $($raw.Trim())" }
+    $raw = Invoke-GhRead -Step "read issue #$IssueNumber (close)" -Block {
+        gh api "repos/$KanbanRepo/issues/$IssueNumber" --jq $KanbanIssueCloseJq 2>&1 | Out-String
+    }
     return $raw | ConvertFrom-Json
 }
 
 # The issue's dependency summary as REST gives it ({ blocked_by; blocking; ... }), or
-# nothing when it serves none. Throws when the issue cannot be read.
+# nothing when it serves none. Read through Invoke-GhRead, so a read that still fails
+# after its retries throws read_failed (#656); a read that succeeds with no summary is $null.
 $KanbanDependencySummaryJq = '.issue_dependencies_summary'
 function Get-IssueDependencySummary {
     param([Parameter(Mandatory)][int]$IssueNumber)
-    $raw = gh api "repos/$KanbanRepo/issues/$IssueNumber" --jq $KanbanDependencySummaryJq 2>&1 | Out-String
-    if ($LASTEXITCODE -ne 0) { throw "Could not read issue #${IssueNumber}: $($raw.Trim())" }
+    $raw = "$(Invoke-GhRead -Step "read issue #$IssueNumber (dependencies)" -Block {
+        gh api "repos/$KanbanRepo/issues/$IssueNumber" --jq $KanbanDependencySummaryJq 2>&1 | Out-String
+    })"
     if (-not $raw.Trim() -or $raw.Trim() -eq 'null') { return $null }
     return $raw | ConvertFrom-Json
+}
+
+# A split parent's child -IssueNumber as REST gives it: { Number; State (open | closed);
+# Reason (its state_reason); Title }, for Get-SplitClose. -ParentNumber names the parent,
+# for the log. Read through Invoke-GhRead, so a read that still fails after its retries
+# throws read_failed (#656).
+$KanbanSplitChildJq = '{state, state_reason, title}'
+function Get-SplitChild {
+    param([Parameter(Mandatory)][int]$IssueNumber, [Parameter(Mandatory)][int]$ParentNumber)
+    $raw = Invoke-GhRead -Step "read child issue #$IssueNumber of #$ParentNumber" -Block {
+        gh api "repos/$KanbanRepo/issues/$IssueNumber" --jq $KanbanSplitChildJq 2>&1 | Out-String
+    }
+    $child = $raw | ConvertFrom-Json
+    return [pscustomobject]@{ Number = $IssueNumber; State = "$($child.state)"; Reason = "$($child.state_reason)"; Title = "$($child.title)" }
 }
 
 # The open issues that block issue -IssueNumber ("blocked by" relationship), by number:
@@ -1411,6 +1504,16 @@ function Get-OpenBlockers {
         $row = $_ | ConvertFrom-Json
         [pscustomobject]@{ Number = [int]$row.number; Title = "$($row.title)" }
     } | Sort-Object Number)
+}
+
+# The issues issue -IssueNumber blocks ("blocking" relationship), one page of 100, as gh's
+# JSON lines: {n: number, s: state, l: label names, b: open-blocker count} each. Returns
+# gh's output and leaves its exit code in $LASTEXITCODE, so the caller can wrap it in
+# Invoke-GhRetry (Start-UnblockedQueue, #652).
+$KanbanBlockingJq = '.[] | {n: .number, s: .state, l: [.labels[].name], b: (.issue_dependencies_summary.blocked_by // 0)} | @json'
+function Get-BlockedIssueLines {
+    param([Parameter(Mandatory)][int]$IssueNumber)
+    return gh api "repos/$KanbanRepo/issues/$IssueNumber/dependencies/blocking?per_page=100" --jq $KanbanBlockingJq 2>&1
 }
 
 # Decision: the issues whose feature/<n>-* branch (Get-BranchIssue) is among the head refs
@@ -1519,19 +1622,28 @@ function Format-CommentBody {
     return $Body
 }
 
-# Posts -Body (Format-CommentBody) on issue -Number; -PullRequest posts on pull request
-# -Number's conversation instead of an issue's.
+# Posts -Body (Format-CommentBody) on issue or pull request -Number: POST
+# repos/<repo>/issues/<n>/comments over REST, where a pull request's conversation comment
+# is an issue comment on its number. Every post is retried (Invoke-GhRetry). -Required
+# marks a comment that asks the owner something: a post that still fails after its
+# retries throws write_failed (Invoke-GhWrite), since nothing would ask again (#645).
+# Any other comment is best-effort: its failure is logged.
 function Add-Comment {
-    param([int]$Number, [string]$Body, [switch]$PullRequest)
+    param([int]$Number, [string]$Body, [switch]$Required)
     $secrets = @(foreach ($name in Get-OrchestratorSecretNames) { [System.Environment]::GetEnvironmentVariable($name) })
     $Body = Format-CommentBody -Body $Body -Secrets $secrets
     $tmp = New-TemporaryFile
     try {
-        $Body | Out-File $tmp.FullName -Encoding utf8
-        $kind = if ($PullRequest) { 'pr' } else { 'issue' }
-        $out = gh $kind comment $Number --repo $KanbanRepo --body-file $tmp.FullName 2>&1 | Out-String
+        ConvertTo-Json -InputObject @{ body = $Body } -Compress | Out-File $tmp.FullName -Encoding utf8
+        $step = "post a comment on #$Number"
+        $post = { gh api --method POST "repos/$KanbanRepo/issues/$Number/comments" --input $tmp.FullName 2>&1 | Out-String }
+        if ($Required) {
+            $null = Invoke-GhWrite -Step $step -Block $post
+            return
+        }
+        $out = Invoke-GhRetry -Description $step -Block $post
         if ($LASTEXITCODE -ne 0) {
-            Write-Log "  ⚠️ Failed to post comment on #${Number}: $($out.Trim())" -Color Yellow
+            Write-Log "  ⚠️ Failed to post comment on #${Number}: $("$out".Trim())" -Color Yellow
         }
     } finally {
         Remove-Item $tmp.FullName -ErrorAction SilentlyContinue
@@ -1716,10 +1828,10 @@ function Test-WorkTreeDirty {
 }
 
 # Decision: who the issue is assigned to — the workflow's actor (-Actor, GITHUB_ACTOR),
-# or the person running it by hand (@me).
+# or the person running it by hand, by their gh login (-Login): REST has no @me.
 function Get-IssueAssignee {
-    param([string]$Actor = '')
-    return $(if ($Actor) { $Actor } else { '@me' })
+    param([string]$Actor = '', [string]$Login = '')
+    return $(if ($Actor) { $Actor } else { $Login })
 }
 
 function New-FeatureBranch {
@@ -1774,7 +1886,13 @@ function New-FeatureBranch {
         Write-Log "  Stashed leftover changes on $branch before retry." -Color DarkGray
     }
 
-    gh issue edit $Number --repo $KanbanRepo --add-assignee (Get-IssueAssignee -Actor $env:GITHUB_ACTOR) 2>&1 | Out-Null
+    $login    = if ($env:GITHUB_ACTOR) { '' } else { "$(gh api user --jq '.login' 2>$null)".Trim() }
+    $assignee = Get-IssueAssignee -Actor $env:GITHUB_ACTOR -Login $login
+    if ($assignee) {
+        $null = Invoke-GhRetry -Description "assign issue #$Number" -Block {
+            gh api --method POST "repos/$KanbanRepo/issues/$Number/assignees" -f "assignees[]=$assignee" 2>&1 | Out-String
+        }
+    }
     Write-Log "  Branch $branch — ready." -Color DarkGray
     return $branch
 }
@@ -1782,9 +1900,9 @@ function New-FeatureBranch {
 # ── Project board helpers ─────────────────────────────────────────────────────
 
 $script:_CachedProjectId  = $null
-$script:_CachedItems      = $null
+$script:_CachedCards      = @{}        # issue number → its card (Read-BoardCard)
 $script:_ProjectIdFailed  = $false
-$script:_ItemsFailed      = $false
+$script:_BoardReadFailed  = $false
 $script:_AuthDiagPrinted  = $false
 
 # Trusts the configured owner. Setup resolves and validates it once; runtime
@@ -1857,6 +1975,105 @@ function Invoke-GhRead {
     return $out
 }
 
+# The one GitHub write that never passes as saved when it was not (#645): Invoke-GhRead's
+# sibling for a body write and a required comment. Runs -Block, a `gh` write, through
+# Invoke-GhRetry and returns its output; when the last attempt still exits non-zero it
+# throws write_failed (Stop-Stage) naming -Step, the attempts made and gh's last output.
+function Invoke-GhWrite {
+    param([Parameter(Mandatory)][string]$Step, [Parameter(Mandatory)][scriptblock]$Block)
+    $out = Invoke-GhRetry -Description $Step -Block $Block
+    if ($LASTEXITCODE -ne 0) {
+        Stop-Stage -Outcome write_failed -Message "Could not $Step after $script:GhRetryMaxAttempts attempts:`n$("$out".Trim())"
+    }
+    return $out
+}
+
+# ── A second sign-in (#665) ───────────────────────────────────────────────────
+# The implement job signs in again after its build step (orchestrator.yml app-token-save).
+# Its last step asks GitHub whether the first token is still accepted, and pushes with the
+# new one rather than with the one actions/checkout stored.
+
+# Decision: the HTTP status of the first status line in `gh api --include` output
+# (`HTTP/2.0 401 Unauthorized`), or 0 when it has none — a call that never reached GitHub.
+function Get-HttpStatus {
+    param([AllowEmptyString()][string]$Output)
+    if ("$Output" -match '(?m)^HTTP/\S+\s+(\d{3})\b') { return [int]$Matches[1] }
+    return 0
+}
+
+# Decision: what one sign-in probe's -Status says — 'refused' (401: GitHub no longer
+# accepts the token), 'unknown' (no status, or a server error: ask again), else 'accepted'.
+function Get-SignInProbeVerdict {
+    param([int]$Status)
+    if ($Status -eq 401) { return 'refused' }
+    if ($Status -eq 0 -or $Status -ge 500) { return 'unknown' }
+    return 'accepted'
+}
+
+# Whether GitHub refuses -Token: one authenticated read of this repository made with it
+# (`gh api --include`), the answer read from its HTTP status line, never from gh's error
+# text. A 401 is final, so it is never asked again; a call with no status or a server
+# error is asked again with Invoke-GhRetry's back-off, and still unknown after the last
+# attempt it counts as not refused. An empty -Token is not refused. GH_TOKEN is put back.
+function Test-SignInRefused {
+    param([AllowEmptyString()][string]$Token)
+    if (-not $Token) { return $false }
+    $saved = $env:GH_TOKEN
+    try {
+        $env:GH_TOKEN = $Token
+        for ($attempt = 1; ; $attempt++) {
+            $out     = gh api --include "repos/$KanbanRepo" 2>&1 | Out-String
+            $verdict = Get-SignInProbeVerdict -Status (Get-HttpStatus -Output $out)
+            if ($verdict -ne 'unknown') { return $verdict -eq 'refused' }
+            $delay = Get-GhRetryDelay -Attempt $attempt -MaxAttempts $script:GhRetryMaxAttempts -ExitCode 1
+            if ($null -eq $delay) { return $false }
+            Write-Log "  ⚠️ asking GitHub whether the first sign-in still holds gave no answer (attempt $attempt/$script:GhRetryMaxAttempts) — retrying in ${delay}s" -Color DarkYellow
+            Start-Sleep -Seconds $delay
+        }
+    } finally {
+        $env:GH_TOKEN = $saved
+        $global:LASTEXITCODE = 0
+    }
+}
+
+# Decision: the git settings that make git present -Token to -ServerUrl over the
+# credential actions/checkout stored — one { Key; Value } each, in order. An empty
+# extraheader first empties the list git reads from the checkout's config, so the stored
+# header is never sent beside the new one.
+function Get-GitCredentialConfig {
+    param([Parameter(Mandatory)][string]$Token, [string]$ServerUrl = 'https://github.com')
+    $key   = "http.$($ServerUrl.TrimEnd('/'))/.extraheader"
+    $basic = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("x-access-token:$Token"))
+    return @(
+        [pscustomobject]@{ Key = $key; Value = '' }
+        [pscustomobject]@{ Key = $key; Value = "AUTHORIZATION: basic $basic" }
+    )
+}
+
+# Makes every later git call of this process push and fetch with -Token, through git's
+# GIT_CONFIG_COUNT settings, read after every config file. Returns what it replaced, for
+# Restore-GitCredential.
+function Set-GitCredential {
+    param([Parameter(Mandatory)][string]$Token)
+    $server  = if ($env:GITHUB_SERVER_URL) { $env:GITHUB_SERVER_URL } else { 'https://github.com' }
+    $entries = @(Get-GitCredentialConfig -Token $Token -ServerUrl $server)
+    $names   = @('GIT_CONFIG_COUNT') + @(0..($entries.Count - 1) | ForEach-Object { "GIT_CONFIG_KEY_$_"; "GIT_CONFIG_VALUE_$_" })
+    $saved   = @{}
+    foreach ($n in $names) { $saved[$n] = [Environment]::GetEnvironmentVariable($n) }
+    for ($i = 0; $i -lt $entries.Count; $i++) {
+        [Environment]::SetEnvironmentVariable("GIT_CONFIG_KEY_$i", $entries[$i].Key)
+        [Environment]::SetEnvironmentVariable("GIT_CONFIG_VALUE_$i", $entries[$i].Value)
+    }
+    $env:GIT_CONFIG_COUNT = "$($entries.Count)"
+    return $saved
+}
+
+# Puts back the git settings Set-GitCredential replaced (-Saved).
+function Restore-GitCredential {
+    param([hashtable]$Saved)
+    foreach ($n in @($Saved.Keys)) { [Environment]::SetEnvironmentVariable($n, $Saved[$n]) }
+}
+
 function Get-ProjectId {
     if ($script:_CachedProjectId) { return $script:_CachedProjectId }
     if ($script:_ProjectIdFailed) { return $null }
@@ -1881,80 +2098,143 @@ function Get-ProjectId {
     return $script:_CachedProjectId
 }
 
-# Fetches all project items once per process and caches the result — one fetch
-# serves every downstream lookup. $script:_CachedItems = $null means "not yet
-# fetched"; an empty array means "fetched but board is empty". On failure the
-# $script:_ItemsFailed flag short-circuits subsequent calls so one outage does
-# not retrigger the 3-attempt retry per issue.
-#
-# The first read asks for 200 items; when the listing's totalCount says the board
-# holds more, one second read asks for exactly totalCount, so every item comes back.
-function Get-AllProjectItems {
-    if ($null -ne $script:_CachedItems) { return $script:_CachedItems }
-    if ($script:_ItemsFailed) { return $null }
-
-    $owner = Get-ResolvedOwner
-    if (-not $owner) { $script:_ItemsFailed = $true; return $null }
-    $parsed = Read-ProjectItemPage -Owner $owner -Limit 200
-    if ($null -ne $parsed) {
-        $limit = Get-BoardReadLimit -TotalCount ([int]$parsed.totalCount) -Returned @($parsed.items).Count
-        if ($limit -gt 0) { $parsed = Read-ProjectItemPage -Owner $owner -Limit $limit }
+# The one read of an issue's card on the configured board (#650): GraphQL's
+# issue.projectItems, archived cards left out (GitHub's default includes them), at most
+# 100 — one page, about 1 point, whatever the board's size or the issue's age. REST cannot
+# find one issue's card without its item id, so this read alone stays on GraphQL.
+$script:BoardCardQuery = @'
+query($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) {
+    issue(number: $number) {
+      projectItems(first: 100, includeArchived: false) {
+        nodes {
+          id
+          isArchived
+          project { number owner { ... on Organization { login } ... on User { login } } }
+          fieldValues(first: 50) {
+            nodes {
+              ... on ProjectV2ItemFieldSingleSelectValue { name field { ... on ProjectV2FieldCommon { id } } }
+              ... on ProjectV2ItemFieldNumberValue { number field { ... on ProjectV2FieldCommon { id } } }
+            }
+          }
+        }
+      }
     }
-    if ($null -eq $parsed) { $script:_ItemsFailed = $true; return $null }
-    $script:_CachedItems = @($parsed.items)
-    return $script:_CachedItems
+  }
+}
+'@
+
+# Decision: issue's card on the configured -Board (Get-BoardSettings) among the
+# projectItems -Nodes of one GraphQL answer. The one node that is not archived and whose
+# project's number and owner login are the board's gives { onBoard = $true; id; status;
+# estimate; priority }, each value read by the board's field ids ($null when unset); no
+# such node gives { onBoard = $false } — the issue is not on the board.
+function Select-BoardCard {
+    param([object[]]$Nodes = @(), [Parameter(Mandatory)][object]$Board)
+    $node = @($Nodes | Where-Object {
+        $_ -and -not $_.isArchived -and $_.project -and
+        "$($_.project.number)" -eq "$($Board.ProjectNumber)" -and "$($_.project.owner.login)" -eq "$($Board.ProjectOwner)"
+    }) | Select-Object -First 1
+    if (-not $node) { return [pscustomobject]@{ onBoard = $false } }
+    $values = @($node.fieldValues.nodes | Where-Object { $_ -and $_.field -and $_.field.id })
+    $pick = { param($FieldId) if ($FieldId) { $values | Where-Object { $_.field.id -eq $FieldId } | Select-Object -First 1 } }
+    $status   = & $pick $Board.StatusFieldId
+    $estimate = & $pick $Board.EstimateFieldId
+    $priority = & $pick $Board.PriorityFieldId
+    return [pscustomobject]@{
+        onBoard  = $true
+        id       = $node.id
+        status   = $(if ($status) { $status.name } else { $null })
+        estimate = $(if ($estimate -and $null -ne $estimate.number) { [int]$estimate.number } else { $null })
+        priority = $(if ($priority) { $priority.name } else { $null })
+    }
 }
 
-# One board listing of at most -Limit items: the parsed { items; totalCount } answer,
-# or $null (warned) when gh fails after its transient retries or answers malformed JSON.
-function Read-ProjectItemPage {
-    param([Parameter(Mandatory)][string]$Owner, [Parameter(Mandatory)][int]$Limit)
-    $out = Invoke-GhRetry -Description 'gh project item-list' -Block {
-        gh project item-list (Get-BoardSettings).ProjectNumber --owner $Owner --format json --limit $Limit 2>&1 | Out-String
+# Issue -IssueNumber's card on the configured board, read once per process and cached by
+# issue number: { onBoard = $true; id; status; estimate; priority }, { onBoard = $false }
+# when it is not on the board, or $null when there is no board or the read failed —
+# never "not on the board". A failed read warns and sets $script:_BoardReadFailed, so
+# one outage does not retrigger the 3-attempt retry for every later issue of the process.
+function Read-BoardCard {
+    param([int]$IssueNumber)
+    if ($script:_CachedCards.ContainsKey($IssueNumber)) { return $script:_CachedCards[$IssueNumber] }
+    if ($script:_BoardReadFailed) { return $null }
+    $board = Get-BoardSettings
+    if ($board.ProjectNumber -le 0) { return $null }
+    if (-not (Get-ResolvedOwner)) { $script:_BoardReadFailed = $true; return $null }
+
+    $repoOwner, $repoName = "$KanbanRepo" -split '/', 2
+    $request = @{ query = $script:BoardCardQuery; variables = @{ owner = $repoOwner; name = $repoName; number = $IssueNumber } }
+    $file = New-TemporaryFile
+    try {
+        $request | ConvertTo-Json -Depth 4 -Compress | Set-Content -LiteralPath $file.FullName -Encoding utf8NoBOM -NoNewline
+        $out = Invoke-GhRetry -Description 'gh api graphql (board card)' -Block {
+            gh api graphql --input $file.FullName 2>&1 | Out-String
+        }
+        $exit = $LASTEXITCODE
+    } finally {
+        Remove-Item -LiteralPath $file.FullName -ErrorAction SilentlyContinue
+    }
+    $answer = $null
+    if ($exit -eq 0) { try { $answer = $out | ConvertFrom-Json } catch { $answer = $null } }
+    $issue = if ($answer -and -not $answer.PSObject.Properties['errors']) { $answer.data.repository.issue }
+    if (-not $issue -or -not $issue.projectItems) {
+        Write-Log "  ⚠️ Could not read the board card of issue #${IssueNumber} — skipping project-board ops this pass: $("$out".Trim())" -Color Yellow
+        $script:_BoardReadFailed = $true
+        return $null
+    }
+    $card = Select-BoardCard -Nodes @($issue.projectItems.nodes) -Board $board
+    $script:_CachedCards[$IssueNumber] = $card
+    return $card
+}
+
+# The closed issues of this repository whose card rests outside Shipped, over REST (its
+# own limit, not GraphQL's): one paginated listing of the board's items filtered by q.
+# Returns the items as REST gives them (archived ones and non-issues included — the
+# caller filters them, Select-ClosedStrayNumber), or $null (warned) when the listing fails.
+function Get-ClosedStrayBoardItems {
+    $board = Get-BoardSettings
+    $owner = Get-ResolvedOwner
+    if (-not $owner) { return $null }
+    $q   = "repo:$KanbanRepo is:issue is:closed -status:$(Get-StateLane -Label 'agent:shipped')"
+    $url = "orgs/$owner/projectsV2/$($board.ProjectNumber)/items?per_page=100&q=$([uri]::EscapeDataString($q))"
+    $out = Invoke-GhRetry -Description 'gh api projectsV2 items' -Block {
+        gh api --paginate $url --jq '.[] | @json' 2>&1 | Out-String
     }
     if ($LASTEXITCODE -ne 0) {
-        Write-Log "  ⚠️ gh project item-list failed: $($out.Trim())" -Color Yellow
+        Write-Log "  ⚠️ Could not list the board's closed issues outside Shipped — skipping the board half this pass: $($out.Trim())" -Color Yellow
         return $null
     }
-    try { return ($out | ConvertFrom-Json) } catch {
-        Write-Log "  ⚠️ gh project item-list returned malformed JSON — skipping project-board ops this pass." -Color Yellow
+    try {
+        $items = @("$out" -split '\r?\n' | ForEach-Object { $_.Trim() } | Where-Object { $_ } | ForEach-Object { $_ | ConvertFrom-Json })
+    } catch {
+        Write-Log "  ⚠️ The board's item listing returned malformed JSON — skipping the board half this pass." -Color Yellow
         return $null
     }
+    return , $items
 }
 
-# Decision: the limit to re-read the board with, from the listing's -TotalCount and the
-# number of items it -Returned; 0 when the read already holds the whole board.
-function Get-BoardReadLimit {
-    param([int]$TotalCount, [int]$Returned)
-    if ($TotalCount -le $Returned) { return 0 }
-    return $TotalCount
-}
-
-# Decision: issue -IssueNumber of repository -Repo among the board's -Items; $null when it
-# is not on the board. The one match behind every board read and the cache update.
-function Find-BoardItem {
-    param([object[]]$Items = @(), [int]$IssueNumber, [string]$Repo)
-    return $Items | Where-Object {
-        $_.content.number -eq $IssueNumber -and $_.content.repository -eq $Repo
-    } | Select-Object -First 1
+# Decision: the issue numbers among the REST board -Items — an item whose card is
+# archived (archived_at set) or that is not an issue (content_type) is dropped.
+function Select-ClosedStrayNumber {
+    param([object[]]$Items = @())
+    return @($Items | Where-Object {
+        $_ -and -not $_.archived_at -and "$($_.content_type)" -eq 'Issue' -and $_.content -and $_.content.number
+    } | ForEach-Object { [int]$_.content.number })
 }
 
 function Get-ProjectStatus {
     param([int]$IssueNumber)
-    $items = Get-AllProjectItems
-    if ($null -eq $items) { return $null }
-    $match = Find-BoardItem -Items @($items) -IssueNumber $IssueNumber -Repo $KanbanRepo
-    if (-not $match) { return $null }
-    return $match.status
+    $card = Read-BoardCard -IssueNumber $IssueNumber
+    if (-not $card -or -not $card.onBoard) { return $null }
+    return $card.status
 }
 
 function Get-ProjectItemId {
     param([int]$IssueNumber)
-    $items = Get-AllProjectItems
-    if ($null -eq $items) { return $null }
-    $match = Find-BoardItem -Items @($items) -IssueNumber $IssueNumber -Repo $KanbanRepo
-    if (-not $match) { return $null }
-    return $match.id
+    $card = Read-BoardCard -IssueNumber $IssueNumber
+    if (-not $card -or -not $card.onBoard) { return $null }
+    return $card.id
 }
 
 # The board option id for one of the four lanes. Separate from $StateLabels on
@@ -2009,29 +2289,26 @@ function Move-ToLane {
         Write-Log "  ⚠️ Lane move failed for issue #$IssueNumber → $LaneName : $($out.Trim())" -Color Yellow
     } else {
         Write-Log "  Issue #$IssueNumber → $LaneName" -Color DarkGray
-        # Reflect the new lane in the cache so a subsequent same-pass call sees it.
-        if ($null -ne $script:_CachedItems) {
-            $cached = Find-BoardItem -Items @($script:_CachedItems) -IssueNumber $IssueNumber -Repo $KanbanRepo
-            # gh leaves `status` out of an item that has no Status yet, so add the key when missing.
-            if ($cached) { $cached | Add-Member -NotePropertyName status -NotePropertyValue $LaneName -Force }
-        }
+        # Reflect the new lane in the card cache so a subsequent same-pass call sees it.
+        $cached = $script:_CachedCards[$IssueNumber]
+        if ($cached -and $cached.onBoard) { $cached.status = $LaneName }
     }
 }
 
 # An issue opened in the GitHub UI or through the API (intake, plan's child issues)
 # is not on the board: every lane move would skip it and refine could not set its
-# estimate. Add it once, and record it in the item cache so the
+# estimate. Add it once, and record it in the card cache so the
 # same pass sees it (with empty estimate/priority, which refine then fills in).
 # It lands in Backlog — not started: being refined, or waiting on the owner — so it
 # is never an item without a Status, which board views can hide.
 
-# Decision: the item cache's entry for an issue just added to the board as -ItemId — no
-# status, estimate or priority yet.
+# Decision: the card cache's entry for an issue just added to the board as -ItemId — the
+# shape of Select-BoardCard's card, with no status, estimate or priority yet.
 function New-BoardItem {
-    param($ItemId, [int]$IssueNumber, [string]$Repo)
+    param($ItemId)
     return [pscustomobject]@{
+        onBoard  = $true
         id       = $ItemId
-        content  = [pscustomobject]@{ number = $IssueNumber; repository = $Repo }
         status   = $null
         estimate = $null
         priority = $null
@@ -2040,10 +2317,12 @@ function New-BoardItem {
 
 function Add-IssueToBoard {
     param([int]$IssueNumber)
-    if (Get-ProjectItemId -IssueNumber $IssueNumber) { return $true }
-    # Board unreadable (not configured, or item-list failed) — nothing to add to.
+    $card = Read-BoardCard -IssueNumber $IssueNumber
+    if ($card -and $card.onBoard) { return $true }
+    # Board unreadable (not configured, or the card read failed) — never read as "not on
+    # the board", so nothing is added.
+    if (-not $card) { return $false }
     $number = (Get-BoardSettings).ProjectNumber
-    if ($number -le 0 -or $null -eq $script:_CachedItems) { return $false }
     $owner = Get-ResolvedOwner
     if (-not $owner) { return $false }
 
@@ -2057,7 +2336,7 @@ function Add-IssueToBoard {
         Write-Log "  ⚠️ Could not add issue #$IssueNumber to the project board: $($out.Trim())" -Color Yellow
         return $false
     }
-    $script:_CachedItems = @($script:_CachedItems) + (New-BoardItem -ItemId $itemId -IssueNumber $IssueNumber -Repo $KanbanRepo)
+    $script:_CachedCards[$IssueNumber] = New-BoardItem -ItemId $itemId
     Write-Log "  Issue #$IssueNumber added to the project board." -Color DarkGray
     Move-ToLane -IssueNumber $IssueNumber -OptionId (Get-LaneOptionId -LaneName 'Backlog') -LaneName 'Backlog'
     return $true
@@ -2067,11 +2346,9 @@ function Add-IssueToBoard {
 
 function Get-ProjectFieldValues {
     param([int]$IssueNumber)
-    $items = Get-AllProjectItems
-    if ($null -eq $items) { return $null }
-    $match = Find-BoardItem -Items @($items) -IssueNumber $IssueNumber -Repo $KanbanRepo
-    if (-not $match) { return $null }
-    return [pscustomobject]@{ estimate = $match.estimate; priority = $match.priority }
+    $card = Read-BoardCard -IssueNumber $IssueNumber
+    if (-not $card -or -not $card.onBoard) { return $null }
+    return [pscustomobject]@{ estimate = $card.estimate; priority = $card.priority }
 }
 
 # Decision: -Priority as it is written on -Scale (case aside); $null for any value off it
@@ -2230,9 +2507,10 @@ function Write-CodeOwners {
 # template (the template itself has none), and the project name in pyproject.toml
 # still equals the template's name until the first claim (and the licence line does
 # not yet name the project, for a project that keeps the template's name). Then, in one pass, it
-# writes the code owners, the name and description in pyproject.toml, the lock file's
-# root package, the licence line and the project's README. Once claimed, a second run
-# writes nothing. Returns $true when it claimed the copy.
+# writes the code owners, the first template record (.github/template-record.json, #639),
+# the name and description in pyproject.toml, the lock file's root package, the licence
+# line and the project's README. Once claimed, a second run writes nothing — so a project
+# set up before #639 gets no record here. Returns $true when it claimed the copy.
 #
 # Every rewrite below is a decision on the file's text: literal replacements (a `$` in the
 # text is not a substitution) and patterns that stop before the line ending, so a CRLF
@@ -2320,6 +2598,9 @@ function Initialize-Project {
 
     # The code owners first: without a login nothing is claimed, so a re-run does it all.
     if (-not (Write-CodeOwners -Root $Root -Force)) { return $false }
+    # The template record next, before the files that mark the copy as claimed: without the
+    # template's head nothing is claimed either.
+    if (-not (Write-SetupTemplateRecord -Root $Root -Repo $repo)) { return $false }
 
     $description = Get-ProjectDescription -Repo $repo
     Set-ProjectFile -Path $pyprojectPath -Content (Update-PyprojectText -Text $pyproject -Name $name -Description $description)
@@ -2333,8 +2614,51 @@ function Initialize-Project {
     if ($null -ne $newLicence) { Set-ProjectFile -Path $licencePath -Content $newLicence }
 
     Set-ProjectFile -Path (Join-Path $Root 'README.md') -Content (Get-ProjectReadme -Name $name -Description $description)
-    Write-Log "  ✅ $name is its own: pyproject.toml, uv.lock, LICENSE, README.md and .github/CODEOWNERS written" -Color Green
+    Write-Log "  ✅ $name is its own: pyproject.toml, uv.lock, LICENSE, README.md, .github/CODEOWNERS and $TemplateRecordPath written" -Color Green
     return $true
+}
+
+# The claim's first template record (#639): the template default branch's head, read in one
+# REST call (owner decision: no fetch, no matching), with the blob id of every file in the
+# copy's committed tree under the template-owned paths its own template-update Command
+# lists — read as data, never run. The shape and text form are TemplateRecord.ps1's
+# (ConvertTo-TemplateRecord, Format-TemplateRecordText); only the reads and the write are
+# here. Every claim file lies outside the owned list, so HEAD's owned blobs are the copy's
+# as GitHub made it. Returns the path written, or $null when a read failed — named in a
+# warning — and nothing was written.
+function Write-SetupTemplateRecord {
+    param([Parameter(Mandatory)][string]$Root, [Parameter(Mandatory)]$Repo)
+    $template = "$($Repo.template_repository.full_name)"
+    $branch   = "$($Repo.template_repository.default_branch)"
+    $retry    = "  Re-run: pwsh -NoProfile -File .github/orchestrator/setup.ps1"
+    $head = Invoke-GhRetry -Description "read the head of $template's $branch" -Block { gh api "repos/$template/commits/$branch" --jq '.sha' 2>&1 }
+    $sha  = "$head".Trim()
+    if ($LASTEXITCODE -ne 0 -or $sha -notmatch '^[0-9a-f]{40}$') {
+        Write-Log "  ⚠️ Could not read the head of $template's $branch (repos/$template/commits/$branch) — nothing claimed, $TemplateRecordPath not written: $sha$retry" -Color Yellow
+        $global:LASTEXITCODE = 0
+        return $null
+    }
+    $source = @(git -C $Root show 'HEAD:.github/orchestrator/update.ps1' 2>&1 | ForEach-Object { "$_" })
+    try {
+        if ($LASTEXITCODE -ne 0) { throw "HEAD declares no readable `$TemplateOwnedPaths: .github/orchestrator/update.ps1 cannot be read there ($($source -join ' '))" }
+        $owned = @(Read-TemplateOwnedPaths -Text ($source -join "`n") -Ref 'HEAD')
+    } catch {
+        Write-Log "  ⚠️ $($_.Exception.Message) — nothing claimed, $TemplateRecordPath not written.$retry" -Color Yellow
+        $global:LASTEXITCODE = 0
+        return $null
+    }
+    $lines = @(git -C $Root -c core.quotePath=false ls-tree -r HEAD -- @owned 2>&1 | ForEach-Object { "$_" })
+    if ($LASTEXITCODE -ne 0) {
+        Write-Log "  ⚠️ Could not list the template-owned files at HEAD — nothing claimed, $TemplateRecordPath not written: $($lines -join ' ')$retry" -Color Yellow
+        $global:LASTEXITCODE = 0
+        return $null
+    }
+    $record = ConvertTo-TemplateRecord -Template $template -Commit $sha -TreeLines $lines
+    $path   = Join-Path $Root $TemplateRecordPath
+    $null = New-Item -ItemType Directory -Force -Path (Split-Path $path)
+    Set-Content -LiteralPath $path -Value (Format-TemplateRecordText -Record $record) -Encoding utf8NoBOM -NoNewline
+    Write-Log "  ✅ Wrote $TemplateRecordPath ($template at $($sha.Substring(0, 7)), $($record.files.Count) files)" -Color Green
+    return $path
 }
 
 function Set-ProjectFile {

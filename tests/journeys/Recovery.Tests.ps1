@@ -3,8 +3,10 @@
     Recovery journeys — how the workflow gets a stalled issue moving again: an issue
     whose label claims work nobody is doing, a spent usage allowance (at the start of a
     run, or while refine, architect, implement, review or the answer check runs) and the resume that follows,
-    an owner's comment on a failed issue or on one the agent holds, and a parent split
-    into child issues, which the queue never takes and the pass closes with its last child.
+    an owner's comment on a failed issue or on one the agent holds, an owner reply nothing
+    answered that the pass takes up at a label a person holds (#655), one failing issue that
+    does not stop the pass, and a parent split into child issues, which the queue never
+    takes and the pass closes with its last child.
 
     Each journey enters through a public entry point the workflow itself calls: the
     hourly check (Invoke-Reconciliation), the same pass at the end of another run with
@@ -402,6 +404,76 @@ Describe 'Recovery journey' {
         }
     }
 
+    Context 'a closed issue left off the designed path' {
+        It 'moves a closed issue left in another lane to Shipped, found by the board''s REST listing alone' {
+            Set-JourneyBoard
+            Add-FakeIssue -Number 60 -Title 'Greet the visitor by name'
+            Add-FakeBoardItem -Issue 60 -Status 'Review'
+            Close-FakeIssue -Number 60
+            # An open issue in another lane, and a closed one already in Shipped, are not strays.
+            Add-FakeIssue -Number 61 -Title 'Greet the visitor by first name'
+            Add-FakeBoardItem -Issue 61 -Status 'Review'
+            Add-FakeIssue -Number 62 -Title 'Greet the visitor in French'
+            Add-FakeBoardItem -Issue 62 -Status 'Shipped'
+            Close-FakeIssue -Number 62
+
+            $null = Invoke-Reconciliation
+
+            (Get-FakeBoardItem 60).status | Should -Be 'Shipped' -Because (Get-JourneyStory 60)
+            @(Get-FakeCommentHeadings 60) | Should -Be @('🤖⏹ Closed without a merge')
+            (Get-FakeBoardItem 61).status | Should -Be 'Review'
+            @(Get-FakeComments 62) | Should -BeNullOrEmpty
+            # Asked over REST with the filter; no call lists the whole board.
+            $listing = @($global:FakeGitHub.Calls | Where-Object { $_ -match 'projectsV2/\d+/items' })
+            $listing.Count | Should -Be 1
+            [uri]::UnescapeDataString($listing[0]) | Should -Match 'q=repo:octo/sandbox is:issue is:closed -status:Shipped'
+            @($global:FakeGitHub.CardReads) | Should -Be @(60)
+            Assert-JourneyClean
+        }
+
+        It 'does nothing on the board for a closed issue whose card is archived' {
+            Set-JourneyBoard
+            # Left at a state label: the label half finds it, its labels are cleared, its card is left alone.
+            Add-FakeIssue -Number 63 -Title 'Greet the visitor by name' -Labels @('agent:reviewing')
+            Add-FakeBoardItem -Issue 63 -Status 'Review' -Archived
+            Close-FakeIssue -Number 63
+            # No state label: the board half lists it, and drops it for its archived card.
+            Add-FakeIssue -Number 64 -Title 'Greet the visitor in French'
+            Add-FakeBoardItem -Issue 64 -Status 'Review' -Archived
+            Close-FakeIssue -Number 64
+
+            $null = Invoke-Reconciliation
+
+            Get-FakeStateLabel 63 | Should -BeNullOrEmpty -Because (Get-JourneyStory 63)
+            @(Get-FakeCommentHeadings 63) | Should -Be @('🤖⏹ Closed without a merge')
+            @(Get-FakeComments 64) | Should -BeNullOrEmpty -Because (Get-JourneyStory 64)
+            foreach ($n in 63, 64) {
+                $item = Get-FakeBoardItem $n
+                $item.status | Should -Be 'Review' -Because 'an archived card is never moved'
+                $item.archived_at | Should -Not -BeNullOrEmpty -Because 'an archived card is never restored'
+            }
+            @($global:FakeGitHub.Calls | Where-Object { $_ -like 'gh project item-edit *' -or $_ -like 'gh project item-add *' }) | Should -BeNullOrEmpty
+            Assert-JourneyClean
+        }
+
+        It 'repairs a labelled closed issue and completes the pass when every board read fails' {
+            Set-JourneyBoard
+            Add-FakeIssue -Number 65 -Title 'Greet the visitor by name' -Labels @('agent:reviewing')
+            Add-FakeBoardItem -Issue 65 -Status 'Review'
+            Close-FakeIssue -Number 65
+            $global:FakeGitHub.RefuseBoard = $true
+
+            { $null = Invoke-Reconciliation } | Should -Not -Throw
+
+            # The label half still clears it; its lane move is skipped, as the board cannot be read.
+            Get-FakeStateLabel 65 | Should -BeNullOrEmpty -Because (Get-JourneyStory 65)
+            @(Get-FakeCommentHeadings 65) | Should -Be @('🤖⏹ Closed without a merge')
+            (Get-FakeBoardItem 65).status | Should -Be 'Review'
+            @($global:FakeGitHub.Calls | Where-Object { $_ -like 'gh project item-edit *' -or $_ -like 'gh project item-add *' }) | Should -BeNullOrEmpty
+            Assert-JourneyClean
+        }
+    }
+
     It 'restarts refine, never implement, for a split parent a run left at agent:refining' {
         $stuckAfter = Get-OrchestratorSetting -Name StuckAfterMinutes
         $body = New-PlannedIssueBody -Number 94 -State @{ children = @(95, 96, 97) }
@@ -481,6 +553,95 @@ Describe 'Recovery journey' {
         Assert-JourneyClean
     }
 
+    It 'takes up an owner reply at <Label> whose run failed before it was read: <Ends>' -ForEach @(
+        @{ Label = 'human:decision'; Ends = 'refine restarts'; Asked = '🤖⏸ Needs your decision — 2 question(s) before this can be built:'
+           Reply = '1A'; Route = 'restart'; After = $null; Last = '· restarting refine (owner reply)' }
+        @{ Label = 'agent:failed'; Ends = 'implement restarts'; Asked = '🤖❌ Failed — needs you'
+           Reply = 'I fixed the fixture — try again.'; Route = 'restart'; After = 'agent:backlog'; Last = '· restarting from implement (owner reply)' }
+        @{ Label = 'human:approval'; Ends = 'a revision is queued'; Asked = '🤖⏸ Held for your approval'
+           Reply = 'Rename the row.'; Route = 'revise'; After = 'agent:backlog'; Last = '· revision queued at agent:backlog — the implement run will pick up the owner''s change request' }
+    ) {
+        $stuckAfter = Get-OrchestratorSetting -Name StuckAfterMinutes
+        $n  = 70
+        $pr = 0
+        switch ($Label) {
+            'human:decision' { Add-FakeIssue -Number $n -Body (New-WaitingIssueBody -Number $n -State @{ questions_asked_at = (Get-Date).ToUniversalTime().AddHours(-3).ToString('o') }) -Labels @($Label) }
+            'agent:failed'   { Add-FakeIssue -Number $n -Body (New-PlannedIssueBody -Number $n) -Labels @($Label) }
+            'human:approval' { $pr = (Add-HeldPullRequest -Repo $script:repo -Number $n -Title 'Name the journeys' -Row '| Journey | A test that follows an issue |').Number }
+        }
+        Add-FakeComment -Issue $n -Body $Asked
+        # The owner replies — on the pull request at human:approval — and GitHub fails that run before the reply is read.
+        if ($pr) { Add-FakePrComment -PR $pr -Body $Reply } else { Add-FakeComment -Issue $n -Body $Reply }
+        Set-FakeGhFailure -Match "issues/$n --jq .*association" -Times 3
+        { Invoke-Orchestration -IssueNumber $n -From comment -PRNumber $pr } | Should -Throw '*Could not read the author*'
+        Get-FakeStateLabel $n | Should -Be $Label
+
+        # Nothing answered it: once quiet past the stuck time, the pass starts the route the reply would have started.
+        Set-FakeCommentsIdle -Number $n -Minutes ($stuckAfter + 5)
+        if ($pr) { Set-FakeCommentsIdle -Number $pr -Minutes ($stuckAfter + 1) }
+        $acted = @(Invoke-Reconciliation)
+
+        @($acted | Where-Object Number -eq $n).Action | Should -Be "picked-up:$Route" -Because (Get-JourneyStory $n)
+        if ($After) { Get-FakeStateLabel $n | Should -Be $After } else { Get-FakeStateLabel $n | Should -BeNullOrEmpty }
+        @(Get-FakeCommentHeadings $n)[-1] | Should -Be $Last
+        @(Get-FakeDispatches | Where-Object { $_.Stage -eq 'refine' -and $_.Issue -eq $n }).Count | Should -Be $(if ($Label -eq 'human:decision') { 1 } else { 0 })
+        Assert-JourneyClean
+    }
+
+    It 'hands an owner reply it took up the allowed number of times to the owner on agent:failed, with a message' {
+        $stuckAfter = Get-OrchestratorSetting -Name StuckAfterMinutes
+        $cap        = Get-OrchestratorSetting -Name MaxReconcile
+        Add-FakeIssue -Number 73 -Body (New-WaitingIssueBody -Number 73) -Labels @('human:decision')
+        Add-FakeComment -Issue 73 -Body '🤖⏸ Needs your decision — 2 question(s) before this can be built:'
+        Add-FakeComment -Issue 73 -Body '1A'
+        Set-FakeCommentsIdle -Number 73 -Minutes ($stuckAfter + 1)
+        $replyAt = (Get-FakeComments 73)[-1].CreatedAt
+        (Get-FakeIssue 73).Body = New-WaitingIssueBody -Number 73 -State @{ reconcile_count = $cap; reconciled_from = 'human:decision'; reconciled_reply = $replyAt }
+
+        $acted = @(Invoke-Reconciliation)
+
+        $acted.Action | Should -Be @('gave-up') -Because (Get-JourneyStory 73)
+        Get-FakeStateLabel 73 | Should -Be 'agent:failed'
+        @(Get-FakeCommentHeadings 73)[-1] | Should -Be '🤖❌ Your reply at **human:decision** could not be taken up — needs you'
+        (Get-FakeComments 73)[-1].Body | Should -Match "started its route $cap time\(s\)"
+        Get-FakeDispatches | Should -BeNullOrEmpty
+        Assert-JourneyClean
+    }
+
+    It 'goes on to the next issue when one issue of the pass fails' {
+        $stuckAfter = Get-OrchestratorSetting -Name StuckAfterMinutes
+        foreach ($n in 41, 42) {
+            Add-FakeIssue -Number $n -Body (New-PlannedIssueBody -Number $n -Unplanned) -Labels @('agent:refining') -IdleMinutes ($stuckAfter + 1)
+        }
+        Set-FakeGhFailure -Match 'PATCH repos/.*/issues/41 ' -Times 3
+
+        $acted = @(Invoke-Reconciliation)
+
+        @($acted | Where-Object Number -eq 41).Action | Should -Be 'failed' -Because (Get-JourneyStory 41)
+        Get-FakeStateLabel 41 | Should -Be 'agent:refining'
+        @($acted | Where-Object Number -eq 42).Action | Should -Be 're-entered:refine' -Because (Get-JourneyStory 42)
+        @(Get-FakeDispatches | ForEach-Object { "$($_.Stage) $($_.Issue)" }) | Should -Be @('refine 42')
+        Assert-JourneyClean
+    }
+
+    It 'goes on with the pass when a paused issue fails to resume' {
+        $stuckAfter = Get-OrchestratorSetting -Name StuckAfterMinutes
+        $past = @{ paused_until = (Get-Date).ToUniversalTime().AddMinutes(-5).ToString('o') }
+        foreach ($n in 44, 45) {
+            Add-FakeIssue -Number $n -Body (New-PlannedIssueBody -Number $n -State $past) -Labels @('agent:paused')
+        }
+        Add-FakeIssue -Number 46 -Body (New-PlannedIssueBody -Number 46 -Unplanned) -Labels @('agent:refining') -IdleMinutes ($stuckAfter + 1)
+        Set-FakeGhFailure -Match 'DELETE repos/.*/issues/44/labels' -Times 3
+
+        $acted = @(Invoke-Reconciliation)
+
+        Get-FakeStateLabel 44 | Should -Be 'agent:paused' -Because (Get-JourneyStory 44)
+        Get-FakeStateLabel 45 | Should -Be 'agent:backlog' -Because (Get-JourneyStory 45)
+        # The stuck rows are still reached; #45's resume queued an implement run, so the in-flight #46 waits for it.
+        @($acted | Where-Object Number -eq 46).Action | Should -Be 'deferred' -Because (Get-JourneyStory 46)
+        Assert-JourneyClean
+    }
+
     It 'pauses an issue on a spent usage allowance until the time the engine names, never longer than the longest pause' {
         $longest = Get-OrchestratorSetting -Name MaxPauseHours
         $before  = (Get-Date).ToUniversalTime()
@@ -557,20 +718,22 @@ Describe 'Recovery journey' {
         Assert-JourneyClean
     }
 
-    It 'pauses an issue the owner holds, or one that failed, when a comment comes in while the allowance is spent' {
+    It 'pauses an issue the owner holds, one that waits on decisions, or one that failed, when a comment comes in while the allowance is spent' {
         Add-FakeIssue -Number 70 -Title 'Greet the visitor by name' -Body (New-PlannedIssueBody -Number 70) -Labels @('human:approval')
         Add-FakeComment -Issue 70 -Body 'Please also greet by title.'
         Add-FakeIssue -Number 71 -Title 'Greet the visitor by title' -Body (New-PlannedIssueBody -Number 71) -Labels @('agent:failed')
         Add-FakeComment -Issue 71 -Body 'Try again.'
+        Add-FakeIssue -Number 72 -Title 'Greet the visitor in Dutch' -Body (New-WaitingIssueBody -Number 72) -Labels @('human:decision')
+        Add-FakeComment -Issue 72 -Body 'ok'
 
-        foreach ($n in 70, 71) {
+        foreach ($n in 70, 71, 72) {
             Add-EngineResult -Task EngineCheck -Outcome usage_limit
             $null = Invoke-Orchestration -IssueNumber $n -From comment
             Assert-Paused $n -LastCall EngineCheck
         }
         # The owner's hold is kept for ship.
         (Get-CarrierState 70).approval_required | Should -BeTrue
-        @(Get-FakeEngineCalls).Task | Should -Be @('EngineCheck', 'EngineCheck')
+        @(Get-FakeEngineCalls).Task | Should -Be @('EngineCheck', 'EngineCheck', 'EngineCheck')
         Get-FakeDispatches | Should -BeNullOrEmpty
         Assert-JourneyClean
     }
@@ -710,11 +873,11 @@ Describe 'Recovery journey' {
 
     It 'never sends a planned issue back to refine when its body cannot be read during a restart' {
         Add-FakeIssue -Number 81 -Title 'Describe the decisions' -Body (New-PlannedIssueBody -Number 81) -Labels @('agent:failed')
-        Set-FakeGhFailure -Match 'issue view 81 .*--json body' -Times 3
+        Set-FakeGhFailure -Match 'issues/81 --jq .*title' -Times 3
         $body = (Get-FakeIssue 81).Body
 
         # orchestrator.ps1 retry calls Restart-Issue; GitHub fails the body read on every attempt.
-        { Restart-Issue -IssueNumber 81 -Reason 'retry requested' } | Should -Throw '*Could not read the body of issue #81*after 3 attempts:*HTTP 503*'
+        { Restart-Issue -IssueNumber 81 -Reason 'retry requested' } | Should -Throw '*Could not read issue #81 (body:*after 3 attempts:*HTTP 503*'
 
         Get-FakeStateLabel 81 | Should -Be 'agent:failed' -Because (Get-JourneyStory 81)
         (Get-FakeIssue 81).Body | Should -Be $body

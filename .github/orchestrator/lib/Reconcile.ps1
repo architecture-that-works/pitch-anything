@@ -13,8 +13,10 @@
     What counts as stuck is read from $StateLabels (lib/Config.ps1), not decided
     here: a label whose Holder is 'agent' means the orchestrator owes progress, so an
     issue sitting on one with nothing happening is stale. A label held by a human
-    — human:decision, human:approval, agent:failed — is never touched, however long
-    it waits. That is the whole point of those states.
+    — human:decision, human:approval, agent:failed — is never touched while it really
+    waits on the owner, however long it waits. That is the whole point of those states.
+    Only an owner reply that nothing answered, quiet past the grace period, is taken up
+    again, with the route that reply would have started (Invoke-PickUpRow, #655).
 
     Liveness is judged from the issue, not from the Actions API. A live run posts
     `·` progress comments as it works (branch checked out, exploring, writing,
@@ -36,7 +38,9 @@
     parent split into child issues (agent:split) once its last child is closed (#523).
 
     The implement queue's pick, Get-NextQueuedIssue, lives here too: the drain and the
-    implement job ask it which issue is next.
+    implement job ask it which issue is next. When an issue closes, the issue-closed job
+    starts that queue once if the close freed an agent:backlog issue it blocked
+    (Start-UnblockedQueue, #652), so a freed issue does not wait for the recovery pass.
 
     A closed issue is never re-entered. One closed without a merged pull request ends
     with no state label, in the Shipped lane, with one close note (Complete-ClosedIssue,
@@ -208,8 +212,7 @@ function Restart-FailedIssue {
     $notesBlock = $plan.NotesBlock
 
     if ($plan.Route -eq 'decide') {
-        Set-AgentState -IssueNumber $IssueNumber -Label 'human:decision'
-        Add-Comment -Number $IssueNumber -Body ("🤖⏸ Needs your decision — this issue failed again after refine was already triggered from agent:failed, so it is not restarted.`n`n" +
+        Submit-OwnerHandover -IssueNumber $IssueNumber -Label 'human:decision' -Body ("🤖⏸ Needs your decision — this issue failed again after refine was already triggered from agent:failed, so it is not restarted.`n`n" +
             "Error notes:`n`n$notesBlock`n`nComment on this issue with what should change; your comment starts refine again.")
         Write-Log "⏸ Issue #$IssueNumber failed again after a re-entry from agent:failed — waiting on the owner." -Color Yellow
         return ''
@@ -239,6 +242,26 @@ function Start-ImplementRun {
     }
     Add-Comment -Number $IssueNumber -Body "· re-dispatching implement$(Format-ReasonSuffix -Reason $Reason)"
     return 'implement'
+}
+
+# The revise route: the owner's change request on a pull request held at human:approval.
+# The comment router calls it for an owner comment, and the recovery pass for a reply
+# nothing answered. The pull request is found by the branch rule (Get-IssuePR), not the
+# title: a renamed issue still finds the PR that pr-resolve routed its feedback from.
+# Queued at agent:backlog: its label event starts the implement run, and the hold moves
+# into the carrier (approval_required), so ship holds the PR again. A pending run the
+# queue replaces leaves the issue at agent:backlog, where the drain picks it up (#518).
+# Returns $true when the revision was queued, $false when the issue has no open PR.
+function Start-Revision {
+    param([Parameter(Mandatory)][int]$IssueNumber)
+
+    if ((Get-IssuePR -IssueNumber $IssueNumber) -eq 0) {
+        Add-Comment -Number $IssueNumber -Body "· no open PR found for this issue — comment noted, but no revision started"
+        return $false
+    }
+    Set-AgentState -IssueNumber $IssueNumber -Label 'agent:backlog'
+    Add-Comment -Number $IssueNumber -Body "· revision queued at agent:backlog — the implement run will pick up the owner's change request"
+    return $true
 }
 
 # ── A closed issue (#522) ─────────────────────────────────────────────────────
@@ -416,12 +439,13 @@ function Close-WithoutMerge {
 }
 
 # The closed issues reconciliation repairs: every closed issue that carries a state
-# label (one REST list per label of $StateLabels), and every issue on the board outside
-# Shipped that is not among -OpenNumbers. Complete-ClosedIssue reads each again and
-# decides; an issue it repaired drops out of these lists, so the pass converges.
+# label (one REST list per label of $StateLabels), and every closed issue of this
+# repository whose card rests outside Shipped (one REST listing of the board,
+# Get-ClosedStrayBoardItems, its archived cards and non-issues dropped). A board listing
+# that fails is skipped (warned) and the label half still stands. Complete-ClosedIssue
+# reads each again and decides; an issue it repaired drops out of these lists, so the
+# pass converges.
 function Get-ClosedStrayIssue {
-    param([int[]]$OpenNumbers = @())
-
     $found = [System.Collections.Generic.SortedSet[int]]::new()
     foreach ($label in $StateLabels.Keys) {
         $raw = gh api --paginate "repos/$KanbanRepo/issues?state=closed&labels=$([uri]::EscapeDataString($label))&per_page=100" `
@@ -430,13 +454,9 @@ function Get-ClosedStrayIssue {
         foreach ($n in @($raw -split '\r?\n' | ForEach-Object { $_.Trim() } | Where-Object { $_ -match '^\d+$' })) { $null = $found.Add([int]$n) }
     }
     if ((Get-BoardSettings).ProjectNumber -gt 0) {
-        foreach ($item in @(Get-AllProjectItems | Where-Object { $_ })) {
-            $content = $item.content
-            if (-not $content -or $content.repository -ne $KanbanRepo -or -not $content.number) { continue }
-            if ($content.PSObject.Properties['type'] -and "$($content.type)" -ne 'Issue') { continue }
-            if ($item.PSObject.Properties['status'] -and "$($item.status)" -eq 'Shipped') { continue }
-            if ($OpenNumbers -contains [int]$content.number) { continue }
-            $null = $found.Add([int]$content.number)
+        $items = Get-ClosedStrayBoardItems
+        if ($null -ne $items) {
+            foreach ($n in @(Select-ClosedStrayNumber -Items @($items))) { $null = $found.Add([int]$n) }
         }
     }
     return @($found)
@@ -447,9 +467,9 @@ function Get-ClosedStrayIssue {
 # issues whose feature branch merged are read once, and only when there is a stray. One
 # issue that fails is logged and does not stop the others. Returns the rows it acted on.
 function Repair-ClosedIssues {
-    param([object[]]$OpenRows = @(), [switch]$WhatIf)
+    param([switch]$WhatIf)
 
-    $stray = @(Get-ClosedStrayIssue -OpenNumbers @($OpenRows | ForEach-Object { [int]$_.Number }))
+    $stray = @(Get-ClosedStrayIssue)
     if ($stray.Count -eq 0) { return }
     $merged = @(Get-MergedFeatureIssues)
     foreach ($n in @(Select-UnmergedStray -Stray $stray -Merged $merged)) {
@@ -610,7 +630,10 @@ function Send-CancelledRunSignal {
 # Verdicts:
 #   split   a parent tracked by its child issues (Recovery 'children') — never re-entered
 #           or counted; Close-SplitParent closes it once every child is closed
-#   held    a human owes the next move — never touched, however long it waits
+#   held    a human owes the next move, touched inside the grace period — not read
+#   pickup  a human-held label quiet past the grace period: its comments are read, and
+#           only an owner reply nothing answered is taken up again (Invoke-PickUpRow);
+#           an issue that really waits on the owner is never touched, however long it waits
 #   done    terminal (agent:shipped) — nothing is owed
 #   paused  the usage-limit path owns it; Resume-PausedIssues decides when it is due
 #   blocked an agent:backlog issue with an open "blocked by" issue — its build waits; never
@@ -661,7 +684,7 @@ function Get-StuckVerdict {
     $recovery = if ($label) { $StateLabels[$label].Recovery } else { 'restart' }
 
     $verdict = if     ($recovery -eq 'children')  { 'split'  }
-               elseif ($holder -eq 'human')       { 'held'   }
+               elseif ($holder -eq 'human')       { if ($idle -lt $StuckAfterMinutes) { 'held' } else { 'pickup' } }
                elseif ($holder -eq 'none')        { 'done'   }
                elseif ($recovery -eq 'resume')    { 'paused' }
                elseif ($label -eq 'agent:backlog' -and (Test-IssueBlocked -Summary ([pscustomobject]@{ blocked_by = $BlockedBy }))) { 'blocked' }
@@ -682,22 +705,34 @@ function Get-StuckVerdict {
 
 # Decision: how many times this issue has been reconciled at its current state. The count
 # lives in the carrier beside the attempt history, and resets whenever the issue
-# reaches a different state — progress, however small, earns a fresh budget.
+# reaches a different state — progress, however small, earns a fresh budget. A pick-up
+# counts per owner reply (-Reply, its time): the count starts again for a different
+# reply, since an answered reply is progress. A carrier without reconciled_reply (from
+# before #655) reads as 0 for any reply.
 function Get-ReconcileCount {
-    param([pscustomobject]$State, [string]$Label)
+    param([pscustomobject]$State, [string]$Label, [object]$Reply = $null)
     if (-not $State) { return 0 }
-    $at = if ($State.PSObject.Properties['reconciled_from']) { "$($State.reconciled_from)" } else { '' }
-    if ($at -ne $Label) { return 0 }
+    if ($Reply) {
+        $was = if ($State.PSObject.Properties['reconciled_reply']) { $State.reconciled_reply } else { $null }
+        if (-not $was -or (ConvertTo-UtcTime -Value $was) -ne (ConvertTo-UtcTime -Value $Reply)) { return 0 }
+    } else {
+        $at = if ($State.PSObject.Properties['reconciled_from']) { "$($State.reconciled_from)" } else { '' }
+        if ($at -ne $Label) { return 0 }
+    }
     if ($State.PSObject.Properties['reconcile_count']) { return [int]$State.reconcile_count }
     return 0
 }
 
+# Records the count in the carrier: the state it was counted at, and the reply it was
+# counted for ('' for a stuck state).
 function Set-ReconcileCount {
-    param([int]$IssueNumber, [pscustomobject]$State, [string]$Label, [int]$Count)
+    param([int]$IssueNumber, [pscustomobject]$State, [string]$Label, [int]$Count, [object]$Reply = $null)
     if (-not $State) { return }
-    $State | Add-Member -NotePropertyName reconcile_count -NotePropertyValue $Count -Force
-    $State | Add-Member -NotePropertyName reconciled_from -NotePropertyValue $Label -Force
-    $State | Add-Member -NotePropertyName reconciled_at   -NotePropertyValue ((Get-Date).ToUniversalTime().ToString('o')) -Force
+    $replyAt = if ($Reply) { (ConvertTo-UtcTime -Value $Reply).ToString('o') } else { '' }
+    $State | Add-Member -NotePropertyName reconcile_count  -NotePropertyValue $Count -Force
+    $State | Add-Member -NotePropertyName reconciled_from  -NotePropertyValue $Label -Force
+    $State | Add-Member -NotePropertyName reconciled_reply -NotePropertyValue $replyAt -Force
+    $State | Add-Member -NotePropertyName reconciled_at    -NotePropertyValue ((Get-Date).ToUniversalTime().ToString('o')) -Force
     Set-PlanningState -IssueNumber $IssueNumber -State $State
 }
 
@@ -751,8 +786,10 @@ function Invoke-ReconcilePass {
     }
 
     # agent:paused has its own time gate (the engine's reported reset time), which
-    # Resume-PausedIssues owns. The hourly check only decides that it should run.
-    Invoke-PausedResume -Rows $rows -ResumePaused:$ResumePaused -WhatIf:$WhatIf
+    # Resume-PausedIssues owns. The hourly check only decides that it should run. A
+    # failure there leaves the re-entries below standing.
+    try { Invoke-PausedResume -Rows $rows -ResumePaused:$ResumePaused -WhatIf:$WhatIf }
+    catch { Write-Log "  ⚠️ Could not resume the paused issues this pass: $($_.Exception.Message)" -Color Yellow }
 
     $acted = [System.Collections.Generic.List[pscustomobject]]::new()
 
@@ -765,14 +802,24 @@ function Invoke-ReconcilePass {
     $stuck = @($rows | Where-Object { $_.Verdict -eq 'stuck' })
     $busy  = Get-PassBusy -Stuck $stuck
 
-    foreach ($row in $stuck) {
-        foreach ($done in @(Invoke-StuckRow -Row $row -Busy $busy -MaxReconcile $MaxReconcile -WhatIf:$WhatIf)) { $acted.Add($done) }
+    # The stuck rows, then the held rows quiet past the grace period. Each in its own
+    # catch: one issue that fails is logged, recorded on its row, and does not stop the others.
+    foreach ($row in @($stuck) + @($rows | Where-Object { $_.Verdict -eq 'pickup' })) {
+        $done = try {
+            if ($row.Verdict -eq 'stuck') { Invoke-StuckRow -Row $row -Busy $busy -MaxReconcile $MaxReconcile -WhatIf:$WhatIf }
+            else { Invoke-PickUpRow -Row $row -MaxReconcile $MaxReconcile -StuckAfterMinutes $StuckAfterMinutes -WhatIf:$WhatIf }
+        } catch {
+            Write-Log "  ⚠️ #$($row.Number) $($row.Label) — not handled this pass: $($_.Exception.Message)" -Color Yellow
+            $row | Add-Member -NotePropertyName Action -NotePropertyValue 'failed' -Force
+            $row
+        }
+        foreach ($d in @($done | Where-Object { $_ })) { $acted.Add($d) }
     }
 
     # Closed issues still carrying a state label or resting outside Shipped (#522). A
     # failed read here leaves the open issues' work above standing.
     $closed = @()
-    try { $closed = @(Repair-ClosedIssues -OpenRows $rows -WhatIf:$WhatIf) }
+    try { $closed = @(Repair-ClosedIssues -WhatIf:$WhatIf) }
     catch { Write-Log "  ⚠️ Could not repair the closed issues this pass: $($_.Exception.Message)" -Color Yellow }
     foreach ($row in $closed) { $acted.Add($row) }
 
@@ -864,14 +911,16 @@ function Invoke-StuckRow {
 # under -WhatIf (Action 'would-give-up' past -MaxReconcile, else 'would-<recovery>'),
 # else 'give-up' past the cap (Action 'gave-up') or 're-enter'. The -WhatIf report is
 # decided before the cap is applied, so it names the decision the real pass would take —
-# including giving up — rather than always predicting a re-entry.
+# including giving up — rather than always predicting a re-entry. -Reply is the time of
+# the unanswered owner reply a pick-up row takes up: counted per reply, reported as
+# 'would-pick-up'.
 function Get-StuckRowAction {
-    param([object]$Row, [object]$State, $MaxReconcile, [bool]$WhatIf)
+    param([object]$Row, [object]$State, $MaxReconcile, [bool]$WhatIf, [object]$Reply = $null)
 
-    $count  = (Get-ReconcileCount -State $State -Label $Row.Label) + 1
-    $reason = "no activity for $($Row.IdleMinutes) min at $($Row.Label)"
+    $count  = (Get-ReconcileCount -State $State -Label $Row.Label -Reply $Reply) + 1
+    $reason = if ($Reply) { "owner reply" } else { "no activity for $($Row.IdleMinutes) min at $($Row.Label)" }
     if ($WhatIf) {
-        $would = if ($count -gt $MaxReconcile) { 'would-give-up' } else { "would-$($Row.Recovery)" }
+        $would = if ($count -gt $MaxReconcile) { 'would-give-up' } elseif ($Reply) { 'would-pick-up' } else { "would-$($Row.Recovery)" }
         return [pscustomobject]@{ Count = $count; Kind = 'report'; Action = $would; Reason = $reason }
     }
     if ($count -gt $MaxReconcile) {
@@ -900,8 +949,8 @@ function Invoke-StuckRowReEntry {
         # the orchestrator cannot move is the owner's call, not something to re-queue
         # on the hour forever.
         Set-AgentFailedState -IssueNumber $Row.Number -FailedAt $Row.Label `
-            -Reason "Reconciliation gave up after $MaxReconcile attempts at $($Row.Label)."
-        Add-Comment -Number $Row.Number -Body ("🤖❌ Stuck at **$($Row.Label)** and re-entry is not working — needs you`n`n" +
+            -Reason "Reconciliation gave up after $MaxReconcile attempts at $($Row.Label)." `
+            -Body ("🤖❌ Stuck at **$($Row.Label)** and re-entry is not working — needs you`n`n" +
             "The orchestrator found this issue idle at ``$($Row.Label)`` and restarted it $MaxReconcile time(s); " +
             "each time it stalled there again. It has stopped retrying rather than re-queue every hour.`n`n" +
             "The **Attempts** section lists every attempt. Fix what you can hands-on, or comment with what " +
@@ -926,6 +975,96 @@ function Invoke-StuckRowReEntry {
         $Row | Add-Member -NotePropertyName Action -NotePropertyValue "re-entered:$entered" -Force
     } else {
         Write-Log "  ⚠️ #$($Row.Number) $($Row.Label) — could not re-enter; retrying next pass." -Color Yellow
+        $Row | Add-Member -NotePropertyName Action -NotePropertyValue 'dispatch-failed' -Force
+    }
+    return $Row
+}
+
+# ── An owner reply nothing answered (#655) ────────────────────────────────────
+# A run that fails on a GitHub call, or a runner that dies, between the owner's reply
+# and the orchestrator reading it leaves the issue at a label a person holds. The pass
+# reads such an issue once it is quiet past the grace period, and takes the reply up
+# with the route that reply would have started — never an issue that waits on the owner.
+
+# Decision: whether the owner's newest reply got no response — { Unanswered; ReplyAt }.
+# The newest owner entry is the latest of the owner's issue comments among -Comments
+# (Select-OwnerComments) and -Feedback, their feedback on the issue's pull request as
+# Select-PRFeedback gives it (an Approve is not feedback). It is unanswered when it is
+# older than -StuckAfterMinutes at -Now and no comment by the orchestrator
+# (Test-OrchestratorAuthor, with -AppSlug) follows it. An outsider's comment is neither
+# a reply nor a response. Read from the REST fields, never from the text. ReplyAt is the
+# reply's time, as UTC ISO text; $null with no reply.
+function Test-UnansweredReply {
+    param([object[]]$Comments = @(), [object[]]$Feedback = @(), [datetime]$Now, $StuckAfterMinutes, [string]$AppSlug = '')
+    $none  = [pscustomobject]@{ Unanswered = $false; ReplyAt = $null }
+    $owner = @(Join-OwnerFeedback -Owner @(Select-OwnerComments -Comments $Comments -AppSlug $AppSlug) -Feedback @($Feedback))
+    if ($owner.Count -eq 0) { return $none }
+    $replyAt = @($owner | ForEach-Object { ConvertTo-UtcTime -Value $_.created_at } | Sort-Object)[-1]
+    if (($Now.ToUniversalTime() - $replyAt).TotalMinutes -lt $StuckAfterMinutes) { return $none }
+    $answered = @($Comments | Where-Object {
+        (Test-OrchestratorAuthor -Login "$($_.login)" -Type "$($_.type)" -Association "$($_.association)" -Body "$($_.body)" -AppSlug $AppSlug) -and
+            (ConvertTo-UtcTime -Value $_.created_at) -ge $replyAt
+    })
+    if ($answered.Count -gt 0) { return $none }
+    return [pscustomobject]@{ Unanswered = $true; ReplyAt = $replyAt.ToString('o') }
+}
+
+# Decision: the route an owner's reply at -Label starts, as the comment router would —
+# 'revise' at human:approval (Start-Revision), else 'restart' (Restart-Issue).
+function Get-PickUpRoute {
+    param([string]$Label)
+    if ($Label -eq 'human:approval') { return 'revise' }
+    return 'restart'
+}
+
+# One held row of the pass, quiet past the grace period: its comments are read (and at
+# human:approval the feedback on its pull request). With no unanswered owner reply it is
+# left as it is and returns nothing. Otherwise it is reported (-WhatIf), handed to the
+# owner on agent:failed past -MaxReconcile tries at that reply, or counted and taken up
+# through the reply's route. Returns the row with its Action.
+function Invoke-PickUpRow {
+    param([object]$Row, $MaxReconcile, $StuckAfterMinutes, [switch]$WhatIf)
+
+    $route    = Get-PickUpRoute -Label $Row.Label
+    $comments = @(Read-IssueComments -IssueNumber $Row.Number)
+    $feedback = if ($route -eq 'revise') { @(Get-PRFeedback -IssueNumber $Row.Number) } else { @() }
+    $reply    = Test-UnansweredReply -Comments $comments -Feedback $feedback -Now ((Get-Date).ToUniversalTime()) `
+        -StuckAfterMinutes $StuckAfterMinutes -AppSlug (Get-AppSlug)
+    if (-not $reply.Unanswered) { return }
+
+    $state = Get-IssueState -IssueNumber $Row.Number
+    $plan  = Get-StuckRowAction -Row $Row -State $state -MaxReconcile $MaxReconcile -WhatIf $WhatIf.IsPresent -Reply $reply.ReplyAt
+    $count = $plan.Count
+
+    if ($plan.Kind -eq 'report') {
+        Write-Log "  [WhatIf] #$($Row.Number) $($Row.Label) — $($plan.Action): the owner's reply of $($reply.ReplyAt) is unanswered (attempt $count/$MaxReconcile)." -Color DarkGray
+        $Row | Add-Member -NotePropertyName Action -NotePropertyValue $plan.Action -Force
+        return $Row
+    }
+
+    if ($plan.Kind -eq 'give-up') {
+        Set-AgentFailedState -IssueNumber $Row.Number -FailedAt $Row.Label `
+            -Reason "Reconciliation gave up after $MaxReconcile attempts at the owner's reply at $($Row.Label)." `
+            -Body ("🤖❌ Your reply at **$($Row.Label)** could not be taken up — needs you`n`n" +
+                "The orchestrator found your comment of $($reply.ReplyAt) unanswered and started its route $MaxReconcile time(s); " +
+                "each time nothing came of it. It has stopped retrying rather than re-queue every hour.`n`n" +
+                "Fix what you can hands-on, or comment again — your comment starts a fresh round.")
+        Write-Log "  ⛔ #$($Row.Number) gave up on the owner's reply at $($Row.Label) after $MaxReconcile pick-up(s)." -Color Red
+        $Row | Add-Member -NotePropertyName Action -NotePropertyValue 'gave-up' -Force
+        return $Row
+    }
+
+    # Counted before acting, as a stuck row is: the route may fail the way the run did.
+    Set-ReconcileCount -IssueNumber $Row.Number -State $state -Label $Row.Label -Reply $reply.ReplyAt -Count $count
+    $entered = switch ($route) {
+        'revise'  { Start-Revision -IssueNumber $Row.Number }
+        'restart' { [bool](Restart-Issue -IssueNumber $Row.Number -Reason $plan.Reason) }
+    }
+    if ($entered) {
+        Write-Log "  ▶ #$($Row.Number) $($Row.Label) → the owner's unanswered reply taken up ($route, attempt $count/$MaxReconcile)." -Color Green
+        $Row | Add-Member -NotePropertyName Action -NotePropertyValue "picked-up:$route" -Force
+    } else {
+        Write-Log "  ⚠️ #$($Row.Number) $($Row.Label) — could not take the owner's reply up; retrying next pass." -Color Yellow
         $Row | Add-Member -NotePropertyName Action -NotePropertyValue 'dispatch-failed' -Force
     }
     return $Row
@@ -977,6 +1116,61 @@ function Select-LowestIssue {
     return [int]($numbers | Measure-Object -Minimum).Minimum
 }
 
+# The one dispatch of the implement queue: an implement run naming no issue (issue 0),
+# which the implement job resolves to the queue's pick (Get-NextQueuedIssue). Retried on
+# any failure (Invoke-GhRetry, logged as -Description); returns gh's output and leaves its
+# exit code in $LASTEXITCODE for the caller. The drain and the closed-issue queue start
+# (Start-UnblockedQueue) both call it.
+function Start-QueueRun {
+    param([string]$Description = 'dispatching the implement queue')
+    return Invoke-GhRetry -Description $Description -Block {
+        gh workflow run $OrchestratorConfig.OrchestratorWorkflow --repo $KanbanRepo `
+            --field stage=implement --field issue_number=0 2>&1 | Out-String
+    }
+}
+
+# ── A blocker closes ──────────────────────────────────────────────────────────
+
+# orchestrator.yml's issue-closed job, after clearing the closed issue and whatever that
+# step's outcome (#652): every blocker ends in a close — merged by hand or by the
+# orchestrator, closed by hand, or a split parent the recovery pass closed. When an open
+# agent:backlog issue that -IssueNumber blocked has no open blocker left, it starts the
+# implement queue once (Start-QueueRun, issue 0), however many issues came free: the
+# queue's pick takes the lowest-numbered one and the drain the rest. Returns 'started' or
+# 'nothing'. The read and the dispatch are each retried (Invoke-GhRetry); when one still
+# fails it throws with gh's last output verbatim, so the job ends red and the recovery
+# pass stays the fallback. It posts no comment, changes no label and spends none of any
+# issue's MaxReconcile budget.
+function Start-UnblockedQueue {
+    param([Parameter(Mandatory)][int]$IssueNumber)
+
+    $raw = Invoke-GhRetry -Description "listing the issues #$IssueNumber blocks" -Block { Get-BlockedIssueLines -IssueNumber $IssueNumber }
+    if ($LASTEXITCODE -ne 0) { throw "Could not list the issues #$IssueNumber blocks: $(($raw | Out-String).Trim())" }
+    if (-not (Test-QueueStartDue -Lines $raw)) {
+        Write-Log "#$IssueNumber freed no agent:backlog issue — nothing to start." -Color DarkGray
+        return 'nothing'
+    }
+
+    $out = Start-QueueRun
+    if ($LASTEXITCODE -ne 0) { throw "Could not start the implement queue: $(($out | Out-String).Trim())" }
+    Write-Log "#$IssueNumber closed and freed an agent:backlog issue — implement queue started." -Color Green
+    return 'started'
+}
+
+# Decision: whether the issues a closed issue blocked start the queue, from gh's JSON lines
+# -Lines ({n, s, l, b} each: number, state, label names, open-blocker count): $true when at
+# least one is open, at agent:backlog and has no open blocker (Test-IssueBlocked). One
+# answer however many came free — the queue is started once.
+function Test-QueueStartDue {
+    param([object]$Lines)
+    $rows = @(@($Lines) -split '\r?\n' | Where-Object { "$_".Trim().StartsWith('{') } | ForEach-Object { $_ | ConvertFrom-Json })
+    foreach ($row in $rows) {
+        if ("$($row.s)" -ne 'open' -or @($row.l) -notcontains 'agent:backlog') { continue }
+        if (-not (Test-IssueBlocked -Summary ([pscustomobject]@{ blocked_by = $row.b }))) { return $true }
+    }
+    return $false
+}
+
 # ── A split parent ────────────────────────────────────────────────────────────
 
 # A parent the plan split into child issues (agent:split, Recovery 'children') closes
@@ -986,7 +1180,8 @@ function Select-LowestIssue {
 # (#522): no pull request of its own merged, so it ends with no state label, in the Shipped
 # lane, with one close note whose reason names every child and how it closed. The note goes
 # out before the close and a retry posts no second one. Returns 'closed', 'waiting' (a child
-# is open), or under -WhatIf 'would-close' / 'waiting'. Throws when a child cannot be read.
+# is open), or under -WhatIf 'would-close' / 'waiting'. A child read that still fails after
+# its retries throws read_failed (Get-SplitChild, #656).
 function Close-SplitParent {
     param([Parameter(Mandatory)][int]$IssueNumber, [switch]$WhatIf)
 
@@ -1019,17 +1214,13 @@ function Get-SplitClose {
     return [pscustomobject]@{ Action = 'close'; Reason = ("split into child issues, and every child is now closed:`n" + ($lines -join "`n")) }
 }
 
-# A split parent with children: each child is read over REST, and the parent closed
-# through Close-WithoutMerge once every one is closed. Throws when a child cannot be read.
+# A split parent with children: each child is read over REST (Get-SplitChild), and the
+# parent closed through Close-WithoutMerge once every one is closed. A child read that
+# still fails after its retries throws read_failed.
 function Close-SplitWhenDone {
     param([int]$IssueNumber, [int[]]$Children, [switch]$WhatIf)
 
-    $read = foreach ($n in $Children) {
-        $raw = gh api "repos/$KanbanRepo/issues/$n" --jq '{state, state_reason, title}' 2>&1 | Out-String
-        if ($LASTEXITCODE -ne 0) { throw "Could not read child issue #$n of #${IssueNumber}: $($raw.Trim())" }
-        $child = $raw | ConvertFrom-Json
-        [pscustomobject]@{ Number = $n; State = "$($child.state)"; Reason = "$($child.state_reason)"; Title = "$($child.title)" }
-    }
+    $read = foreach ($n in $Children) { Get-SplitChild -IssueNumber $n -ParentNumber $IssueNumber }
     $plan = Get-SplitClose -Children @($read) -WhatIf $WhatIf.IsPresent
     if ($plan.Action -eq 'waiting') { return 'waiting' }
     if ($plan.Action -eq 'would-close') { return 'would-close' }
@@ -1052,6 +1243,14 @@ function Close-SplitWhenDone {
 # stops quietly — the pause resumes later. Still at agent:backlog: the run made no
 # progress, and dispatching again could loop forever, so it throws.
 #
+# -BuildOutcome is the build step's outcome (orchestrator.yml steps.build.outcome). The
+# drain runs on the job's second sign-in, so it first saves a build that outlasted the
+# first one (#665): when Get-SaveVerdict says 'save', the work is committed and pushed to
+# the feature branch (Save-OutlastedRound) and the issue restarted from it, or handed to
+# the owner past MaxReconcile (Invoke-SaveRestart). A restarted issue is back at
+# agent:backlog and drains on. A save that fails leaves the issue as it is: the queue and
+# the recovery pass still run, and the run then ends red naming the failed part.
+#
 # Its three GitHub calls — the queue's list, the dispatch and the recovery pass's list of
 # open issues — are each retried on any failure (Invoke-GhRetry, #630). When the queue's
 # list or the dispatch runs out of attempts, the drain comments on -ResolvedIssue
@@ -1059,14 +1258,25 @@ function Close-SplitWhenDone {
 # recovery pass's list runs out, it posts the same comment and the run stays green (#518).
 # A run posts at most one such comment.
 function Complete-ImplementRun {
-    param([Parameter(Mandatory)][int]$ResolvedIssue)
+    param(
+        [Parameter(Mandatory)][int]$ResolvedIssue,
+        [ValidateSet('success', 'failure', 'cancelled', 'skipped')][string]$BuildOutcome = 'success'
+    )
 
     $commented = $false
+    $saveError = ''
+    $drainError = $null
     try {
         $labels = @(Get-IssueLabel -IssueNumber $ResolvedIssue)
+        $restarted = $false
+        try { $restarted = Invoke-OutlastedSave -IssueNumber $ResolvedIssue -BuildOutcome $BuildOutcome -Labels $labels }
+        catch {
+            $saveError = $_.Exception.Message
+            Write-Log "  ❌ $saveError" -Color Red
+        }
         # Only an issue still at agent:backlog can be blocked-and-waiting: read its summary then.
         $blocked = $labels -contains 'agent:backlog' -and (Test-IssueBlocked -Summary (Get-IssueDependencySummary -IssueNumber $ResolvedIssue))
-        $branch = Get-DrainBranch -Labels $labels -Blocked $blocked
+        $branch = Get-DrainBranch -Labels $labels -Blocked $blocked -Restarted $restarted
         if ($branch -eq 'paused') {
             Write-Log ("Paused on the Claude usage limit — resumes on the next orchestrator run or the hourly check; " +
                 "pwsh -NoProfile -File .github/orchestrator/orchestrator.ps1 reconcile resumes it now.") -Color Yellow
@@ -1086,20 +1296,143 @@ function Complete-ImplementRun {
             return
         }
         Write-Log "#$next is next at agent:backlog — dispatching next drain run." -Color Cyan
-        $out = Invoke-GhRetry -Description 'dispatching the next implement run' -Block {
-            gh workflow run $OrchestratorConfig.OrchestratorWorkflow --repo $KanbanRepo `
-                --field stage=implement --field issue_number=0 2>&1 | Out-String
-        }
+        $out = Start-QueueRun -Description 'dispatching the next implement run'
         if ($LASTEXITCODE -ne 0) {
             $commented = Send-DrainFailure -IssueNumber $ResolvedIssue -Step dispatch -ErrorText ($out | Out-String)
             throw "Could not dispatch the next drain run: $(($out | Out-String).Trim())"
         }
+    } catch {
+        $drainError = $_
+        throw
     } finally {
         $failed = @(Invoke-Reconciliation -AfterRun | Where-Object { $_.PSObject.Properties['Failed'] -and $_.Failed })
         if ($failed.Count -gt 0 -and -not $commented) {
             $null = Send-DrainFailure -IssueNumber $ResolvedIssue -Step survey -ErrorText $failed[0].Error
         }
+        # The queue and the recovery pass ran: now the failed save ends the run red, unless
+        # another failure of the drain already does.
+        if ($saveError -and -not $drainError) { throw $saveError }
     }
+}
+
+# ── A build that outlasted its sign-in (#665) ─────────────────────────────────
+
+# Decision: whether the drain asks GitHub about the first sign-in at all — the build step
+# did not succeed (-BuildOutcome) and the issue still carries agent:implementing
+# (-Labels): a run that failed on a GitHub call leaves its label as it is, while any other
+# ending moved it. Otherwise nothing more is read.
+function Test-SaveProbeDue {
+    param([string]$BuildOutcome, [object[]]$Labels = @())
+    return $BuildOutcome -ne 'success' -and @($Labels) -contains 'agent:implementing'
+}
+
+# Decision: whether the drain saves the build's work — 'save' only when the probe is due
+# (Test-SaveProbeDue), GitHub refused the first sign-in with HTTP 401
+# (-FirstSignInRefused) and git holds work no push saved (-UnsavedWork), else 'none'. A
+# GitHub outage within the hour leaves agent:implementing too, but GitHub still accepts
+# the first token, so that run is left to the recovery pass as before.
+function Get-SaveVerdict {
+    param([string]$BuildOutcome, [object[]]$Labels = @(), [bool]$FirstSignInRefused, [bool]$UnsavedWork)
+    if (-not (Test-SaveProbeDue -BuildOutcome $BuildOutcome -Labels $Labels)) { return 'none' }
+    if ($FirstSignInRefused -and $UnsavedWork) { return 'save' }
+    return 'none'
+}
+
+# Decision: what follows a save, from the issue's carrier -State — { Count; Kind }. Count is
+# this restart (Get-ReconcileCount at agent:implementing + 1), the recovery pass's own
+# counter, so a save and a stuck re-entry share one budget. Kind is 're-enter' while Count
+# is within -MaxReconcile, 'give-up' past it.
+function Get-SaveRestart {
+    param([object]$State, [int]$MaxReconcile)
+    $count = (Get-ReconcileCount -State $State -Label 'agent:implementing') + 1
+    $kind  = if ($count -gt $MaxReconcile) { 'give-up' } else { 're-enter' }
+    return [pscustomobject]@{ Count = $count; Kind = $kind }
+}
+
+# Decision: the signal on an issue whose build was saved and goes on — 🤖, never 🤖❌
+# (Restart-FailedIssue reads those as a failed build's notes, and this is no failure). It
+# names the -Branch, the -Commit and restart -Count of -MaxReconcile.
+function Format-SaveComment {
+    param([string]$Branch, [string]$Commit, [int]$Count, [int]$MaxReconcile)
+    return ("🤖 Build outlasted its sign-in — work saved, the build goes on`n`n" +
+        "The build ran longer than its one-hour GitHub sign-in, so its last GitHub calls failed before its work was pushed. " +
+        "The run signed in again and saved that work on ``$Branch`` (commit ``$Commit``). " +
+        "The build goes on from there (restart $Count of $MaxReconcile).")
+}
+
+# Decision: the owner's message when the saves reached the cap — 🤖❌, naming -MaxReconcile,
+# the -Branch and the -Commit the work is on.
+function Format-SaveGiveUpComment {
+    param([string]$Branch, [string]$Commit, [int]$MaxReconcile)
+    return ("🤖❌ Build outlasted its sign-in again — needs you`n`n" +
+        "The build ran longer than its one-hour GitHub sign-in, and was saved and restarted $MaxReconcile time(s); " +
+        "each time it ran out of time again. Its work is on ``$Branch`` (commit ``$Commit``). " +
+        "It has stopped restarting rather than run out of time forever.`n`n" +
+        "Split the issue into smaller ones, or comment with what should change — your comment starts a fresh round from that branch.")
+}
+
+# The save at the start of the drain: decides from -BuildOutcome, -Labels, GitHub's answer
+# to the first token (FIRST_TOKEN, Test-SignInRefused) and git (Get-UnsavedWork), then
+# saves (Save-OutlastedRound, with GH_TOKEN, the second sign-in) and restarts or gives up
+# (Invoke-SaveRestart). Returns $true when the issue was restarted at agent:backlog. Throws,
+# naming the part that failed and quoting its output verbatim (Format-ErrorBlock).
+function Invoke-OutlastedSave {
+    param([int]$IssueNumber, [string]$BuildOutcome, [object[]]$Labels)
+
+    if (-not (Test-SaveProbeDue -BuildOutcome $BuildOutcome -Labels $Labels)) { return $false }
+    $refused = Test-SignInRefused -Token "$env:FIRST_TOKEN"
+    $work    = Get-UnsavedWork -IssueNumber $IssueNumber
+    if ((Get-SaveVerdict -BuildOutcome $BuildOutcome -Labels $Labels -FirstSignInRefused $refused -UnsavedWork $work.Unsaved) -ne 'save') {
+        Write-Log "#$IssueNumber's build ended $BuildOutcome at agent:implementing — nothing to save (first sign-in refused: $refused; unsaved work: $($work.Unsaved)); left to the recovery pass." -Color DarkGray
+        return $false
+    }
+
+    Write-Log "#$IssueNumber's build outlasted its sign-in — saving its work with the second sign-in." -Color Yellow
+    $saved = Invoke-SavePart -IssueNumber $IssueNumber -Part 'saving the work to the feature branch' -Block {
+        Save-OutlastedRound -IssueNumber $IssueNumber -Token "$env:GH_TOKEN"
+    }
+    if (-not $saved.Pushed) {
+        Write-Log "  #$IssueNumber — the save found nothing to commit or push; left to the recovery pass." -Color DarkGray
+        return $false
+    }
+    return Invoke-SavePart -IssueNumber $IssueNumber -Part 'restarting the issue' -Block {
+        Invoke-SaveRestart -IssueNumber $IssueNumber -Saved $saved
+    }
+}
+
+# Runs -Block, one part of the save; a failure throws naming -Part, with the error verbatim.
+function Invoke-SavePart {
+    param([int]$IssueNumber, [string]$Part, [scriptblock]$Block)
+    try { return (& $Block) }
+    catch {
+        throw "The save of #$IssueNumber's build that outlasted its sign-in failed at ${Part}:`n$(Format-ErrorBlock -Raw $_.Exception.Message)"
+    }
+}
+
+# After a save (-Saved, Save-OutlastedRound's result): counted and restarted through
+# Restart-Issue (agent:implementing → agent:backlog) with one 🤖 signal, or past
+# MaxReconcile handed to the owner on agent:failed. The count is recorded before the
+# restart, so a restart that crashes still spends it. Returns $true when restarted.
+function Invoke-SaveRestart {
+    param([int]$IssueNumber, [object]$Saved)
+
+    $max   = $OrchestratorConfig.MaxReconcile
+    $state = Get-IssueState -IssueNumber $IssueNumber
+    $plan  = Get-SaveRestart -State $state -MaxReconcile $max
+    if ($plan.Kind -eq 'give-up') {
+        Set-AgentFailedState -IssueNumber $IssueNumber -FailedAt 'implement' `
+            -Reason "The build outlasted its sign-in $max time(s); its work is on $($Saved.Branch)." `
+            -Body (Format-SaveGiveUpComment -Branch $Saved.Branch -Commit $Saved.Commit -MaxReconcile $max)
+        Write-Log "  ⛔ #$IssueNumber outlasted its sign-in past the cap of $max — handed to the owner." -Color Red
+        return $false
+    }
+
+    Set-ReconcileCount -IssueNumber $IssueNumber -State $state -Label 'agent:implementing' -Count $plan.Count
+    $entered = Restart-Issue -IssueNumber $IssueNumber -Reason 'the build outlasted its sign-in'
+    if (-not $entered) { throw "Restart-Issue could not re-enter issue #$IssueNumber." }
+    Add-Comment -Number $IssueNumber -Body (Format-SaveComment -Branch $Saved.Branch -Commit $Saved.Commit -Count $plan.Count -MaxReconcile $max)
+    Write-Log "  ▶ #$IssueNumber saved on $($Saved.Branch) and restarted ($($plan.Count)/$max)." -Color Green
+    return ($entered -eq 'implement')
 }
 
 # The drain's failure comment on -IssueNumber, best effort (Add-Comment logs a failed
@@ -1130,9 +1463,11 @@ function Format-DrainFailureComment {
 # Decision: what the drain does after a run, from the resolved issue's -Labels —
 # 'paused' (on the usage limit: stop quietly), 'no-progress' (still at agent:backlog),
 # 'blocked' (still at agent:backlog, waiting on open blockers: go on to the next pick) or 'drain'.
+# An issue the drain's save just put back at agent:backlog (-Restarted, #665) drains on.
 function Get-DrainBranch {
-    param([object[]]$Labels, [bool]$Blocked = $false)
+    param([object[]]$Labels, [bool]$Blocked = $false, [bool]$Restarted = $false)
     if (@($Labels) -contains 'agent:paused') { return 'paused' }
+    if ($Restarted) { return 'drain' }
     if (@($Labels) -contains 'agent:backlog') { if ($Blocked) { return 'blocked' } return 'no-progress' }
     return 'drain'
 }

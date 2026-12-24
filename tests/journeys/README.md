@@ -60,7 +60,7 @@ A journey enters only through a public entry point the workflow calls — the or
 workflow step calls itself: `Complete-HeldPR -PRNumber <n> -Branch <branch> -Merged <bool>`
 (orchestrator.yml `pr-closed`), `Start-ConflictRounds -MergedPR <n>` (orchestrator.yml `conflict-rounds`), and the
 hourly job's `Invoke-Reconciliation` and `Resume-PausedIssues` (orchestrator.yml `reconcile`), the drain
-step's `Complete-ImplementRun -ResolvedIssue <n>` (orchestrator.yml `implement`) and pr-closed's
+step's `Complete-ImplementRun -ResolvedIssue <n> -BuildOutcome <outcome>` (orchestrator.yml `implement`) and pr-closed's
 `Invoke-Reconciliation -AfterRun`. Time passes
 through the fakes, not a clock: Set-FakeIssueIdle puts an issue's last activity in the past,
 and a pause is seeded with its resume time (`New-PlannedIssueBody -State @{ paused_until = … }`). It
@@ -80,6 +80,9 @@ only what the owner sees.** The call is Pester's `InModuleScope Orchestrator -Pa
 table, and the row's data goes in through `-Parameters`, since the test file's variables are
 not seen inside the module. A row that reads the fake GitHub's in-memory state — an issue's
 comments, a comment it posts — starts the fakes with no repository, `Start-Journey -NoRepo`.
+A test that calls `Invoke-Orchestration` never starts with `-NoRepo`: it keeps a temporary
+repository, because the orchestrator resets the working tree it runs in to origin, and with
+`-NoRepo` that is the clone the tests run from.
 The engine call's table and the commit message's call the engine adapter the same way, at
 its seam against the stand-in CLI, because every journey replaces Invoke-EngineTask with the
 fake engine. Each outcome a table decides is also carried end to end by one journey case: the
@@ -118,7 +121,7 @@ the fake engine, for the engine adapter's own tables only.
   Close-FakeIssue is a person closing an issue by hand, with GitHub's close reason and the
   closer; Open-FakeIssue reopens it (a `reopened` event); Add-FakeMergedPullRequest states a
   pull request that merged before the journey began (#522).
-  `Add-FakeIssue -Estimate -Priority` puts the issue on the board with those fields; `issue
+  `Add-FakeIssue -Estimate -Priority` puts the issue on the board with those fields and states that board, as Set-JourneyBoard does; `issue
   create` opens an issue (an epic's children); Get-FakeDispatches reads the workflow dispatches
   as { Stage; Issue }. It holds the orchestrator's workflow runs: a dispatch and an
   `agent:backlog` label event each queue one, named as the workflow names it, and while a run of
@@ -127,8 +130,12 @@ the fake engine, for the engine adapter's own tables only.
   run not completed. `RefuseRuns` and `RefuseSurvey` make the runs listing and the open-issues
   listing fail. Set-FakeGhFailure makes the next N calls that match a pattern fail with an
   exit code and gh's message (`HTTP 503` by default) before they answer as usual, and every
-  Start-Sleep is recorded in `Sleeps`, never waited, so a retry's back-off costs no time. `RefuseRefineRead` makes refine's issue read (title, body and comments) fail,
-  while the body-only carrier read and the title and body reads still answer. A `gh` call it does not know fails the test and names the call.
+  Start-Sleep is recorded in `Sleeps`, never waited, so a retry's back-off costs no time; `-After`
+  lets that many matching calls answer first, so one body write among several can fail. Issues
+  and comments are read and written over REST only, and `BodyWrites` keeps every body write in
+  order. `RefuseGraphql` fails every GraphQL call — `gh issue`, `gh pr`, `gh project`, `gh repo
+  view`, `gh api graphql`, the board's included — while REST still answers: the App's GraphQL
+  limit used up. A `gh` call it does not know fails the test and names the call.
 - **The fake engine** replaces `Invoke-EngineTask` and replays what each Task is scripted to
   return, in order: an outcome, a reply, a checked answer (a call with a schema that finishes
   without one ends on `no_answer`, as the adapter's does; a spent allowance is the outcome
@@ -138,10 +145,17 @@ the fake engine, for the engine adapter's own tables only.
   Prompt, Tools and turn budget (MaxTurns). A Task with nothing scripted fails the test and
   names it.
 - **The fake repository** is a temporary git repository with a bare remote; git runs for real,
-  so the test asks the remote what was pushed. The stand-in full test command reports one exit
-  code per run (`Start-Journey -TestExit 1, 0`); Push-RemoteCommit pushes someone else's
-  commit; Sync-FakeRepo fetches every branch, as a workflow's full checkout does. New-CheckRepo
-  and Invoke-CheckScript give a check's table a repository of its own.
+  so the test asks the remote what was pushed. Each distinct starting repository — its files,
+  its branch, and whether this repository's own files are in it (`Start-Journey -Template`, the
+  project journeys) — is built once per run as an original, and every test gets its own copy
+  of the working tree and the remote, its `origin` pointing at its own remote, so no test sees
+  another's changes; the originals are removed when the process that built them exits. The
+  stand-in full test command reports one exit code per run (`Start-Journey -TestExit 1, 0`). It
+  runs inside the test's own process; one journey, the implement → review → ship happy path in
+  `Build.Tests.ps1`, keeps the real PowerShell process (`Start-Journey -RealTestProcess`), so
+  the command line the implement stage starts stays tested. Push-RemoteCommit pushes someone
+  else's commit; Sync-FakeRepo fetches every branch, as a workflow's full checkout does.
+  New-CheckRepo and Invoke-CheckScript give a check's table a repository of its own.
 - **The stand-in CLI** replaces `claude` for the engine adapter's own tables: it records each
   start's arguments and piped prompt and replays the lines and exit code each attempt prints; a
   retry's back-off is recorded, not waited. Get-CliUsageLimitText is the CLI's spent-allowance
@@ -253,10 +267,10 @@ dropped. A journey or table that covers one removes its line.
 | Pull requests are not issues in the hourly check's survey (`test_reconcile.py`) | Dropped: the fake's listing holds issues only; the filter is the `--jq` the orchestrator passes |
 | The rows of `$StateLabels`: every label has a holder, a recovery, `AllowedFrom` and `OnComment`; a disallowed transition throws (`test_reconcile.py`) | Dropped: a second copy of the table. `StateMachine.Tests.ps1` checks every transition the journeys cause against it |
 | The owner's `human:approval` on a new issue survives refine (`approval_required`) (`test_reconcile.py`) | A Refine journey starting from an owner-labelled issue, then a Held one |
-| A failing resume does not stop the run (`test_usage_limit.py`) | A Recovery journey once the fake GitHub can fail the resume's label change |
-| The answer check: an unusable model reply or a failed comment read posts `🤖⚠️ Could not check your reply`; no new reply calls no model; the `since` format (`test_refine.py`) | A Refine journey each; the `since` format is dropped — the fake reads it as GitHub does |
+| A failing resume does not stop the run (`test_usage_limit.py`) | The Recovery journey 'goes on with the pass when a paused issue fails to resume' |
+| The answer check: no new reply calls no model; the `since` format (`test_refine.py`) | A Refine journey; the `since` format is dropped — the fake reads it as GitHub does |
 | A held issue (planned, on `human:approval`) never re-enters refine; the attempt loop recovers on a second attempt (`test_refine.py`) | A Refine journey each |
-| An issue missing from the board is added and cached; an unreadable board adds nothing (`test_refine.py`) | A Refine journey on a board stated with Set-JourneyBoard |
+| An issue missing from the board is added and cached; an unreadable board adds nothing (`test_refine.py`) | A Refine journey on a board stated with Set-JourneyBoard; each issue's own card is read once per process (the fake records every read in `CardReads`), never the whole board, and an archived card (`Add-FakeBoardItem -Archived`) reads as not on the board — the `BoardCard` table and the Recovery journey's closed issues |
 | An unreadable author is untrusted (`test_trusted_author.py`) | A Refine journey once the fake GitHub can fail the association read |
 | The architect's file-count gate, the trivial impact, the section upsert, a failed analysis flagged and never reported as safe (`test_architect.py`) | A Refine journey with an analysis that fails; the gate and formatting are dropped as unit tests |
 | The epic's dedupe gate (shared key terms split, a covered requirement holds at `human:decision`, each owner choice), the planner note on a wide blast radius, zero children; key terms, out-of-scope overlap (`test_plan.py`) | A Refine journey each, and the `EpicSplit` table; the key-term and formatting helpers are dropped as unit tests — the epic journey shows the children's shape |

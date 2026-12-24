@@ -572,11 +572,12 @@ function Test-RunMayStart {
     $labels = @(Get-IssueLabel -IssueNumber $IssueNumber)
     # A closed issue is never refined, and never re-entered from agent:failed: the
     # re-entry would set agent:backlog on it and start the implement job (#430). The
-    # state is read over REST, like the labels, and only for a refine run.
+    # state is read over REST, like the labels, and only for a refine run — through the
+    # shared reader (Read-Issue), so a read that still fails after its retries throws
+    # read_failed and never reads as an open issue (#645).
     $state = ''
     if ($Run -eq 'refine') {
-        $state = "$(gh api "repos/$KanbanRepo/issues/$IssueNumber" --jq '.state' 2>$null)"
-        $global:LASTEXITCODE = 0
+        $state = (Read-Issue -IssueNumber $IssueNumber -What 'start rule').state
     }
     return Get-RunStartAnswer -Labels $labels -Run $Run -State $state
 }
@@ -629,16 +630,19 @@ function Get-RunStartLabels {
 #              fail   the round ends on agent:failed at once, no retry
 #              retry  an attempt is counted; a retry within MaxRetries
 #              rethrow  the run ends red as it is: no label, no attempt, no 🤖❌ comment —
-#                     a GitHub read that failed after its retries (read_failed, #635);
-#                     the hourly pass or the next event re-enters the issue
+#                     a GitHub read that failed after its retries (read_failed, #635), or
+#                     a body write, label write or required comment that did
+#                     (write_failed, #645), or an owner's reply the engine gave no checked
+#                     answer on (unchecked_reply, #655); the hourly pass or the next event
+#                     re-enters the issue
 #   Advice   for 'fail': what the orchestrator's 🤖❌ comment tells the owner to do. None
-#            when the stage already told the owner (its own 🤖❌ comment), so the
-#            orchestrator posts nothing more.
+#            when the stage writes its own message to the owner (OwnerMessage on the
+#            stop), which the agent:failed hand-over posts instead.
 #
 # A normal return carries the name on the returned object (.Outcome); an abnormal
 # end raises it with Stop-Stage, on the error's Data — Outcome, AttemptRecorded (the
-# stage already wrote the attempt to the carrier), ResumeAt (usage_limit) and
-# BeforeAgent. An error without Data.Outcome is 'failed', not recorded.
+# stage already wrote the attempt to the carrier), ResumeAt (usage_limit),
+# BeforeAgent and OwnerMessage. An error without Data.Outcome is 'failed', not recorded.
 #
 # BeforeAgent qualifies a 'failed' ending, with no outcome name of its own (#565): the
 # stage failed before its engine call started (Stop-Stage -BeforeAgent, or a caught
@@ -647,8 +651,9 @@ function Get-RunStartLabels {
 # before it; a repeat ends the round at once on agent:failed (Stop-RepeatedRound).
 $StageOutcomes = [ordered]@{
     done        = @{ Follows = 'next' }
-    # Plan held an epic on its dedupe question: the refine run's readiness gate fails on
-    # the open question and asks the owner (human:decision) — never a build.
+    # Plan held an epic on its dedupe question, or on a question still open before the
+    # split (#667): the refine run's readiness gate fails on the open question and asks
+    # the owner (human:decision) — never a build.
     held        = @{ Follows = 'next' }
     no_change   = @{ Follows = 'close' }
     closed      = @{ Follows = 'close' }
@@ -661,18 +666,29 @@ $StageOutcomes = [ordered]@{
     # A GitHub read (Invoke-GhRead) still failed after Invoke-GhRetry: nothing was read,
     # so nothing is decided — no label changes and the run ends red (#635).
     read_failed = @{ Follows = 'rethrow' }
+    # A body write or a comment that asks the owner something (Invoke-GhWrite) still failed
+    # after Invoke-GhRetry: nothing was saved or asked, so it ends exactly as read_failed (#645).
+    write_failed = @{ Follows = 'rethrow' }
+    # The answer check got no checked answer from the engine on the owner's reply (#655):
+    # nothing was judged, so no comment asks the owner to write again. The run ends red at
+    # agent:refining, where the recovery pass restarts it (up to MaxReconcile, then
+    # agent:failed with a message); a new owner comment starts it at once.
+    unchecked_reply = @{ Follows = 'rethrow' }
     failed      = @{ Follows = 'retry' }
 }
 
 # Ends a stage abnormally with -Outcome, a name from $StageOutcomes. -Message is for
 # people (logs, comments, the attempt's reason); no code reads it to decide.
+# -OwnerMessage is the stage's own comment to the owner for a 'fail' ending, posted by
+# the agent:failed hand-over in place of the Advice comment.
 function Stop-Stage {
     param(
         [Parameter(Mandatory)][string]$Outcome,
         [Parameter(Mandatory)][string]$Message,
         [switch]$AttemptRecorded,
         $ResumeAt = $null,
-        [switch]$BeforeAgent
+        [switch]$BeforeAgent,
+        [string]$OwnerMessage = ''
     )
     if (-not $StageOutcomes.Contains($Outcome)) {
         throw "Stop-Stage: '$Outcome' is not a stage outcome — the list is `$StageOutcomes in lib/Config.ps1."
@@ -682,6 +698,7 @@ function Stop-Stage {
     $ex.Data['AttemptRecorded'] = [bool]$AttemptRecorded
     $ex.Data['ResumeAt']        = $ResumeAt
     $ex.Data['BeforeAgent']     = [bool]$BeforeAgent
+    $ex.Data['OwnerMessage']    = $OwnerMessage
     throw $ex
 }
 
@@ -727,15 +744,17 @@ function Stop-StageOnUsageLimit {
 }
 
 # How a stage ended, read from the error it raised (-ErrorRecord) or from the
-# outcome name it returned (-Outcome): { Outcome; Follows; Advice; AttemptRecorded;
-# ResumeAt; BeforeAgent; Reason }. Reason is the error's message, for people;
-# BeforeAgent is $false unless the error was marked so.
+# outcome name it returned (-Outcome): { Outcome; Follows; Advice; OwnerMessage;
+# AttemptRecorded; ResumeAt; BeforeAgent; Reason }. Reason is the error's message, for
+# people; BeforeAgent is $false unless the error was marked so; OwnerMessage is '' unless
+# the stage wrote one (Stop-Stage -OwnerMessage).
 function Get-StageOutcome {
     param($ErrorRecord = $null, [string]$Outcome = '')
     $recorded = $false
     $resumeAt = $null
     $before   = $false
     $reason   = ''
+    $owner    = ''
     if ($ErrorRecord) {
         $ex     = if ($ErrorRecord -is [System.Management.Automation.ErrorRecord]) { $ErrorRecord.Exception } else { $ErrorRecord }
         $reason = "$($ex.Message)"
@@ -747,6 +766,7 @@ function Get-StageOutcome {
                 $recorded = [bool]$e.Data['AttemptRecorded']
                 $resumeAt = $e.Data['ResumeAt']
                 $before   = [bool]$e.Data['BeforeAgent']
+                $owner    = "$($e.Data['OwnerMessage'])"
                 $reason   = "$($e.Message)"
                 break
             }
@@ -760,6 +780,7 @@ function Get-StageOutcome {
         Outcome         = $Outcome
         Follows         = $entry.Follows
         Advice          = $entry['Advice']
+        OwnerMessage    = $owner
         AttemptRecorded = $recorded
         ResumeAt        = $resumeAt
         BeforeAgent     = $before

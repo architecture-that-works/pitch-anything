@@ -15,8 +15,9 @@
          no settings. Pester runs:
            - with -Full ('requested');
            - when the repository holds no template record (.github/template-record.json,
-             written only by the template-update Command) — the template itself, or a
-             project before its first update ('no template record');
+             written first by setup's claim and renewed by the template-update Command)
+             — the template itself, or a project set up before #639 that has not run
+             update.ps1 -RecordOnly ('no template record');
            - when the base cannot be resolved — origin/HEAD names no branch, or HEAD
              shares no history with it ('no base ref');
            - when the change — the files that differ between the merge-base of HEAD and
@@ -272,6 +273,13 @@ try {
         $config.Run.PassThru             = $true
         $config.Output.Verbosity         = 'Normal'
         $config.CodeCoverage.Enabled     = $true
+        # Pester's profiler-based coverage, not a breakpoint on every command of the module:
+        # the same lines counted, at a fraction of the cost per executed command. The setting
+        # exists from Pester 5.4; an older 5.x, which this command still accepts, keeps the
+        # breakpoint coverage: slower, but the same result.
+        if ($config.CodeCoverage.PSObject.Properties['UseBreakpoints']) {
+            $config.CodeCoverage.UseBreakpoints = $false
+        }
         # The module only: Orchestrator.psm1 and its lib/, stages/ and engines/. The
         # runnables beside it (this file, orchestrator.ps1, setup.ps1, …) and the
         # Settings Library are not the module and are not counted.

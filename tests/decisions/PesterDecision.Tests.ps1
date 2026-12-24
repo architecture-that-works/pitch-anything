@@ -24,7 +24,7 @@ Describe 'Decision: whether the full test run runs Pester' {
            Run = $true; Reason = 'requested' }
         @{ Case = 'the owner asks for it in the template itself'; Full = $true; UseRecord = $false; Base = $false; Touched = @(); Blobs = @{}
            Run = $true; Reason = 'requested' }
-        @{ Case = 'the template itself, or a project before its first update';Full = $false; UseRecord = $false; Base = $true; Touched = @('src/main.py'); Blobs = @{}
+        @{ Case = 'the template itself, or a project set up before #639';Full = $false; UseRecord = $false; Base = $true; Touched = @('src/main.py'); Blobs = @{}
            Run = $true; Reason = 'no template record' }
         @{ Case = 'the base cannot be resolved'; Full = $false; UseRecord = $true; Base = $false; Touched = @(); Blobs = @{}
            Run = $true; Reason = 'no base ref' }
@@ -106,6 +106,8 @@ Describe 'Decision: the template commit a branch took, for -RecordOnly' {
         @{ Case = 'the update commit on the branch'; Subjects = @('chore(template): take agentic-sdlc at abc1234'); Expect = 'abc1234' }
         @{ Case = 'the newest update commit, under a person''s commit'; Subjects = @('chore(template): record the template commit taken', 'chore(template): take agentic-sdlc at abc1234', 'chore(template): take agentic-sdlc at 1111111'); Expect = 'abc1234' }
         @{ Case = 'a squash-merged update commit'; Subjects = @('feat(#3): a change (#4)', 'chore(template): take agentic-sdlc at abc1234 (#2)'); Expect = 'abc1234' }
+        @{ Case = 'the update commit naming a version'; Subjects = @('chore(template): take acme v1.0.0 at abc1234'); Expect = 'abc1234' }
+        @{ Case = 'a squash-merged update commit naming a version'; Subjects = @('chore(template): take acme v1.0.0 at abc1234 (#12)'); Expect = 'abc1234' }
         @{ Case = 'no update commit'; Subjects = @('feat(#3): a change', 'chore: the project is its own'); Expect = $null }
         @{ Case = 'an update subject without a sha'; Subjects = @('chore(template): take agentic-sdlc at main'); Expect = $null }
         @{ Case = 'no commit'; Subjects = @(); Expect = $null }
