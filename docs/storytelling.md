@@ -161,7 +161,7 @@ step 1, or an open slide that names what is missing.
    ([`guide.md`](guide.md#add-a-layout)). A new look is a style or a brand pack, never
    overrides in a deck.
 
-**Before handing over.** The page is handed over only when `pitch check` finds nothing and
+**Before handing over.** After step 4, the page is handed over only when `pitch check` finds nothing and
 `pitch build` has written it. Every slide of the built page is looked at: with a browser, each
 one opened at its `#slide-<n>` address ([Retrieve](interface.md#retrieve)). With no browser
 (ADR-012), each slide's words and layout in `deck.yaml` are checked against the Glance Test in
@@ -176,4 +176,5 @@ its words.
 ([Export to PowerPoint](guide.md#export-to-powerpoint)), and `pitch preflight` runs on it
 before it is handed over ([Check a PowerPoint file before it is sent](guide.md#check-a-powerpoint-file-before-it-is-sent)).
 An error finding is fixed in `deck.yaml`, and the file is exported again to a new path, since
-`pitch pptx` never overwrites one.
+`pitch pptx` never overwrites one; then, as for feedback, `pitch check` and `pitch build` run
+again, and `pitch preflight` runs on the new file.
