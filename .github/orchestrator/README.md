@@ -94,7 +94,8 @@ template's files. Clone it, then:
    lacks. It keeps every other option of that field, and creates any missing Estimate and
    Priority fields. It writes the IDs to `.env` and to repository variables, provisions the
    labels (the `agent:*` / `human:*` ones from `$StateLabels`, with their colour and
-   description), and sets `KANBAN_RUNNER_PROFILE=hosted`. In a repository created from the
+   description) and deletes every other label but Dependabot's own (`dependencies` and the
+   labels on Dependabot's pull requests), naming each one it deletes, and sets `KANBAN_RUNNER_PROFILE=hosted`. In a repository created from the
    template it also makes the copy the project's own, once, with the repository's name and
    description read from GitHub: the name and description in `pyproject.toml` and the lock file
    (so the page at `/` shows the project's name and version), an MIT `LICENSE` in
@@ -153,14 +154,24 @@ flowchart LR
   comment counts; run by hand on your login, its comments start with 🤖 or ·. No @-mention or
   keyword is needed. Edits to
   the issue body do not trigger anything — add a short comment after editing.
+- **You never comment twice.** A label moves to you only after the message that says so is
+  posted: when GitHub fails that post, the run ends red and the issue keeps its `agent:*`
+  label until the recovery pass posts it. And a reply that nothing answered — GitHub failed,
+  or the run died, before it was read — is taken up by the recovery pass once the issue has
+  been quiet for `StuckAfterMinutes`, at `human:decision`, `human:approval` or `agent:failed`
+  alike, up to `MaxReconcile` times, then `agent:failed` with a message. In a rare case a
+  message arrives twice; it never stays away.
 - **Failures retry themselves.** Test failures, review rejections, red CI (with its log) and
   refine errors (a questioning that gives no usable answer included) each count as one attempt; the next attempt re-implements with every earlier
   failure in view. After 3 (`MaxRetries` in `lib/Config.ps1`) the issue lands on `agent:failed`.
 - **Labels are the orchestrator's, not yours.** Write issues without labels. Refine sets
-  `agent:backlog`, `human:decision` or `agent:split`; ship sets `human:approval`. Setup
-  creates only these state labels. A project set up before may still have `planning`,
-  `enhancement` and `bug`: no stage reads them, so delete them by hand under **Issues →
-  Labels** if you like. The orchestrator never deletes a label.
+  `agent:backlog`, `human:decision` or `agent:split`; ship sets `human:approval`. The label
+  set is `$StateLabels` in `lib/Config.ps1`: a new label is a change to that table, held at
+  `human:approval`. Setup creates these state labels and deletes every other one — GitHub's
+  defaults, an old `planning` — except Dependabot's, which Dependabot keeps applying to its
+  own pull requests. The label-set check (`.github/checks/check-label-set.ps1`) fails a
+  skill, workflow or script that names any other label. A label you add by hand afterwards
+  is yours: nothing removes it, unless you run setup again.
 - **No agent opens an issue.** The implementing agent proposes each follow-up in its closing
   note: a title, why it is needed, and whether it waits on you. Once the pull request merges
   (by the workflow or by you), the orchestrator opens each one without labels, ending with
@@ -328,18 +339,32 @@ Actions tab, signed in as the orchestrator's GitHub App with a token limited to 
 the template must be a public repository: it fetches the template with no credential. It reads the
 template's address from GitHub and builds the
 branch `template-update` from your default branch, with the template-owned paths checked out
-from the newest commit on the template's default branch whose CI workflow push run passed
-(read from the workflow-runs API); when no commit passed, it stops with no push. In the same
-commit it writes the template record, .github/template-record.json: the commit taken and the blob id of every
+from the template version it takes, in one commit titled
+`chore(template): take <name> <version> at <sha>`. In the same commit it writes the template record, .github/template-record.json: the commit taken and the blob id of every
 template-owned file there. The full test run compares a change with it, and runs the template's
 Pester tests only when the change touches a template file that differs from it
-([`tests/README.md` § When Pester runs](../../tests/README.md#when-pester-runs)). The record is
-written only when template-owned files change: no pull request carries a record alone, so a
-project with no record yet runs the full Pester run until the template next changes a file.
+([`tests/README.md` § When Pester runs](../../tests/README.md#when-pester-runs)). Every
+project holds a record from setup on: setup's claim writes the first one, naming the
+template's default-branch head at setup time with the blob ids of the copy's own
+template-owned files. The Command renews it only when template-owned files change, so no
+pull request carries a record alone.
 
-**The first record.** A project's first update after this rule arrived is made by its older
-copy of the Command, which writes no record, so that pull request and every one after it would
-still run the full Pester run. Write the record on that branch, for the template commit it took,
+**Versions.** A project takes only the template's versions, never its unfinished main. A
+version is released by a person tagging a green commit on the template's main
+`v<major>.<minor>.<patch>` (an annotated tag, no suffix such as `-rc1`). The Command lists the
+template's tags with no credential, never storing them in your project, and takes the highest
+version at or above `v1.0.0` on the template's main whose commit has a passing push run of its
+CI workflow (asked per commit from the workflow-runs API); a red version falls back to the next
+lower one, and the older `v0.1.x` tags are never taken. Versions compare part by part as
+numbers, so `v1.10.0` is newer than `v1.9.0`. A project is never moved back: when its template
+record names that version's commit or one after it — a project copied from a newer main — the
+Command changes nothing and says it is already at or past the version. A project without a
+usable record takes the version. When no version qualifies, it changes nothing, says so and
+exits 0.
+
+**The first record.** A project set up before setup wrote the record has none. Its first
+update after this rule arrived is made by its older copy of the Command, which writes no
+record, so that pull request and every one after it would still run the full Pester run. Write the record on that branch, for the template commit it took,
 and it merges with the update:
 
 ```bash
@@ -350,7 +375,7 @@ git commit -m "chore(template): record the template commit taken"
 git push
 ```
 
-`-RecordOnly` reads the commit from the branch's `chore(template): take <name> at <sha>` commit,
+`-RecordOnly` reads the commit from the branch's `chore(template): take <name> [<version>] at <sha>` commit,
 fetches the template and writes the record of that commit, with nothing else changed; it stops
 without writing when the branch carries no such commit or the template's default branch does
 not hold it. Your commit on the branch means a later run leaves the branch alone; merge it.

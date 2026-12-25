@@ -9,20 +9,22 @@
 
     A project is a repository created from the template on GitHub: the project journeys
     copy this repository's files into the journey's repository, let setup make the copy
-    the project's own, run the template-update Command (update.ps1) against the template's
+    the project's own — the first template record among its files — run the template-update Command (update.ps1) against the template's
     stand-in — one pull request for a project behind its template, deleting a file the
     template removed from a template-owned folder and listing a project file it retired;
     none when it is up to date, when only a retired file is left, or when it is not
     created from a template — and run the template's repository tests
     (tests/repository/), every check and the page in the copy, never Pester. The
-    template-update Command takes only a template commit whose CI passed and writes the
-    template record with it; it stops when no commit passed. With -RecordOnly, on a branch
+    template-update Command takes only the highest template version whose CI passed, never
+    untagged work after it, writes the template record with it, and changes nothing when no
+    version passed or the project's record is already at or past it. With -RecordOnly, on a branch
     an older copy of it made with no record, it writes the record of the commit that
     branch took.
 
-    The full test run (test.ps1) runs once, as a child process in a temporary repository
-    of its own with a pytest stand-in: the template-update pull request, whose template
-    files equal its record, runs pytest alone and skips Pester. Every other reason Pester
+    The full test run (test.ps1) runs as a child process with a pytest stand-in: once in a
+    temporary repository of its own, where the template-update pull request, whose template
+    files equal its record, runs pytest alone and skips Pester; and once in a copy set up as
+    a project, where a change under src/ only skips Pester against setup's record. Every other reason Pester
     runs or is skipped for is a row of tests/decisions/PesterDecision.Tests.ps1.
 
     Each Command runs in-process with the call operator against the fake GitHub, on the
@@ -273,6 +275,77 @@ Describe 'Command journey: setup' {
         Assert-FakeGitHubClean
     }
 
+    It 'deletes every label outside the state labels but Dependabot''s, names each, and deletes nothing on a second run' {
+        $script:repo = Start-Journey -Name 'Commands: setup deletes stray labels' -Files @{ '.env' = "KANBAN_PROJECT_NUMBER=5`nKANBAN_PROJECT_OWNER=octo`n" }
+        $github = @('bug', 'documentation', 'duplicate', 'enhancement', 'good first issue', 'help wanted', 'invalid', 'question', 'wontfix')
+        $dependabot = @('dependencies', 'docker', 'python:uv')
+        foreach ($name in @($github) + @($dependabot) + @('planning') + @((Get-StateLabelTable).Name)) {
+            $global:FakeGitHub.RepoLabels[$name] = @{ Color = 'ededed'; Description = '' }
+        }
+        $null = Add-FakePullRequest -Number 70 -Head 'dependabot/docker/python-3.13' -Author 'dependabot[bot]' -Labels @('dependencies', 'docker')
+        $null = Add-FakePullRequest -Number 71 -Head 'dependabot/uv/ruff-0.9' -State MERGED -Author 'dependabot[bot]' -Labels @('dependencies', 'python:uv')
+        Mock Read-Host { throw 'setup waited for input' }
+
+        $run = Invoke-Command setup -Arguments @{ Root = $script:repo.Work }
+
+        $run.Exit | Should -Be 0 -Because $run.Output
+        @($global:FakeGitHub.RepoLabels.Keys) | Sort-Object | Should -Be (@((Get-StateLabelTable).Name) + $dependabot | Sort-Object)
+        foreach ($name in @($github) + @('planning')) { $run.Output | Should -Match ([regex]::Escape("Deleted label '$name'")) }
+        $run.Output | Should -Not -Match 'nothing deleted'
+        Should -Invoke Read-Host -Times 0 -Exactly
+        Assert-FakeGitHubClean
+
+        $again = Invoke-Command setup -Arguments @{ Root = $script:repo.Work }
+        $again.Exit | Should -Be 0 -Because $again.Output
+        $again.Output | Should -Match 'No label outside the set — nothing deleted\.'
+        $again.Output | Should -Not -Match 'Deleted label'
+    }
+
+    It 'keeps dependencies with no Dependabot pull request, and deletes a Dependabot-like label no Dependabot pull request carries' {
+        $script:repo = Start-Journey -Name 'Commands: setup keeps dependencies' -Files @{ '.env' = "KANBAN_PROJECT_NUMBER=5`nKANBAN_PROJECT_OWNER=octo`n" }
+        foreach ($name in 'dependencies', 'docker') { $global:FakeGitHub.RepoLabels[$name] = @{ Color = 'ededed'; Description = '' } }
+        $null = Add-FakePullRequest -Number 72 -Head 'feature/9-docker' -Labels @('docker')
+
+        $run = Invoke-Command setup -Arguments @{ Root = $script:repo.Work }
+
+        $run.Exit | Should -Be 0 -Because $run.Output
+        $global:FakeGitHub.RepoLabels.Contains('dependencies') | Should -BeTrue
+        $global:FakeGitHub.RepoLabels.Contains('docker') | Should -BeFalse -Because 'only a pull request Dependabot opened keeps its labels'
+        $run.Output | Should -Match "Deleted label 'docker'"
+        Assert-FakeGitHubClean
+    }
+
+    It 'warns naming a label it fails to delete, deletes the rest, and finishes' {
+        $script:repo = Start-Journey -Name 'Commands: setup fails a delete' -Files @{ '.env' = "KANBAN_PROJECT_NUMBER=5`nKANBAN_PROJECT_OWNER=octo`n" }
+        foreach ($name in 'bug', 'good first issue') { $global:FakeGitHub.RepoLabels[$name] = @{ Color = 'ededed'; Description = '' } }
+        Set-FakeGhFailure -Match '--method DELETE repos/[^ ]+/labels/bug$' -Message 'gh: Server Error (HTTP 502)'
+
+        $run = Invoke-Command setup -Arguments @{ Root = $script:repo.Work }
+
+        $run.Exit | Should -Be 0 -Because $run.Output
+        $run.Output | Should -Match "Failed to delete label 'bug': gh: Server Error \(HTTP 502\)"
+        $run.Output | Should -Match "Deleted label 'good first issue'"
+        $global:FakeGitHub.RepoLabels.Contains('bug') | Should -BeTrue
+        $global:FakeGitHub.RepoLabels.Contains('good first issue') | Should -BeFalse
+    }
+
+    It 'deletes no label when it cannot read <What>, warns, and finishes' -ForEach @(
+        @{ What = 'the repository''s labels'; Match = 'api repos/[^ ]+/labels --paginate' }
+        @{ What = 'Dependabot''s pull requests'; Match = 'api repos/[^ ]+/pulls\?state=all' }
+    ) {
+        $script:repo = Start-Journey -Name "Commands: setup cannot read $What" -Files @{ '.env' = "KANBAN_PROJECT_NUMBER=5`nKANBAN_PROJECT_OWNER=octo`n" }
+        foreach ($name in 'bug', 'docker') { $global:FakeGitHub.RepoLabels[$name] = @{ Color = 'ededed'; Description = '' } }
+        Set-FakeGhFailure -Match $Match -Message 'gh: Server Error (HTTP 502)'
+
+        $run = Invoke-Command setup -Arguments @{ Root = $script:repo.Work }
+
+        $run.Exit | Should -Be 0 -Because $run.Output
+        $run.Output | Should -Match ([regex]::Escape("Could not read $What"))
+        $global:FakeGitHub.RepoLabels.Contains('bug') | Should -BeTrue
+        $global:FakeGitHub.RepoLabels.Contains('docker') | Should -BeTrue
+        @($global:FakeGitHub.Calls | Where-Object { $_ -like '*--method DELETE*' }) | Should -BeNullOrEmpty
+    }
+
     It 'writes no code-owners file when it cannot read the GitHub login' {
         $script:repo = Start-Journey -Name 'Commands: setup without a login' -Files @{ '.env' = "KANBAN_PROJECT_NUMBER=5`nKANBAN_PROJECT_OWNER=octo`n" }
         $global:FakeGitHub.Login = ''
@@ -359,13 +432,16 @@ Describe 'Command journey: setup' {
 
 Describe 'Project journey: setup makes a copy of the template the project''s own' {
     BeforeAll {
+        # The template record's shape, text form and the Pester decision, as the Commands read them.
+        . (Join-Path $script:Commands 'TemplateRecord.ps1')
+
         # A repository created from the template: this repository's files, committed and
-        # pushed, with the .env setup needs. -Repository is what GitHub answers for it:
-        # name, description and template_repository (none in the template itself).
+        # pushed (the template's starting repository, built once per run and copied for
+        # each journey), with the .env setup needs. -Repository is what GitHub answers for
+        # it: name, description and template_repository (none in the template itself).
         function Start-ProjectCopy {
             param([string]$Name, [hashtable]$Repository = @{})
-            $repo = Start-Journey -Name $Name
-            $null = Copy-RepositoryFiles -Repo $repo
+            $repo = Start-Journey -Name $Name -Template
             # The template's licence line names a person. The files copied here may be a
             # project's already (this suite runs in every project), so give the copy the
             # template's shape: a licence line that names no project, and no template record.
@@ -397,12 +473,22 @@ Describe 'Project journey: setup makes a copy of the template the project''s own
         }
 
         # One commit on the template's default branch (template-main), and the push run of
-        # the template's CI workflow on it, with -Conclusion. Returns the commit's sha.
+        # the template's CI workflow on it, with -Conclusion ('' for no run). With -Tag, a
+        # person releases it as that version: an annotated tag on the template. Returns the
+        # commit's sha.
         function Push-TemplateCommit {
-            param([hashtable]$Files, [string]$Message = 'feat: the template moves on', [string]$Conclusion = 'success')
+            param([hashtable]$Files, [string]$Message = 'feat: the template moves on', [string]$Conclusion = 'success', [string]$Tag = '')
             $sha = Push-RemoteCommit -Repo $script:repo -Branch 'template-main' -Message $Message -Files $Files
-            $global:FakeGitHub.TemplateRuns = @([pscustomobject]@{ head_sha = $sha; conclusion = $Conclusion }) + @($global:FakeGitHub.TemplateRuns)
+            if ($Conclusion) { $global:FakeGitHub.TemplateRuns = @([pscustomobject]@{ head_sha = $sha; conclusion = $Conclusion }) + @($global:FakeGitHub.TemplateRuns) }
+            if ($Tag) { Add-TemplateTag -Tag $Tag -Sha $sha }
             return $sha
+        }
+
+        # An annotated version tag -Tag on the template's commit -Sha.
+        function Add-TemplateTag {
+            param([string]$Tag, [string]$Sha)
+            $out = & git --git-dir $script:repo.Remote -c user.name='Template Owner' -c user.email='owner@example.invalid' tag -a $Tag -m $Tag $Sha 2>&1
+            if ($LASTEXITCODE -ne 0) { throw "git tag $Tag failed: $($out | Out-String)" }
         }
 
         # The template record on -Branch of the project's remote, read as JSON ($null when none).
@@ -429,17 +515,20 @@ Describe 'Project journey: setup makes a copy of the template the project''s own
 
         # A copy set up as a project and pushed, whose template — the branch
         # template-main of the journey's bare repository, started from the copy as
-        # GitHub made it — moves on by -TemplateFiles. -ProjectFiles are the project's
+        # GitHub made it, which setup's record names ($script:templateStart) — moves on
+        # by -TemplateFiles, released as version -Tag. -ProjectFiles are the project's
         # own changes on its default branch ($null removes a file). Returns the project's
         # own files as they are on its default branch.
         function Start-ProjectBehindTemplate {
-            param([string]$Name, [hashtable]$TemplateFiles, [hashtable]$ProjectFiles = @{})
+            param([string]$Name, [hashtable]$TemplateFiles, [hashtable]$ProjectFiles = @{}, [string]$Tag = 'v1.0.0')
             $script:repo = Start-ProjectCopy -Name $Name
             Set-CreatedFromTemplate -Name 'acme' -Description 'Acme' -TemplateBranch 'template-main'
             $global:FakeGitHub.TemplateRuns = @()
-            $null = Push-TemplateCommit -Message 'docs: the template moves on' -Files $TemplateFiles
+            $script:templateStart = "$(git --git-dir $script:repo.Remote rev-parse "refs/heads/$($script:repo.Branch)")".Trim()
+            $null = & git --git-dir $script:repo.Remote update-ref refs/heads/template-main $script:templateStart 2>&1
             $setup = Invoke-Command setup -Arguments @{ Root = $script:repo.Work }
             $setup.Exit | Should -Be 0 -Because $setup.Output
+            $null = Push-TemplateCommit -Message 'docs: the template moves on' -Files $TemplateFiles -Tag $Tag
             Add-Content -LiteralPath (Join-Path $script:repo.Work '.github/allowed-web-domains.txt') -Value 'docs.acme.example'
             foreach ($path in $ProjectFiles.Keys) {
                 $full = Join-Path $script:repo.Work $path
@@ -452,6 +541,8 @@ Describe 'Project journey: setup makes a copy of the template the project''s own
             foreach ($path in @('README.md', 'CONTEXT.md', '.github/allowed-web-domains.txt', '.github/CODEOWNERS', 'pyproject.toml')) {
                 $kept[$path] = Get-RemoteFileContent -Repo $script:repo -Branch $script:repo.Branch -Path $path
             }
+            $script:setupRecord = Get-RemoteFileContent -Repo $script:repo -Branch $script:repo.Branch -Path '.github/template-record.json'
+            $script:setupRecord | Should -Not -BeNullOrEmpty -Because 'setup''s claim writes the first record'
             $global:FakeGitHub.Calls.Clear()
             $global:FakeGitHub.Changes.Clear()
             return $kept
@@ -507,6 +598,22 @@ Describe 'Project journey: setup makes a copy of the template the project''s own
         $owners = Read-ProjectFile '.github/CODEOWNERS'
         $owners | Should -Not -Match '@template-owner'
         $owners | Should -Match "(?m)^AGENTS\.md @$($global:FakeGitHub.Login)\r?$"
+        # The first template record: the template default branch's head, with the blob id of
+        # every template-owned file in the copy, in the record's one text form.
+        $head = "$(git --git-dir $script:repo.Remote rev-parse "refs/heads/$($script:repo.Branch)")".Trim()
+        $text = Read-ProjectFile '.github/template-record.json'
+        $record = $text | ConvertFrom-Json -AsHashtable
+        @($record.Keys) | Should -Be @('template', 'commit', 'files')
+        $record.template | Should -Be "octo/$($script:repo.Template)"
+        $record.commit | Should -Match '^[0-9a-f]{40}$'
+        $record.commit | Should -Be $head
+        $expected = Get-ExpectedRecordFiles -Sha $head
+        $expected.Count | Should -BeGreaterThan 10
+        @($record.files.Keys) | Should -Be @($expected.Keys)
+        foreach ($path in $expected.Keys) { $record.files[$path] | Should -Be $expected[$path] -Because $path }
+        $text | Should -Be (Format-TemplateRecordText -Record (ConvertTo-TemplateRecord -Template "octo/$($script:repo.Template)" -Commit $head -TreeLines @(
+            git -C $script:repo.Work -c core.quotePath=false ls-tree -r HEAD -- @(Read-TemplateOwnedPaths -Text (Read-ProjectFile '.github/orchestrator/update.ps1') -Ref 'HEAD'))))
+        Get-Content -LiteralPath (& (Get-Module Orchestrator) { $KanbanLogFile }) -Raw | Should -Match ([regex]::Escape('.github/template-record.json written'))
 
         $null = Save-FakeRepoWork -Repo $script:repo -Message 'chore: set up'
         $again = Invoke-Command setup -Arguments @{ Root = $script:repo.Work }
@@ -523,6 +630,7 @@ Describe 'Project journey: setup makes a copy of the template the project''s own
 
         $run.Exit | Should -Be 0 -Because $run.Output
         Get-ChangedFiles | Should -BeNullOrEmpty
+        Test-Path -LiteralPath (Join-Path $script:repo.Work '.github/template-record.json') | Should -BeFalse -Because 'a missing record means the template itself'
         Assert-FakeGitHubClean
     }
 
@@ -546,6 +654,68 @@ Describe 'Project journey: setup makes a copy of the template the project''s own
 
         $run.Exit | Should -Be 0 -Because $run.Output
         Get-ChangedFiles | Should -BeNullOrEmpty
+    }
+
+    It 'claims nothing when it cannot read the template''s head, names the read, and a later run claims it all' {
+        $script:repo = Start-ProjectCopy -Name 'Projects: setup without the template head'
+        Set-CreatedFromTemplate -Name 'acme' -Description 'x'
+        $global:FakeGitHub.FailTemplateHead = $true
+
+        $run = Invoke-Command setup -Arguments @{ Root = $script:repo.Work }
+
+        $run.Exit | Should -Be 0 -Because $run.Output
+        $log = Get-Content -LiteralPath (& (Get-Module Orchestrator) { $KanbanLogFile }) -Raw
+        $log | Should -Match ([regex]::Escape("Could not read the head of octo/$($script:repo.Template)'s $($script:repo.Branch)"))
+        $log | Should -Match 'HTTP 404'
+        Test-Path -LiteralPath (Join-Path $script:repo.Work '.github/template-record.json') | Should -BeFalse
+        foreach ($path in 'pyproject.toml', 'uv.lock', 'LICENSE', 'README.md') {
+            @(git -C $script:repo.Work status --porcelain -- $path) | Should -BeNullOrEmpty -Because "$path marks the copy as claimed"
+        }
+
+        $global:FakeGitHub.FailTemplateHead = $false
+        $again = Invoke-Command setup -Arguments @{ Root = $script:repo.Work }
+
+        $again.Exit | Should -Be 0 -Because $again.Output
+        Get-ProjectName -Root $script:repo.Work | Should -Be 'acme'
+        (Read-ProjectFile '.github/template-record.json' | ConvertFrom-Json).commit |
+            Should -Be "$(git --git-dir $script:repo.Remote rev-parse "refs/heads/$($script:repo.Branch)")".Trim()
+    }
+
+    It 'in a copy set up as a project, a change under src/ only runs no Pester and a changed template file runs it' {
+        $script:repo = Start-ProjectCopy -Name 'Projects: Pester in a set-up copy'
+        Set-CreatedFromTemplate -Name 'pester-free' -Description 'Skips the template''s Pester tests'
+        $setup = Invoke-Command setup -Arguments @{ Root = $script:repo.Work }
+        $setup.Exit | Should -Be 0 -Because $setup.Output
+        $null = Save-FakeRepoWork -Repo $script:repo -Message 'chore: make pester-free the project''s own'
+        $null = & git -C $script:repo.Work push --quiet origin HEAD 2>&1
+        $null = & git -C $script:repo.Work fetch --quiet origin 2>&1
+        $null = & git -C $script:repo.Work remote set-head origin $script:repo.Branch 2>&1
+        Set-Content -LiteralPath (Join-Path $script:repo.Work 'src/extra.py') -Value "x = 1`n" -Encoding utf8NoBOM
+        # pytest is a `uv` stand-in on PATH: the decision is what is under test.
+        $stubs = Join-Path $script:repo.Root 'uv-stand-in'
+        $null = New-Item -ItemType Directory -Force -Path $stubs
+        Set-Content -LiteralPath (Join-Path $stubs 'uv.ps1') -Value "#Requires -Version 7.0`nWrite-Output 'pytest stand-in'`nexit 0`n"
+
+        $saved = $env:PATH
+        try {
+            $env:PATH = "$stubs$([IO.Path]::PathSeparator)$env:PATH"
+            $output = (& pwsh -NoProfile -File (Join-Path $script:repo.Work '.github/orchestrator/test.ps1') 2>&1 | ForEach-Object { "$_" }) -join "`n"
+        } finally {
+            $env:PATH = $saved
+            $global:LASTEXITCODE = 0
+        }
+
+        @($output -split "`n" | Where-Object { $_ -match '^Pester  ' }) | Should -Be @('Pester  skipped  no template file touched') -Because $output
+        $output | Should -Not -Match '━━━ Pester' -Because 'no Pester test runs'
+
+        # A changed template-owned file differs from setup's record: Pester runs.
+        Add-Content -LiteralPath (Join-Path $script:repo.Work 'AGENTS.md') -Value 'A project edit.'
+        $record = Read-TemplateRecord -Text (Read-ProjectFile '.github/template-record.json')
+        $owned = @(Read-TemplateOwnedPaths -Text (Read-ProjectFile '.github/orchestrator/update.ps1') -Ref 'HEAD')
+        $blob = "$(git -C $script:repo.Work hash-object AGENTS.md)".Trim()
+        $decision = Get-PesterDecision -Record $record -BaseResolved $true -Touched @('AGENTS.md', 'src/extra.py') -Owned $owned -TreeBlobs @{ 'AGENTS.md' = $blob }
+        $decision.Run | Should -BeTrue
+        $decision.Reason | Should -Be "template files differ from $($record.Commit.Substring(0, 7)): AGENTS.md"
     }
 
     It 'a project that keeps the template''s name is claimed once: a second run keeps its edited README and code owners' {
@@ -604,7 +774,7 @@ Describe 'Project journey: setup makes a copy of the template the project''s own
         $pr = $prs[0]
         $pr.State | Should -Be 'OPEN'
         $pr.Base | Should -Be $script:repo.Branch
-        $pr.Title | Should -Match '^chore\(template\): take \S+ at [0-9a-f]{7}$'
+        $pr.Title | Should -Match ('^chore\(template\): take ' + [regex]::Escape($script:repo.Template) + ' v1\.0\.0 at [0-9a-f]{7}$')
         Get-RemoteCommits -Repo $script:repo -Branch 'template-update' | Should -Be @($pr.Title)
         Get-RemoteFiles -Repo $script:repo -Branch 'template-update' | Should -Be @('.github/orchestrator/README.md', '.github/template-record.json', 'TEMPLATE.md')
         # The template record, in the same commit: the commit taken and the blob id of
@@ -667,13 +837,13 @@ Describe 'Project journey: setup makes a copy of the template the project''s own
         $pr = (Get-UpdatePullRequests)[0]
 
         # The template moves on; the branch holds only the Command's own commit: rebuilt.
-        $null = Push-TemplateCommit -Message 'feat: a newer check' -Files @{ '.github/checks/check-renewed.ps1' = "#Requires -Version 7.0`nexit 0`n" }
+        $null = Push-TemplateCommit -Message 'feat: a newer check' -Files @{ '.github/checks/check-renewed.ps1' = "#Requires -Version 7.0`nexit 0`n" } -Tag 'v1.1.0'
         $second = Invoke-Command update -Arguments @{ Root = $script:repo.Work }
 
         $second.Exit | Should -Be 0 -Because $second.Output
         Get-UpdatePullRequests | Should -HaveCount 1
         $short = "$(git --git-dir $script:repo.Remote rev-parse --short=7 refs/heads/template-main)".Trim()
-        $pr.Title | Should -Match "at $short$"
+        $pr.Title | Should -Match "take $([regex]::Escape($script:repo.Template)) v1\.1\.0 at $short$"
         Get-RemoteCommits -Repo $script:repo -Branch 'template-update' | Should -Be @($pr.Title) -Because 'the branch is rebuilt as one commit'
         Get-RemoteFiles -Repo $script:repo -Branch 'template-update' | Should -Be @('.github/checks/check-renewed.ps1', '.github/orchestrator/README.md', '.github/template-record.json')
         (Get-RemoteRecord).commit | Should -Be "$(git --git-dir $script:repo.Remote rev-parse refs/heads/template-main)".Trim() -Because 'the rebuilt branch records the newer commit'
@@ -686,14 +856,14 @@ Describe 'Project journey: setup makes a copy of the template the project''s own
         # A person edits CONTEXT.md on the branch; the template moves on again.
         $null = Push-RemoteCommit -Repo $script:repo -Branch 'template-update' -Message 'docs: remove the template rows from CONTEXT.md' -Files @{ 'CONTEXT.md' = "# CONTEXT.md, by hand`n" }
         $handHead = Get-RemoteHead -Repo $script:repo -Branch 'template-update'
-        $null = Push-TemplateCommit -Message 'feat: newer still' -Files @{ '.github/checks/check-renewed.ps1' = "#Requires -Version 7.0`nexit 0 # newer`n" }
+        $null = Push-TemplateCommit -Message 'feat: newer still' -Files @{ '.github/checks/check-renewed.ps1' = "#Requires -Version 7.0`nexit 0 # newer`n" } -Tag 'v1.2.0'
         $third = Invoke-Command update -Arguments @{ Root = $script:repo.Work }
 
         $third.Exit | Should -Be 0 -Because $third.Output
         Get-RemoteHead -Repo $script:repo -Branch 'template-update' | Should -Be $handHead -Because 'a person''s commit is never rewritten'
         $short = "$(git --git-dir $script:repo.Remote rev-parse --short=7 refs/heads/template-main)".Trim()
         @([regex]::Matches($pr.Body, 'A newer template exists:')) | Should -HaveCount 1
-        $pr.Body | Should -Match "A newer template exists: \*\*\S+\*\* at ``$short``"
+        $pr.Body | Should -Match "A newer template exists: \*\*\S+\*\* v1\.2\.0 at ``$short``"
 
         # Said once: a fourth run changes nothing.
         $changes = @($global:FakeGitHub.Changes)
@@ -791,7 +961,7 @@ Describe 'Project journey: setup makes a copy of the template the project''s own
             'RETIRED.md' = "# The project's old backlog`n"
         }
         # The template carries the same Command, so its retired list names the file too.
-        $null = Push-TemplateCommit -Message 'feat: retire a file' -Files @{
+        $null = Push-TemplateCommit -Message 'feat: retire a file' -Tag 'v1.1.0' -Files @{
             '.github/orchestrator/update.ps1' = ($command -replace '(?m)^(\$TemplateRetiredPaths = @\(\r?\n)', "`$1    'RETIRED.md'`n")
         }
 
@@ -834,35 +1004,39 @@ Describe 'Project journey: setup makes a copy of the template the project''s own
         $run.Exit | Should -Be 0 -Because $run.Output
         Get-UpdatePullRequests | Should -BeNullOrEmpty
         Get-RemoteBranches -Repo $script:repo | Should -Not -Contain 'template-update'
-        Get-RemoteRecord -Branch $script:repo.Branch | Should -BeNullOrEmpty -Because 'a record alone opens no pull request, even for a project with none'
+        $record = Get-RemoteRecord -Branch $script:repo.Branch
+        $record.commit | Should -Be $script:templateStart -Because 'setup wrote the record of the template''s head it came from'
+        Get-RemoteFileContent -Repo $script:repo -Branch $script:repo.Branch -Path '.github/template-record.json' |
+            Should -Be $script:setupRecord -Because 'a record alone opens no pull request: setup''s is left as it was'
         $global:FakeGitHub.Changes | Should -BeNullOrEmpty
         Assert-FakeGitHubClean
     }
 
-    It 'the template-update Command takes the newest commit whose CI passed when the template''s tip is red' {
+    It 'the template-update Command takes the next lower version when the highest version''s CI failed' {
         $guide = (Get-Content -LiteralPath (Join-Path $PSScriptRoot '../../.github/orchestrator/README.md') -Raw)
-        $null = Start-ProjectBehindTemplate -Name 'Projects: a red template tip' -TemplateFiles @{ '.github/orchestrator/README.md' = "$guide`nA green template.`n" }
+        $null = Start-ProjectBehindTemplate -Name 'Projects: a red highest version' -TemplateFiles @{ '.github/orchestrator/README.md' = "$guide`nA green template.`n" }
         $green = "$(git --git-dir $script:repo.Remote rev-parse refs/heads/template-main)".Trim()
-        $red = Push-TemplateCommit -Message 'feat: a red commit' -Conclusion 'failure' -Files @{ '.github/checks/check-red.ps1' = "#Requires -Version 7.0`nexit 1`n" }
+        $red = Push-TemplateCommit -Message 'feat: a red commit' -Conclusion 'failure' -Tag 'v1.1.0' -Files @{ '.github/checks/check-red.ps1' = "#Requires -Version 7.0`nexit 1`n" }
 
         $run = Invoke-Command update -Arguments @{ Root = $script:repo.Work }
 
         $run.Exit | Should -Be 0 -Because $run.Output
         $prs = Get-UpdatePullRequests
         $prs | Should -HaveCount 1
-        $prs[0].Title | Should -Match "at $($green.Substring(0, 7))$"
+        $prs[0].Title | Should -Be "chore(template): take $($script:repo.Template) v1.0.0 at $($green.Substring(0, 7))"
         $prs[0].Title | Should -Not -Match $red.Substring(0, 7)
         (Get-RemoteRecord).commit | Should -Be $green
         Get-RemoteFiles -Repo $script:repo -Branch 'template-update' | Should -Not -Contain '.github/checks/check-red.ps1' -Because 'nothing of the red commit is taken'
         Get-RemoteFileContent -Repo $script:repo -Branch 'template-update' -Path '.github/orchestrator/README.md' | Should -Match 'A green template\.'
         Assert-FakeGitHubClean
 
-        # The same branch as an older copy of the Command made it — no record — on which
-        # -RecordOnly writes the record of the commit the branch took, not the template's tip.
+        # The same branch as an older copy of the Command made it — no record, and its
+        # subject naming no version — on which -RecordOnly writes the record of the commit
+        # the branch took, not the template's tip.
         $null = & git -C $script:repo.Work fetch --quiet origin '+refs/heads/template-update:refs/remotes/origin/template-update' 2>&1
         $null = & git -C $script:repo.Work checkout --quiet -B template-update origin/template-update 2>&1
         $null = & git -C $script:repo.Work rm --quiet .github/template-record.json 2>&1
-        $null = & git -C $script:repo.Work commit --quiet --amend --no-edit 2>&1
+        $null = & git -C $script:repo.Work commit --quiet --amend -m "chore(template): take $($script:repo.Template) at $($green.Substring(0, 7))" 2>&1
         $changes = @($global:FakeGitHub.Changes)
 
         $only = Invoke-Command update -Arguments @{ Root = $script:repo.Work; RecordOnly = $true }
@@ -880,20 +1054,69 @@ Describe 'Project journey: setup makes a copy of the template the project''s own
         Assert-FakeGitHubClean
     }
 
-    It 'the template-update Command stops before any worktree, push or pull request when no template commit passed CI' {
+    It 'the template-update Command changes nothing and exits 0 when no template version passed CI' {
         $guide = (Get-Content -LiteralPath (Join-Path $PSScriptRoot '../../.github/orchestrator/README.md') -Raw)
-        $null = Start-ProjectBehindTemplate -Name 'Projects: no green template commit' -TemplateFiles @{ '.github/orchestrator/README.md' = "$guide`nA red template.`n" }
+        $null = Start-ProjectBehindTemplate -Name 'Projects: no green template version' -TemplateFiles @{ '.github/orchestrator/README.md' = "$guide`nA red template.`n" }
+        # v1.0.0 is red, v1.1.0 has no run at all, and the green v0.1.1 is below the minimum.
         $global:FakeGitHub.TemplateRuns = @($global:FakeGitHub.TemplateRuns | ForEach-Object { [pscustomobject]@{ head_sha = $_.head_sha; conclusion = 'failure' } })
+        $null = Push-TemplateCommit -Message 'feat: an untested version' -Conclusion '' -Tag 'v1.1.0' -Files @{ '.github/checks/check-untested.ps1' = "#Requires -Version 7.0`nexit 0`n" }
+        $null = Push-TemplateCommit -Message 'feat: green and untagged' -Files @{ '.github/checks/check-untagged.ps1' = "#Requires -Version 7.0`nexit 0`n" }
+        Add-TemplateTag -Tag 'v0.1.1' -Sha $script:templateStart
+        $global:FakeGitHub.TemplateRuns = @($global:FakeGitHub.TemplateRuns) + @([pscustomobject]@{ head_sha = $script:templateStart; conclusion = 'success' })
+        $global:FakeGitHub.Calls.Clear()
 
         $run = Invoke-Command update -Arguments @{ Root = $script:repo.Work }
 
-        $run.Exit | Should -Not -Be 0 -Because $run.Output
-        $run.Output | Should -Match 'has a passing push run of its CI workflow'
+        $run.Exit | Should -Be 0 -Because $run.Output
+        $run.Output | Should -Match ([regex]::Escape('No template version (v<major>.<minor>.<patch> at or above v1.0.0)'))
+        @($global:FakeGitHub.Calls | Where-Object { $_ -match 'actions/workflows' }) | Should -HaveCount 2 -Because 'CI is asked for each version tried, not for v0.1.1'
         Get-RemoteBranches -Repo $script:repo | Should -Not -Contain 'template-update'
         Get-UpdatePullRequests | Should -BeNullOrEmpty
         $global:FakeGitHub.Changes | Should -BeNullOrEmpty
         @(git -C $script:repo.Work worktree list) | Should -HaveCount 1
         $global:LASTEXITCODE = 0
+        Assert-FakeGitHubClean
+    }
+
+    It 'the template-update Command takes the tagged version, not the newer untagged green commits after it' {
+        $guide = (Get-Content -LiteralPath (Join-Path $PSScriptRoot '../../.github/orchestrator/README.md') -Raw)
+        $null = Start-ProjectBehindTemplate -Name 'Projects: a version and newer work' -TemplateFiles @{ '.github/orchestrator/README.md' = "$guide`nVersion one.`n" }
+        $tagged = "$(git --git-dir $script:repo.Remote rev-parse refs/heads/template-main)".Trim()
+        $null = Push-TemplateCommit -Message 'feat: unreleased work' -Files @{ '.github/checks/check-unreleased.ps1' = "#Requires -Version 7.0`nexit 0`n" }
+        $null = Push-TemplateCommit -Message 'feat: more unreleased work' -Files @{ '.github/orchestrator/README.md' = "$guide`nUnreleased.`n" }
+
+        $run = Invoke-Command update -Arguments @{ Root = $script:repo.Work }
+
+        $run.Exit | Should -Be 0 -Because $run.Output
+        $prs = Get-UpdatePullRequests
+        $prs | Should -HaveCount 1
+        $prs[0].Title | Should -Be "chore(template): take $($script:repo.Template) v1.0.0 at $($tagged.Substring(0, 7))"
+        $prs[0].Body | Should -Match ([regex]::Escape("from **$($script:repo.Template)** v1.0.0 at ``$tagged``"))
+        (Get-RemoteRecord).commit | Should -Be $tagged -Because 'the record names the version taken, not the newest commit'
+        Get-RemoteFiles -Repo $script:repo -Branch 'template-update' | Should -Not -Contain '.github/checks/check-unreleased.ps1'
+        Get-RemoteFileContent -Repo $script:repo -Branch 'template-update' -Path '.github/orchestrator/README.md' | Should -Match 'Version one\.'
+        @(git -C $script:repo.Work tag --list) | Should -BeNullOrEmpty -Because 'the template''s tags are listed, never stored in the project'
+        Assert-FakeGitHubClean
+    }
+
+    It 'the template-update Command opens nothing for a project whose record is past the highest version' {
+        $guide = (Get-Content -LiteralPath (Join-Path $PSScriptRoot '../../.github/orchestrator/README.md') -Raw)
+        $null = Start-ProjectBehindTemplate -Name 'Projects: past the version' -TemplateFiles @{ '.github/orchestrator/README.md' = "$guide`nVersion one.`n" }
+        $newer = Push-TemplateCommit -Message 'feat: unreleased work' -Files @{ '.github/checks/check-unreleased.ps1' = "#Requires -Version 7.0`nexit 0`n" }
+        # The project was copied from the template's main after the version.
+        $record = Get-RemoteRecord -Branch $script:repo.Branch
+        $record.commit = $newer
+        $null = Push-RemoteCommit -Repo $script:repo -Message 'chore: copied from a newer main' -Files @{ '.github/template-record.json' = (($record | ConvertTo-Json -Depth 4) + "`n") }
+        $global:FakeGitHub.Changes.Clear()
+
+        $run = Invoke-Command update -Arguments @{ Root = $script:repo.Work }
+
+        $run.Exit | Should -Be 0 -Because $run.Output
+        $run.Output | Should -Match ("is already at or past $([regex]::Escape($script:repo.Template)) v1\.0\.0")
+        Get-RemoteBranches -Repo $script:repo | Should -Not -Contain 'template-update'
+        Get-UpdatePullRequests | Should -BeNullOrEmpty
+        $global:FakeGitHub.Changes | Should -BeNullOrEmpty
+        @(git -C $script:repo.Work worktree list) | Should -HaveCount 1
         Assert-FakeGitHubClean
     }
 
@@ -1127,6 +1350,9 @@ Describe 'Command journey: start' {
                 '.github/CODEOWNERS' = "* @template-owner`n"
                 '.env.example'       = "PORT=8000`nKANBAN_PROJECT_NUMBER=`nKANBAN_PROJECT_OWNER=`n"
                 '.gitignore'         = ".env`n"
+                # The template-owned list setup's claim reads for the first template record.
+                'AGENTS.md'          = "# Agents`n"
+                '.github/orchestrator/update.ps1' = "#Requires -Version 7.0`n`$TemplateOwnedPaths = @(`n    'AGENTS.md'`n    '.github/orchestrator/'`n)`n"
             }
             $global:FakeGitHub.RepoSettings['name'] = 'sandbox'
             $global:FakeGitHub.RepoSettings['is_template'] = $true
@@ -1185,10 +1411,10 @@ Describe 'Command journey: start' {
         $new.RepoSettings.description | Should -Be 'Acme'
         $new.RepoSettings.visibility | Should -Be 'public'
 
-        # GitHub's one commit, then setup's: exactly the five files, carrying the name.
+        # GitHub's one commit, then setup's: exactly the five files and the template record, carrying the name.
         Invoke-NewRemoteGit @('log', '--format=%s', 'refs/heads/main') | Should -HaveCount 2
         @(Invoke-NewRemoteGit @('diff', '--name-only', 'refs/heads/main~1', 'refs/heads/main') | Sort-Object) |
-            Should -Be @('.github/CODEOWNERS', 'LICENSE', 'README.md', 'pyproject.toml', 'uv.lock' | Sort-Object)
+            Should -Be @('.github/CODEOWNERS', '.github/template-record.json', 'LICENSE', 'README.md', 'pyproject.toml', 'uv.lock' | Sort-Object)
         $show = { param($File) (Invoke-NewRemoteGit @('show', "refs/heads/main:$File")) -join "`n" }
         & $show 'pyproject.toml' | Should -Match '(?m)^name = "acme"$'
         & $show 'pyproject.toml' | Should -Match '(?m)^description = "Acme"$'
@@ -1196,6 +1422,12 @@ Describe 'Command journey: start' {
         & $show 'LICENSE' | Should -Match "(?m)^Copyright \(c\) \d+ acme contributors$"
         & $show 'README.md' | Should -Match '^# acme'
         & $show '.github/CODEOWNERS' | Should -Match "(?m)^AGENTS\.md @$($global:FakeGitHub.Login)$"
+        $record = & $show '.github/template-record.json' | ConvertFrom-Json -AsHashtable
+        $record.template | Should -Be $global:FakeGitHub.Repo
+        $record.commit | Should -Be "$(git --git-dir $global:FakeGitHub.Remote rev-parse "refs/heads/$($global:FakeGitHub.DefaultBranch)")".Trim() -Because 'it names the template''s head'
+        $owned = @(Invoke-NewRemoteGit @('-c', 'core.quotePath=false', 'ls-tree', '-r', '--name-only', 'refs/heads/main~1', '--', 'AGENTS.md', '.github/orchestrator/'))
+        $owned | Should -Contain 'AGENTS.md'
+        @($record.files.Keys) | Should -Be $owned -Because 'every file under the owned paths the copy''s update.ps1 lists'
 
         # The board, lanes, labels, variables and protection are the new repository's.
         $global:FakeGitHub.Project.Title | Should -Be 'acme'
@@ -1526,7 +1758,7 @@ Describe 'Command journey: test' {
             $owned = @(Read-TemplateOwnedPaths -Text (Get-Content -LiteralPath (Join-Path $Dir '.github/orchestrator/update.ps1') -Raw) -Ref 'HEAD')
             $commit = @(Invoke-RunGit $Dir @('rev-parse', 'HEAD'))[0].Trim()
             $record = ConvertTo-TemplateRecord -Template 'octo/template' -Commit $commit -TreeLines @(Invoke-RunGit $Dir (@('ls-tree', '-r', 'HEAD', '--') + $owned))
-            Set-Content -LiteralPath (Join-Path $Dir '.github/template-record.json') -Value ($record | ConvertTo-Json -Depth 4) -Encoding utf8NoBOM
+            Set-Content -LiteralPath (Join-Path $Dir '.github/template-record.json') -Value (Format-TemplateRecordText -Record $record) -Encoding utf8NoBOM -NoNewline
             return $commit.Substring(0, 7)
         }
     }

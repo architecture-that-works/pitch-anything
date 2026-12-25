@@ -3,14 +3,19 @@
     Refine journeys — an issue the owner opened, from its first run to agent:backlog,
     human:decision or agent:failed: a reply that settles the questions or leaves one
     open, a reply whose decision rewrites an acceptance criterion (or changes no line), a refine the owner starts by hand on a failed issue, an owner's hold from the
-    start, an engine that breaks while it reads a reply, a body reshaped to the issue template, a bare issue given every template heading
+    start, an engine that breaks while it reads a reply or gives no checked answer on it, a follow-up that cannot be
+    posted and is asked once by the recovery pass, a reply posted while another is checked, a body reshaped to the issue template, a bare issue given every template heading
     when the engine's rewrite leaves one out or cannot be read, an epic split into child issues
-    that ends at agent:split and closes with its last child, a split run again or that creates no child, a
+    that ends at agent:split and closes with its last child (each child holding the owner's
+    decisions on it, never refine's), an epic with an open question held at human:decision
+    and split only after the answer, a split run again or that creates no child, a
     plan read from its checked answer and proposing paths outside the writable ones, the
     architect's placement call (placement written; unknown when it ends without an answer), its Docs
     read subsection (entries, "none", an off-site link), a plan
     that ends without a checked answer, the questioning's tools and turn
-    budget, and the outsider's issue. Enters only through Invoke-Orchestration
+    budget, the outsider's issue, an issue read that fails mid-refine, a refine and a
+    reply with every GraphQL call failing, and a decision request that cannot be
+    posted. Enters only through Invoke-Orchestration
     (-From refine | comment) and asserts what the owner sees: the label, the comments,
     the sections of the issue body and the issues created.
 #>
@@ -24,15 +29,18 @@ BeforeAll {
     # A refined issue that waits on the owner's answers to two questions, as refine left
     # it: architect and plan have not run on the answers yet.
     function New-WaitingIssueBody {
-        param([int]$Number)
+        param([int]$Number, [hashtable]$State = @{})
         $open = @(
             [ordered]@{ id = 1; text = 'Greet by first name or full name?'; raised_by = 'refine'
                 decision = 'First name — because it reads friendlier'; alternatives = @('Full name — formal') }
             [ordered]@{ id = 2; text = 'What does a visitor without a name see?'; raised_by = 'refine'
                 decision = 'The greeting of today — nothing changes for them'; alternatives = @('An error — strict') }
         )
-        return New-PlannedIssueBody -Number $Number -Unplanned -State @{ open_questions = $open }
+        return New-PlannedIssueBody -Number $Number -Unplanned -State (@{ open_questions = $open } + $State)
     }
+
+    # When the two questions of New-WaitingIssueBody were asked: two hours ago.
+    $script:AskedAt = (Get-Date).ToUniversalTime().AddHours(-2).ToString('o')
 
     # The answer check's checked answer: the first question answered, the second still open.
     function New-PartialAnswer {
@@ -167,6 +175,32 @@ Describe 'Refine journey' {
         # Read as on the board: never added again, nor moved to Backlog as a newly added item is.
         @($global:FakeGitHub.Calls | Where-Object { $_ -like 'gh project item-add *' }) | Should -BeNullOrEmpty
         @($global:FakeGitHub.Changes | Where-Object { $_ -eq 'board item ITEM_12 Status = Backlog' }) | Should -BeNullOrEmpty
+        # Its own card, read once for the whole run (#650): the board's size never reaches the read.
+        @($global:FakeGitHub.CardReads) | Should -Be @(12)
+        Assert-JourneyClean
+    }
+
+    It 'adds an issue that is not on a board of more than 200 items once, reading only its own card' {
+        Set-JourneyBoard
+        foreach ($i in 1..250) { Add-FakeBoardItem -Issue (1000 + $i) }
+        Add-FakeIssue -Number 15 -Title 'Greet the visitor by name' -Body (New-IssueBody)
+        Add-EngineResult -Task Refine -Answer (New-StructureAnswer -Body (New-IssueBody) -Estimate 3 -Priority 'P2')
+        Add-EngineResult -Task Refine -Answer (New-QuestioningAnswer)
+        Add-EngineResult -Task Architect -Answer (New-ArchitectAnswer)
+        Add-EngineResult -Task Plan -Answer (New-PlanAnswer)
+
+        $null = Invoke-Orchestration -IssueNumber 15 -From refine
+
+        Get-FakeStateLabel 15 | Should -Be 'agent:backlog' -Because (Get-JourneyStory 15)
+        $item = Get-FakeBoardItem 15
+        $item.status   | Should -Be 'Backlog'
+        $item.estimate | Should -Be 3
+        $item.priority | Should -Be 'P2'
+        $global:FakeGitHub.Board.Count | Should -Be 251
+        @($global:FakeGitHub.Calls | Where-Object { $_ -like 'gh project item-add *' }).Count | Should -Be 1 -Because 'an issue not on the board is added once'
+        # One card read: the card added is remembered for the rest of the run (#650).
+        @($global:FakeGitHub.CardReads) | Should -Be @(15)
+        @($global:FakeGitHub.Calls | Where-Object { $_ -like 'gh project item-list*' -or $_ -match 'projectsV2/\d+/items' }) | Should -BeNullOrEmpty
         Assert-JourneyClean
     }
 
@@ -486,37 +520,100 @@ Describe 'Refine journey' {
         Assert-JourneyClean
     }
 
-    It 'posts the Orchestrator Error comment even when setting the failed state throws' {
+    It 'posts the Orchestrator Error comment first, and ends the run red when the failed state cannot be set' {
         Add-FakeIssue -Number 25 -Title 'Greet the visitor by name' -Body (New-WaitingIssueBody -Number 25) -Labels @('human:decision')
         Add-FakeComment -Issue 25 -Body 'ok'
         # A merge lands mid-run: agent:failed is not allowed from agent:shipped, so the failed-state change throws.
         Add-EngineResult -Task Refine -During {
-            Remove-FakeLabel -Number 25 -Label 'human:decision'
+            Remove-FakeLabel -Number 25 -Label 'agent:refining'
             Add-FakeLabel -Number 25 -Label 'agent:shipped'
             throw 'The engine CLI stopped: broken pipe'
         }
 
-        $null = Invoke-Orchestration -IssueNumber 25 -From comment
+        { Invoke-Orchestration -IssueNumber 25 -From comment } | Should -Throw "*transition from 'agent:shipped' to 'agent:failed' is not allowed*"
 
         Get-FakeStateLabel 25 | Should -Be 'agent:shipped' -Because (Get-JourneyStory 25)
         $errors = @(Get-FakeComments 25 | Where-Object { $_.Body -like '🤖❌ Orchestrator Error*' })
         $errors.Count | Should -Be 1
         $errors[0].Body | Should -Match 'broken pipe'
-        $log = Get-Content -Raw (& (Get-Module Orchestrator) { $KanbanLogFile })
-        $log | Should -Match 'Could not set agent:failed for issue #25'
         Assert-JourneyClean
     }
 
-    It 'tells the owner their reply could not be checked when the answer check gives no checked answer' {
-        Add-FakeIssue -Number 23 -Title 'Greet the visitor by name' -Body (New-WaitingIssueBody -Number 23) -Labels @('human:decision')
+    It 'ends the run red at agent:refining, asking the owner nothing, when the answer check gives no checked answer' {
+        Add-FakeIssue -Number 23 -Title 'Greet the visitor by name' -Body (New-WaitingIssueBody -Number 23 -State @{ questions_asked_at = $script:AskedAt }) -Labels @('human:decision')
         Add-FakeComment -Issue 23 -Body 'ok'
         Add-EngineResult -Task Refine -Outcome no_answer
 
-        $null = Invoke-Orchestration -IssueNumber 23 -From comment
+        { Invoke-Orchestration -IssueNumber 23 -From comment } | Should -Throw '*answer check returned no usable result*'
 
-        @(Get-FakeComments 23 | Where-Object { $_.Body -like '*Could not check your reply*' }).Count | Should -Be 1 -Because (Get-JourneyStory 23)
-        @((Get-CarrierState 23).open_questions).Count | Should -Be 2
+        Get-FakeStateLabel 23 | Should -Be 'agent:refining' -Because (Get-JourneyStory 23)
+        @(Get-FakeComments 23).Body | Should -Be @('ok')
+        $carrier = Get-CarrierState 23
+        @($carrier.open_questions).Count | Should -Be 2
+        ([datetime]$carrier.questions_asked_at).ToUniversalTime() | Should -Be ([datetime]$script:AskedAt).ToUniversalTime()
         Get-FakeEngineCalls -Task Plan | Should -BeNullOrEmpty
+        Assert-JourneyClean
+    }
+
+    It 'ends a partial answer whose follow-up cannot be posted red at agent:refining, and the recovery pass asks once what is still open' {
+        Add-FakeIssue -Number 27 -Title 'Greet the visitor by name' -Body (New-WaitingIssueBody -Number 27 -State @{ questions_asked_at = $script:AskedAt }) -Labels @('human:decision')
+        Add-FakeComment -Issue 27 -Body '1A. Not sure about the second one yet.'
+        Add-EngineResult -Task Refine -Answer (New-PartialAnswer)
+        Set-FakeGhFailure -Match 'POST repos/.*/issues/27/comments' -Body 'Thanks' -Times 3
+
+        { Invoke-Orchestration -IssueNumber 27 -From comment } | Should -Throw '*Could not post a comment on #27 after 3 attempts*'
+
+        # Nothing asked, so nothing saved: the same reply is judged against the same questions next time.
+        Get-FakeStateLabel 27 | Should -Be 'agent:refining' -Because (Get-JourneyStory 27)
+        $carrier = Get-CarrierState 27
+        @($carrier.open_questions).Count | Should -Be 2
+        @($carrier.decided_questions | Where-Object { $_ }) | Should -BeNullOrEmpty
+        ([datetime]$carrier.questions_asked_at).ToUniversalTime() | Should -Be ([datetime]$script:AskedAt).ToUniversalTime()
+
+        # No new comment: the recovery pass finds agent:refining quiet and restarts refine.
+        Set-FakeIssueIdle -Number 27 -Minutes ((Get-OrchestratorSetting -Name StuckAfterMinutes) + 1)
+        $null = Invoke-Reconciliation
+        @(Get-FakeDispatches | Where-Object { $_.Stage -eq 'refine' -and $_.Issue -eq 27 }).Count | Should -Be 1 -Because (Get-JourneyStory 27)
+        Add-EngineResult -Task Refine -Answer (New-PartialAnswer)
+        $null = Invoke-Orchestration -IssueNumber 27 -From refine
+
+        Get-FakeStateLabel 27 | Should -Be 'human:decision' -Because (Get-JourneyStory 27)
+        $asks = @(Get-FakeComments 27 | Where-Object { $_.Body.StartsWith('🤖⏸') })
+        $asks.Count | Should -Be 1
+        $asks[0].Body | Should -BeLike '🤖⏸ Thanks — 1 answer(s) recorded. Still needed:*'
+        $asks[0].Body | Should -Not -Match ([regex]::Escape('Greet by first name or full name?'))
+        $carrier = Get-CarrierState 27
+        @($carrier.decided_questions).decision | Should -Be @('Greet by first name.')
+        @($carrier.open_questions).text | Should -Be @('What does a visitor without a name see?')
+        @(Get-FakeTransitions | Where-Object { $_.Issue -eq 27 })[-1].To | Should -Be 'human:decision'
+        Assert-JourneyClean
+    }
+
+    It 'records "1A" and the "2B" the owner posts while the first is being checked' {
+        Add-FakeIssue -Number 28 -Title 'Greet the visitor by name' -Body (New-WaitingIssueBody -Number 28 -State @{ questions_asked_at = $script:AskedAt }) -Labels @('human:decision')
+        Add-FakeComment -Issue 28 -Body '1A'
+        Add-EngineResult -Task Refine -Answer (New-PartialAnswer) -During {
+            Add-FakeComment -Issue 28 -Body '2B'
+            $global:SecondReplyAt = (Get-Date).ToUniversalTime()
+            $global:FakeGitHub.Comments[-1].CreatedAt = $global:SecondReplyAt.ToString('yyyy-MM-ddTHH:mm:ssZ')
+        }
+        $null = Invoke-Orchestration -IssueNumber 28 -From comment
+        # Stamped with the moment the replies were read, before "2B" was posted.
+        ([datetime](Get-CarrierState 28).questions_asked_at).ToUniversalTime() | Should -BeLessThan $global:SecondReplyAt -Because (Get-JourneyStory 28)
+
+        # The "2B" comment's own run.
+        Add-EngineResult -Task Refine -Answer (New-AnswerCheckAnswer -Answers @(
+            [ordered]@{ id = 1; status = 'answered'; decision = 'An error.'; option = 'B' }))
+        Add-RefineEstimate
+        Add-EngineResult -Task Refine -Answer (New-QuestioningAnswer)
+        Add-EngineResult -Task Architect -Answer (New-ArchitectAnswer)
+        Add-EngineResult -Task Plan -Answer (New-PlanAnswer)
+        $null = Invoke-Orchestration -IssueNumber 28 -From comment
+
+        Get-FakeStateLabel 28 | Should -Be 'agent:backlog' -Because (Get-JourneyStory 28)
+        @(Get-FakeEngineCalls -Task Refine | Where-Object Label -eq 'Answer check')[-1].Prompt | Should -Match '\b2B\b'
+        @((Get-CarrierState 28).decided_questions.decision) | Should -Contain 'Greet by first name.'
+        @((Get-CarrierState 28).decided_questions.decision) | Should -Contain 'An error.'
         Assert-JourneyClean
     }
 
@@ -702,6 +799,85 @@ Describe 'Refine journey' {
         $done.Count | Should -Be 1
         $done[0].Body | Should -Match 'every child is now closed'
         foreach ($child in $created) { $done[0].Body | Should -Match ([regex]::Escape("#$($child.Number) — $($child.Title) (completed)")) }
+        # The owner decided nothing: no child carries inherited decisions.
+        foreach ($child in $created) { $child.Body | Should -Not -Match 'INHERITED-DECISIONS' }
+        Assert-JourneyClean
+    }
+
+    It 'splits an epic the owner decided on into children that each hold the owner''s decision and the parent''s number, never refine''s' {
+        $threshold = Get-OrchestratorSetting -Name DecomposeThreshold
+        # The owner decided the time limit on the parent before it was split (an answer the
+        # answer check recorded under their login); the questioning adds refine's own.
+        $owner = [ordered]@{ text = 'Time limit per test?'; raised_by = 'refine'; decided_by = 'owner-login'
+            decision = '5 seconds'; timestamp = '2026-12-20T10:00:00Z' }
+        Add-FakeIssue -Number 13 -Title 'Greet visitors on every page' -Estimate $threshold -Priority 'P2' `
+            -Body (New-PlannedIssueBody -Number 13 -Unplanned -State @{ decided_questions = @($owner) })
+        Add-EngineResult -Task Refine -Answer (New-QuestioningAnswer)
+        Add-EngineResult -Task Architect -Answer (New-ArchitectAnswer)
+        $children = @('Greet by name on the home page', 'Greet by name on the about page', 'Greet by name on the contact page')
+        Add-EngineResult -Task Plan -Answer (New-PrdAnswer -Titles $children)
+
+        $null = Invoke-Orchestration -IssueNumber 13 -From refine
+
+        # Both decisions are in the parent's carrier: the owner's and refine's.
+        @((Get-CarrierState 13).decided_questions.decided_by) | Should -Contain 'owner-login'
+        @((Get-CarrierState 13).decided_questions.decided_by) | Should -Contain 'refine'
+
+        Get-FakeStateLabel 13 | Should -Be 'agent:split' -Because (Get-JourneyStory 13)
+        $created = @($global:FakeGitHub.Issues.Values | Where-Object { $_.Number -ne 13 })
+        @($created.Title) | Should -Be $children
+        foreach ($child in $created) {
+            $body = $child.Body
+            $begin = $body.IndexOf('<!-- INHERITED-DECISIONS:BEGIN -->')
+            $begin | Should -BeGreaterThan $body.IndexOf("**$($script:Headings[-1].Name)**:") -Because 'the decisions follow the template sections'
+            $body.IndexOf('<!-- INHERITED-DECISIONS:END -->') | Should -BeLessThan $body.IndexOf('Parent: #13')
+            $body | Should -Match ([regex]::Escape('Decided by the owner on parent #13; they apply where they concern this issue:'))
+            $body | Should -Match ([regex]::Escape('- Time limit per test? → 5 seconds (#13)'))
+            $body | Should -Not -Match ([regex]::Escape('Where is the name read from?')) -Because 'refine''s own decision is not copied'
+            $body.TrimEnd() | Should -Match 'Parent: #13\z'
+        }
+        Assert-JourneyClean
+    }
+
+    It 'asks the open question of an epic before it is split, and splits it after the answer into children that each hold the decision' {
+        $threshold = Get-OrchestratorSetting -Name DecomposeThreshold
+        Add-FakeIssue -Number 13 -Title 'Greet visitors on every page' -Body (New-IssueBody) -Estimate $threshold -Priority 'P2'
+        $question = [ordered]@{
+            text = 'Greet by first name or full name?'; raised_by = 'refine'
+            decision = 'First name — because it reads friendlier'
+            alternatives = @('Full name — formal', 'Whatever the visitor typed — no parsing')
+        }
+        Add-EngineResult -Task Refine -Answer (New-QuestioningAnswer -Open @($question))
+        Add-EngineResult -Task Architect -Answer (New-ArchitectAnswer)
+
+        $null = Invoke-Orchestration -IssueNumber 13 -From refine
+
+        # Held on the question: asked, and no child opened, no PRD synthesised.
+        Get-FakeStateLabel 13 | Should -Be 'human:decision' -Because (Get-JourneyStory 13)
+        (Get-FakeCommentHeadings 13)[-1] | Should -Be '🤖⏸ Needs your decision — 1 question(s) before this can be built:'
+        @($global:FakeGitHub.Issues.Keys).Count | Should -Be 1 -Because 'no child is opened while a question is open'
+        @(Get-FakeEngineCalls -Task Plan) | Should -BeNullOrEmpty
+        (Get-CarrierState 13).readiness.planned.done | Should -Not -BeTrue
+        @((Get-CarrierState 13).children) | Should -BeNullOrEmpty
+
+        # The owner answers; the epic is split, and every child holds the decision.
+        Add-FakeComment -Issue 13 -Body '1A'
+        Add-EngineResult -Task Refine -Answer (New-AnswerCheckAnswer -Answers @([ordered]@{ id = 1; status = 'answered'; decision = 'Greet by first name.' }))
+        Add-EngineResult -Task Architect -Answer (New-ArchitectAnswer)
+        $children = @('Greet by name on the home page', 'Greet by name on the about page', 'Greet by name on the contact page')
+        Add-EngineResult -Task Plan -Answer (New-PrdAnswer -Titles $children)
+
+        $null = Invoke-Orchestration -IssueNumber 13 -From comment
+
+        Get-FakeStateLabel 13 | Should -Be 'agent:split' -Because (Get-JourneyStory 13)
+        $created = @($global:FakeGitHub.Issues.Values | Where-Object { $_.Number -ne 13 })
+        @($created.Title) | Should -Be $children
+        foreach ($child in $created) {
+            $child.Body | Should -Match ([regex]::Escape('<!-- INHERITED-DECISIONS:BEGIN -->'))
+            $child.Body | Should -Match ([regex]::Escape('- Greet by first name or full name? → Greet by first name. (#13)'))
+            $child.Body | Should -Not -Match 'Planner note' -Because 'no question is open at the split'
+            $child.Body.TrimEnd() | Should -Match 'Parent: #13\z'
+        }
         Assert-JourneyClean
     }
 
@@ -866,6 +1042,11 @@ Describe 'Refine journey' {
         @(Get-FakeRuns) | Should -BeNullOrEmpty -Because 'no implement run of the epic is queued'
         @(Get-FakeTransitions | Where-Object { $_.Issue -eq 40 -and $_.To -eq 'agent:backlog' }) | Should -BeNullOrEmpty
         (Get-FakeIssue 40).Body | Should -Not -Match '## Implementation Plan'
+        # The failed card read is tried its attempts once and never again this run: every lane
+        # move and field write is skipped, and nothing is added to a board it could not read.
+        $attempts = & (Get-Module Orchestrator) { $script:GhRetryMaxAttempts }
+        $global:FakeGitHub.CardReads.Count | Should -Be $attempts
+        @($global:FakeGitHub.Calls | Where-Object { $_ -like 'gh project item-edit *' -or $_ -like 'gh project item-add *' }) | Should -BeNullOrEmpty
         Assert-JourneyClean
     }
 
@@ -1342,31 +1523,94 @@ Describe 'Refine journey' {
         Assert-JourneyClean
     }
 
-    It 'ends the round after the second attempt when refine fails before the agent runs the same way twice' {
-        $max = Get-OrchestratorSetting -Name MaxRetries
+    It 'ends the run red with the label as it was and nothing decided when the issue cannot be read mid-refine' {
         Add-FakeIssue -Number 17 -Title 'Greet the visitor by name' -Body (New-IssueBody)
-        $global:FakeGitHub.RefuseRefineRead = $true
+        Add-RefineEstimate
+        # GitHub stops answering the issue read while the questioning runs, on every attempt.
+        Add-EngineResult -Task Refine -Answer (New-QuestioningAnswer) -During {
+            Set-FakeGhFailure -Match 'issues/17 --jq .*title' -Times 99 -Message 'gh: Bad Gateway (HTTP 502)'
+        }
 
-        $null = Invoke-Orchestration -IssueNumber 17 -From refine
+        { Invoke-Orchestration -IssueNumber 17 -From refine } | Should -Throw '*Could not read issue #17*after 3 attempts:*HTTP 502*'
 
-        Get-FakeStateLabel 17 | Should -Be 'agent:failed' -Because (Get-JourneyStory 17)
+        Get-FakeStateLabel 17 | Should -Be 'agent:refining' -Because (Get-JourneyStory 17)
+        $body = (Get-FakeIssue 17).Body
+        $body | Should -Not -Match '## Agent Brief'
         $carrier = Get-CarrierState 17
-        $carrier.attempt_count | Should -Be 2
-        $carrier.failed_at | Should -Be 'refine'
-        @($carrier.attempts).Count | Should -Be 2
-        $reasons = @($carrier.attempts | ForEach-Object { $_.reason } | Select-Object -Unique)
-        $reasons.Count | Should -Be 1
-        Get-FakeEngineCalls -Task Refine | Should -BeNullOrEmpty
+        [bool]$carrier.readiness.refined.done | Should -BeFalse
+        @($carrier.attempts | Where-Object { $_ }) | Should -BeNullOrEmpty -Because 'a failed read is not a refine attempt'
         Get-FakeEngineCalls -Task Architect | Should -BeNullOrEmpty
-        Get-FakeEngineCalls -Task Plan | Should -BeNullOrEmpty
-        $headings = @(Get-FakeCommentHeadings 17)
-        # The refine round records each attempt in the carrier and posts no per-attempt comment.
-        @($headings | Where-Object { $_ -like '🤖🔁 Attempt*' }) | Should -BeNullOrEmpty
-        @($headings | Where-Object { $_ -like "🤖❌ Refine failed after $max attempts*" }) | Should -BeNullOrEmpty
-        $headings[-1] | Should -Be '🤖❌ Stopped — the same failure happened twice before the agent ran at **refine**'
-        $stop = (Get-FakeComments 17)[-1].Body
-        $stop | Should -Match ('(?s)```text\s+' + [regex]::Escape($reasons[0]))
-        $stop | Should -Match 'comment on this issue — that starts a new round'
+        @(Get-FakeCommentHeadings 17 | Where-Object { $_ -like '🤖❌*' -or $_ -like '🤖⏸*' -or $_ -like '🤖✅*' }) | Should -BeNullOrEmpty
+        Assert-JourneyClean
+    }
+
+    It 'goes from refine to agent:backlog and records the owner''s reply while every GraphQL call fails, the board''s included' {
+        Set-JourneyBoard
+        Add-FakeIssue -Number 18 -Title 'Greet the visitor by name' -Body (New-IssueBody)
+        $global:FakeGitHub.RefuseGraphql = $true
+        $question = [ordered]@{
+            text = 'Greet by first name or full name?'; raised_by = 'refine'
+            decision = 'First name — because it reads friendlier'
+            alternatives = @('Full name — formal', 'Whatever the visitor typed — no parsing')
+        }
+        Add-RefineEstimate
+        Add-EngineResult -Task Refine -Answer (New-QuestioningAnswer -Open @($question))
+        Add-EngineResult -Task Architect -Answer (New-ArchitectAnswer)
+        Add-EngineResult -Task Plan -Answer (New-PlanAnswer)
+
+        $null = Invoke-Orchestration -IssueNumber 18 -From refine
+
+        Get-FakeStateLabel 18 | Should -Be 'human:decision' -Because (Get-JourneyStory 18)
+        (Get-FakeCommentHeadings 18)[-1] | Should -Be '🤖⏸ Needs your decision — 1 question(s) before this can be built:'
+
+        Add-FakeComment -Issue 18 -Body 'ok'
+        Add-EngineResult -Task Refine -Answer (New-AnswerCheckAnswer -Answers @([ordered]@{ id = 1; status = 'answered'; decision = 'Greet by first name.' }))
+        Add-EngineResult -Task Architect -Answer (New-ArchitectAnswer)
+        Add-EngineResult -Task Plan -Answer (New-PlanAnswer)
+
+        $null = Invoke-Orchestration -IssueNumber 18 -From comment
+
+        Get-FakeStateLabel 18 | Should -Be 'agent:backlog' -Because (Get-JourneyStory 18)
+        $decided = @((Get-CarrierState 18).decided_questions | Where-Object { $_.text -eq $question.text })
+        $decided.Count | Should -Be 1
+        $decided[0].decision | Should -Be 'Greet by first name.'
+        (Get-FakeIssue 18).Body | Should -Match 'Greet by first name or full name\? → Greet by first name\.'
+        (Get-FakeCommentHeadings 18)[-1] | Should -BeLike '🤖✅ Ready — refined, architected and planned*'
+        @(Get-FakeCommentHeadings 18 | Where-Object { $_ -like '🤖❌*' -or $_ -like '🤖⚠️*' }) | Should -BeNullOrEmpty
+        # Every GraphQL call was refused — the board's too — and none of them was an issue or comment call.
+        $refused = @($global:FakeGitHub.Calls | Where-Object { $_ -match '^gh (issue|pr|project) |^gh api graphql' })
+        $refused | Should -Not -BeNullOrEmpty
+        @($refused | Where-Object { $_ -match '^gh (issue (view|edit|comment)|pr comment) ' }) | Should -BeNullOrEmpty
+        Assert-JourneyClean
+    }
+
+    It 'asks nobody and changes no label when the decision request cannot be posted, and asks on the next run' {
+        Add-FakeIssue -Number 19 -Title 'Greet the visitor by name' -Body (New-IssueBody)
+        $question = [ordered]@{
+            text = 'Greet by first name or full name?'; raised_by = 'refine'
+            decision = 'First name — because it reads friendlier'
+            alternatives = @('Full name — formal', 'Whatever the visitor typed — no parsing')
+        }
+        Add-RefineEstimate
+        Add-EngineResult -Task Refine -Answer (New-QuestioningAnswer -Open @($question))
+        Add-EngineResult -Task Architect -Answer (New-ArchitectAnswer)
+        Add-EngineResult -Task Plan -Answer (New-PlanAnswer)
+        Set-FakeGhFailure -Match 'POST repos/.*/issues/19/comments' -Body '^🤖⏸' -Times 3 -Message 'gh: Bad Gateway (HTTP 502)'
+
+        { Invoke-Orchestration -IssueNumber 19 -From refine } | Should -Throw '*Could not post a comment on #19 after 3 attempts:*HTTP 502*'
+
+        Get-FakeStateLabel 19 | Should -Be 'agent:refining' -Because (Get-JourneyStory 19)
+        $carrier = Get-CarrierState 19
+        @($carrier.open_questions).text | Should -Be @($question.text) -Because 'the question is kept for the next run'
+        $carrier.PSObject.Properties['questions_asked_at'] | Should -BeNullOrEmpty -Because 'nothing was asked'
+        @(Get-FakeCommentHeadings 19 | Where-Object { $_ -like '🤖⏸*' -or $_ -like '🤖❌*' }) | Should -BeNullOrEmpty
+
+        # The hourly check or the next event runs refine again: no reply yet, so it asks.
+        $null = Invoke-Orchestration -IssueNumber 19 -From refine
+
+        Get-FakeStateLabel 19 | Should -Be 'human:decision' -Because (Get-JourneyStory 19)
+        @(Get-FakeCommentHeadings 19 | Where-Object { $_ -like '🤖⏸*' }) | Should -Be @('🤖⏸ Needs your decision — 1 question(s) before this can be built:')
+        (Get-CarrierState 19).questions_asked_at | Should -Not -BeNullOrEmpty
         Assert-JourneyClean
     }
 

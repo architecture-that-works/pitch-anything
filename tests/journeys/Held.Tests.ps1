@@ -116,12 +116,13 @@ Describe 'Held journey' {
 
             # The owner runs stage=ship, as the workflow's ship job does. The PR is still
             # held (the carrier's approval_required), and a queued issue is not held again
-            # in place: the state machine refuses agent:backlog → human:approval.
+            # in place: the state machine refuses agent:backlog → human:approval. The hold
+            # comment goes out before the label (#655), so this refused hold posts it once more.
             { Invoke-Ship -IssueNumber 50 -PRNumber (Resolve-PR -IssueNumber 50) } | Should -Throw '*not allowed*'
 
             Get-FakeStateLabel 50 | Should -Be 'agent:backlog' -Because (Get-JourneyStory 50)
             (Get-CarrierState 50).approval_required | Should -BeTrue
-            @(Get-FakeCommentHeadings 50 | Where-Object { $_ -eq '🤖⏸ Held for human approval' }).Count | Should -Be 1
+            @(Get-FakeCommentHeadings 50 | Where-Object { $_ -eq '🤖⏸ Held for human approval' }).Count | Should -Be 2
             $pr.State   | Should -Be 'OPEN'
             Get-RemoteFileContent $repo -Branch main -Path 'CONTEXT.md' | Should -Be (Get-GlossaryText).TrimEnd("`n")
 
@@ -132,7 +133,7 @@ Describe 'Held journey' {
             $null = Invoke-Ship -IssueNumber 50 -PRNumber (Resolve-PR -IssueNumber 50)
 
             Get-FakeStateLabel 50 | Should -Be 'human:approval' -Because (Get-JourneyStory 50)
-            @(Get-FakeCommentHeadings 50 | Where-Object { $_ -eq '🤖⏸ Held for human approval' }).Count | Should -Be 2
+            @(Get-FakeCommentHeadings 50 | Where-Object { $_ -eq '🤖⏸ Held for human approval' }).Count | Should -Be 3
             $pr.State   | Should -Be 'OPEN'
             $pr.IsDraft | Should -BeFalse
             Get-RemoteFileContent $repo -Branch main -Path 'CONTEXT.md' | Should -Be (Get-GlossaryText).TrimEnd("`n")
@@ -205,6 +206,30 @@ Describe 'Held journey' {
             Complete-HeldPR @merged
             @(Get-FakeComments 50).Count | Should -Be $count
             Get-FakeStateLabel 50 | Should -Be 'agent:shipped'
+            Assert-JourneyClean
+        }
+
+        It 'starts the build of the issue the held pull request blocked when the owner merges it, with no recovery pass' {
+            # Planned while #50 was held, so it waits on it; last active minutes ago, which
+            # the recovery pass would read as fresh for StuckAfterMinutes (#652).
+            Add-FakeIssue -Number 51 -Title 'Name the fakes in the glossary' -Body (New-PlannedIssueBody -Number 51) -Labels @('agent:backlog') -BlockedBy 50 -IdleMinutes 4
+            $merged = Complete-FakePullRequest -Number $pr.Number -Merged
+
+            # The pull_request-closed job, then the closed issue's job: clear it, start the queue.
+            Complete-HeldPR @merged
+            Close-FakeIssue -Number 50
+            $null = Complete-ClosedIssue -IssueNumber 50
+            Start-UnblockedQueue -IssueNumber 50 | Should -Be 'started'
+
+            @(Get-FakeDispatches | ForEach-Object { "$($_.Stage) $($_.Issue)" }) | Should -Be @('implement 0')
+            # The dispatched run resolves issue 0 to the freed issue and passes the door.
+            Get-NextQueuedIssue | Should -Be 51
+            Add-ImplementRun -Edits @{ 'CONTEXT.md' = (Get-GlossaryText -Rows $Row, '| Fake | A stand-in for GitHub in the journeys |') } -Message 'docs(#51): name the fakes in the glossary'
+            Add-ReviewVerdict
+            $null = Invoke-Orchestration -IssueNumber 51 -From implement
+
+            Get-FakeStateLabel 51 | Should -Be 'human:approval' -Because (Get-JourneyStory 51)
+            @(Get-FakeCommentHeadings 51 | Where-Object { $_ -like '· restarting*' -or $_ -like '🤖⏸ Build waits*' }) | Should -BeNullOrEmpty
             Assert-JourneyClean
         }
 

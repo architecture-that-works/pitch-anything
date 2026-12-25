@@ -88,6 +88,10 @@ Describe 'Build journey' {
     }
 
     It 'implements, reviews and merges a change inside the writable paths once its required checks pass' {
+        # The one journey whose implement stage starts the stand-in full test command in a
+        # PowerShell process of its own, on the command line a real run uses.
+        Stop-Journey $script:repo
+        $script:repo = Start-Journey -Name "Build: $($____Pester.CurrentTest.Name)" -Files (Get-JourneyFiles) -RealTestProcess
         # The carrier's estimate chooses the implement task: ImplementLargeFrom points runs
         # ImplementLarge. The board item holds none, and is never read for it (#564).
         $large = Get-OrchestratorSetting -Name ImplementLargeFrom
@@ -657,6 +661,48 @@ Describe 'Build journey' {
         Assert-JourneyClean
     }
 
+    It 'takes an issue behind the 200th item of a 250-item board from refine to shipped, reading only its own card' {
+        Set-JourneyBoard
+        foreach ($i in 1..200) { Add-FakeBoardItem -Issue (1000 + $i) -Status 'Shipped' }
+        Add-FakeIssue -Number 21 -Title 'Describe the journeys in the docs' -Body (New-IssueBody)
+        Add-FakeBoardItem -Issue 21 -NoStatus
+        foreach ($i in 201..249) { Add-FakeBoardItem -Issue (1000 + $i) }
+        Add-EngineResult -Task Refine -Answer (New-StructureAnswer -Body (New-IssueBody) -Estimate 3 -Priority 'P2')
+        Add-EngineResult -Task Refine -Answer (New-QuestioningAnswer)
+        Add-EngineResult -Task Architect -Answer (New-ArchitectAnswer)
+        Add-EngineResult -Task Plan -Answer (New-PlanAnswer)
+
+        $null = Invoke-Orchestration -IssueNumber 21 -From refine
+
+        Get-FakeStateLabel 21 | Should -Be 'agent:backlog' -Because (Get-JourneyStory 21)
+        (Get-FakeBoardItem 21).status | Should -Be 'Backlog'
+
+        # The implement job is a process of its own: it reads the card again, once. Its
+        # estimate of 3 chooses the implement task (ImplementLargeFrom).
+        Reset-JourneyBoardCache
+        $task = if (3 -ge (Get-OrchestratorSetting -Name ImplementLargeFrom)) { 'ImplementLarge' } else { 'ImplementSmall' }
+        Add-ImplementRun -Task $task -Edits (Get-DocsEdit) -Message 'docs(#21): describe the journeys'
+        Add-ReviewVerdict
+        Set-FakeChecks -Conclusions @{ eval = 'skipped' }
+
+        Invoke-Orchestration -IssueNumber 21 -From implement
+
+        Get-FakeStateLabel 21 | Should -Be 'agent:shipped' -Because (Get-JourneyStory 21)
+        (Get-PullRequests)[0].State | Should -Be 'MERGED'
+        $item = Get-FakeBoardItem 21
+        $item.status   | Should -Be 'Shipped'
+        $item.estimate | Should -Be 3
+        $item.priority | Should -Be 'P2'
+        @($global:FakeGitHub.Changes | Where-Object { $_ -like 'board item ITEM_21 Status = *' }) |
+            Should -Be @('board item ITEM_21 Status = Backlog', 'board item ITEM_21 Status = Implementing', 'board item ITEM_21 Status = Review', 'board item ITEM_21 Status = Shipped')
+        # Only its own card is read, once per process; no call lists the board, and it is never added.
+        @($global:FakeGitHub.CardReads) | Should -Be @(21, 21)
+        @($global:FakeGitHub.Calls | Where-Object { $_ -like 'gh project item-list*' -or $_ -match 'projectsV2/\d+/items' }) | Should -BeNullOrEmpty
+        @($global:FakeGitHub.Calls | Where-Object { $_ -like 'gh project item-add *' }) | Should -BeNullOrEmpty
+        $global:FakeGitHub.Board.Count | Should -Be 250
+        Assert-JourneyClean
+    }
+
     It 'keeps an already-implemented issue closed when the clean-up after its close fails, and leaves the repair to the closed event' {
         Add-FakeIssue -Number 34 -Title 'Describe the journeys in the docs' -Body (New-PlannedIssueBody -Number 34) -Labels @('agent:backlog')
         Set-JourneyBoard
@@ -781,6 +827,42 @@ Describe 'Build journey' {
         $headings = Get-FakeCommentHeadings 32
         $headings[-1] | Should -Be "🤖❌ Failed after $max attempts — needs you"
         @($headings | Where-Object { $_ -like '🤖❌ Stopped*' }) | Should -BeNullOrEmpty
+        Assert-JourneyClean
+    }
+
+    It 'ends an implement run red with the label as it was, and no error comment, when the issue cannot be read on any attempt' {
+        Add-FakeIssue -Number 36 -Title 'Describe the journeys in the docs' -Body (New-PlannedIssueBody -Number 36) -Labels @('agent:backlog')
+        Set-FakeGhFailure -Match 'issues/36 --jq .*title' -Times 3 -Message 'gh: Bad Gateway (HTTP 502)'
+
+        { Invoke-Orchestration -IssueNumber 36 -From implement } | Should -Throw '*Could not read issue #36 (run start) after 3 attempts:*HTTP 502*'
+
+        Get-FakeStateLabel 36 | Should -Be 'agent:backlog' -Because (Get-JourneyStory 36)
+        Get-FakeTransitions | Should -BeNullOrEmpty
+        @(Get-FakeEngineCalls | Where-Object { $_.Task -like 'Implement*' }) | Should -BeNullOrEmpty
+        Get-RemoteBranches $repo | Should -Be @('main') -Because 'no branch is named from a title that was not read'
+        @(Get-PullRequests).Count | Should -Be 0
+        @(Get-FakeCommentHeadings 36 | Where-Object { $_ -like '🤖❌*' }) | Should -BeNullOrEmpty
+        Assert-JourneyClean
+    }
+
+    It 'ends a round red before ship merges, with the label as it was, and no error comment, when the issue cannot be read after the review' {
+        Add-FakeIssue -Number 37 -Title 'Describe the journeys in the docs' -Body (New-PlannedIssueBody -Number 37) -Labels @('agent:backlog')
+        Add-ImplementRun -Edits (Get-DocsEdit) -Message 'docs(#37): describe the journeys'
+        # GitHub stops answering the issue read while the review runs, on every attempt.
+        $script:labelAtFailure = $null
+        Add-ReviewVerdict -During {
+            $script:labelAtFailure = Get-FakeStateLabel 37
+            Set-FakeGhFailure -Match 'issues/37 --jq .*title' -Times 99 -Message 'gh: Bad Gateway (HTTP 502)'
+        }
+
+        { Invoke-Orchestration -IssueNumber 37 -From implement } | Should -Throw '*Could not read issue #37*after 3 attempts:*HTTP 502*'
+
+        $script:labelAtFailure | Should -Be 'agent:reviewing'
+        Get-FakeStateLabel 37 | Should -Be $script:labelAtFailure -Because (Get-JourneyStory 37)
+        $pr = (Get-PullRequests)[0]
+        $pr.State | Should -Be 'OPEN' -Because 'nothing is merged after a read that failed'
+        $headings = @(Get-FakeCommentHeadings 37)
+        @($headings | Where-Object { $_ -like '🤖❌*' -or $_ -like '🤖✅ Merged*' -or $_ -like '🤖🔁*' }) | Should -BeNullOrEmpty
         Assert-JourneyClean
     }
 
