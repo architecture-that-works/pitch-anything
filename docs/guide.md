@@ -1,8 +1,10 @@
 # The guide
 
 The one guide to using and extending pitch-anything (ADR-006). Every definition named here
-lives in one place in `src/`; this guide points to it and never copies it. Where each thing
-lives is in the README, under "Where things are".
+lives in one place in `src/`; this guide points to it and never copies it. The talk folder,
+every verb and where it writes, the exit codes, the page's keys and the version 1 promise are
+in [the interface](interface.md). Where each thing lives is in the README, under "Where things
+are".
 
 | You want to | Go to |
 |---|---|
@@ -34,17 +36,12 @@ slides:
 Start from the default deck, `src/library/deck.yaml`: it shows every default slide of the
 library once but the open brief (see [Start from the library](#start-from-the-library)).
 
-```bash
-uv run pitch build talk/deck.yaml            # writes talk/build/deck.html
-uv run pitch build talk/deck.yaml -o out.html
-uv run pitch check talk/deck.yaml            # refuses what the build refuses, writes nothing
-uv run pitch schema -o deck.schema.json      # the JSON Schema, for an editor that checks YAML
-```
+Build it with `pitch build`, check it with `pitch check` and give your editor the deck's JSON
+Schema with `pitch schema`; where each writes is in [Retrieve](interface.md#retrieve).
 
-The build writes one HTML file with every style, every used layout and every poster inside.
-Only a clip that is online or too large to inline is linked, and the build prints a line naming
-it. The strict check runs first; a deck with a finding writes nothing, and each finding is one
-line naming the slide and the field.
+The page carries every style, every used layout and every poster inside. Only a clip that is
+online or too large to inline is linked, and the build prints a line naming it. The strict
+check runs first, and each finding names the slide and the field.
 
 What you can write:
 
@@ -152,7 +149,8 @@ merges.
 
 ## Start from a PowerPoint file
 
-A draft in PowerPoint becomes a deck you can build and improve with one command:
+A draft in PowerPoint becomes a deck you can build and improve with one command, the `import`
+verb of [Retrieve](interface.md#retrieve):
 
 ```bash
 uv run pitch import draft.pptx talks/harbour
@@ -217,13 +215,8 @@ The Architecture that Works styles take the design system's theme names, `atw-de
 and so every build, with one line that names the new style, such as
 `meta: 'style' … was renamed; use atw-deep-water`.
 
-On the page:
-
-- `M` switches between light and dark.
-- `S` moves to the next style family.
-- `?style=<family>&mode=<light|dark>` at the end of the address picks the starting look.
-
-The families and styles are listed in `src/styles/styles.yaml`. Motion belongs to the layouts
+On the page, `M`, `S` and the address pick the look; the keys and the address parameters are
+in [Retrieve](interface.md#retrieve). The families and styles are listed in `src/styles/styles.yaml`. Motion belongs to the layouts
 and the page, never to a style, so a deck moves the same way in every style (ADR-005).
 
 ## Export to PowerPoint
@@ -233,10 +226,9 @@ uv run pitch pptx deck.yaml --style atw-chart-room
 ```
 
 This writes one 16:9 PowerPoint file in the style you name, so co-editors can change the slides
-by hand. Without `-o <out.pptx>` the file is `build/deck.pptx` beside the deck, next to the
-build's `deck.html`, and the `build/` folder is created if it is missing. An existing file is
-never overwritten, since it may hold your edits made in PowerPoint: the run says so on one line,
-writes nothing and exits 1. Without `--style` it uses the style the build starts in (`meta.style`, then
+by hand. Where it writes is in [Retrieve](interface.md#retrieve); the `build/` folder is
+created if it is missing. An existing file is never overwritten, since it may hold your edits
+made in PowerPoint. Without `--style` it uses the style the build starts in (`meta.style`, then
 `start_style`, then the default; see [Switch styles](#switch-styles)), and a style of a pack in
 `brand_packs` may be named. The marks and the signature line are not drawn in the file yet. Each title sits in the slide's title placeholder, every text is a live text box, every
 shape is a native shape, and `notes` become the speaker notes. A shape is named after its field
@@ -251,8 +243,8 @@ The slide is filled from `--bg-gradient` alone, a flat colour in every built-in 
 backdrop the page draws behind a slide (the grid, the glow, the deeper field, the beam, the
 vignette and the grain) is not drawn in the file.
 
-The command never overwrites a file. It writes nothing and exits 1 when the output exists, the
-style is unknown, the deck has findings, a layout has no PowerPoint drawing, or a text does not
+The command refuses, as [When it fails](interface.md#when-it-fails) describes, when the output
+exists, the style is unknown, the deck has findings, a layout has no PowerPoint drawing, or a text does not
 fit its box at its smallest size (`slide 3 (cards): field 'cards[2].body' does not fit its box
 at 11pt`). Shorten that text; it is never shrunk further or cut off. The sizes are set in
 `TEXT_ROLES` in `src/styles/contract.py`.
@@ -293,8 +285,8 @@ storyline:
 | `picture-no-alt` | a picture has no alternative text |
 
 Which rule is an error and which a warning is the one table `SEVERITY` in
-`src/preflight/rules.py`. The command exits 1 when a finding is an error or the file cannot be
-read, and 0 otherwise, warnings included. `fonts` lists every typeface named on a slide, layout
+`src/preflight/rules.py`; an error finding fails the run and a warning does not (the exit codes
+are in [When it fails](interface.md#when-it-fails)). `fonts` lists every typeface named on a slide, layout
 or master that is not one of the theme's two fonts. `storyline` prints the titles alone, in
 order: read them to judge whether they tell the story, as no rule judges a title that names a
 topic and makes no point.
@@ -405,8 +397,8 @@ Brand colours often fail as text. A mid-blue accent can reach 3:1 as a rule and 
 short of 4.5:1 as a small kicker. In that case, set a darker `--accent-text` and keep the
 brand colour as `--accent`.
 
-A failing pack stops the build. The build writes nothing and exits 1, and prints one line per
-finding in this form:
+A failing pack stops the build ([When it fails](interface.md#when-it-fails)), which prints one
+line per finding in this form:
 
 ```text
 fernhollow-studio: fernhollow/light: --accent-text on --bg is 3.34:1, needs 4.5:1
@@ -521,8 +513,8 @@ Name one or more pack folders in either of two ways:
     - /home/me/brands/fernhollow
   ```
 
-- **The build option.** The `--brand-pack` option is repeatable. When you give it, it replaces
-  the setting for that run:
+- **The build option.** `--brand-pack` names a pack for one run, as
+  [Retrieve](interface.md#retrieve) defines it:
 
   ```bash
   uv run pitch build talk/deck.yaml --brand-pack ~/brands/fernhollow
