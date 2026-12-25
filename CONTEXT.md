@@ -72,6 +72,7 @@ Navigation index for agents — how to use it is the Context Protocol in `AGENTS
 | utils | `src/utils/` | `src/utils/` | `m_*.py` modules — generic only |
 | tests | `tests/` | (cross-cutting) | `tests/README.md` — the map of the tests a project has and how to run them; `tests/conftest.py` — shared pytest fixtures; `tests/app/` — the application in `src/` by what it does, one file per behaviour (pytest, counted by the `src/` coverage gate), with the decks it uses in `tests/app/fixtures/`; `tests/app/fixtures/interface/v1/` is the frozen version 1 of the deck interface (`snapshot.json`, and the default deck's copy with its poster), test data read only by `test_deck_interface_v1.py`, never by the application; `tests/app/conftest.py` — the test kinds `unit`, `integration`, `system` (`KINDS`) and the guard that refuses an app test without exactly one; every app module sets one kind with `pytestmark`, a mixed one split into `test_<behaviour>_<kind>.py` beside it; the template's own test folders are mapped in `TEMPLATE.md` |
 | guide | `docs/guide.md` | `docs/` | The one user guide: write a deck, add a default slide, switch styles, load a brand pack, add a layout, add a style |
+| storytelling | `docs/storytelling.md` | `docs/` | The story method: frameworks, rules for every deck, slide kinds; § From brief to deck is the one description of making a deck with Claude, from notes, pictures or a draft .pptx to a checked page and, when asked, a preflighted PowerPoint file |
 | interface | `docs/interface.md` | `docs/` | The one interface page: the talk folder (`input/`, `deck.yaml`, `build/`), every verb and where it writes, the streams and exit codes, the page's keys and address, the version 1 promise |
 | ADRs (this project) | `docs/adr/` | `docs/adr/` | ADR-000 is the blank form; this project's ADRs start at ADR-001; ADR-013 records this structure |
 
@@ -99,6 +100,7 @@ For each kind of work, read these files before opening anything else. If an unex
 | PowerPoint export: a layout's drawing, text fit, shape names | `src/powerpoint/command.py`, `src/powerpoint/export.py`, `src/powerpoint/paint.py`, `src/powerpoint/drawings/frame.py`, `src/styles/contract.py` (`TEXT_ROLES`, `FONT_METRICS`, the `-fallback` tokens), `tests/app/test_powerpoint_unit.py` (the fit rule, measurement, each drawing in memory), `tests/app/test_powerpoint.py` (the command's refusals and style order) |
 | `src/utils/` change | `src/utils/m_*.py`, the tests of the behaviour in `tests/app/` |
 | ADR addition (this project's application) | `docs/adr/ADR-000-template-architecture-decision.md` (the blank form) |
+| make a deck (no code change) | `docs/storytelling.md` § From brief to deck (follow it), `docs/interface.md` § Submit and § Retrieve, `docs/guide.md` § Start from a PowerPoint file, § Export to PowerPoint and § Check a PowerPoint file before it is sent, `docs/review.md` § The rubric |
 | new `src/<domain>/` | `CONTEXT.md` Module Map (extend first), `AGENTS.md` Rules, then proceed |
 | dependency / config | `pyproject.toml`, `uv.lock`, `.devcontainer/`, `Dockerfile`, `tests/repository/test_dockerfile.py` |
 

@@ -4,6 +4,10 @@
 
 Turn a YAML outline into a single-file HTML pitch deck: slide layouts, styles and presenter tools, readable on a phone.
 
+To make a deck, open this repository in Claude and hand it your notes, pictures or a draft
+PowerPoint: the session follows [From brief to deck](docs/storytelling.md#from-brief-to-deck)
+and gives you a page to comment on and, when you ask, a PowerPoint file.
+
 How to submit a talk, get the page and the PowerPoint file back, and what version 1 promises:
 [the interface](docs/interface.md).
 
