@@ -1,7 +1,8 @@
 # Storytelling
 
 Which published method governs which deck, what to take from each and what to leave out, and
-the steps from a brief to a deck. The rules for a single slide are in
+the steps from a brief to a deck: [From brief to deck](#from-brief-to-deck) is the one
+description of making a deck with Claude. The rules for a single slide are in
 [`design-principles.md`](design-principles.md); how to judge the result is in
 [`review.md`](review.md).
 
@@ -119,6 +120,29 @@ case, a decision record with its consequences, risks, the appendix and strategy 
 
 ## From brief to deck
 
+How a session that opens this repository turns someone's material into a page they can comment
+on and, when they ask, a PowerPoint file. The commands, the talk folder and what each verb
+writes are in [the interface](interface.md); this section gives the order and the judgement
+calls.
+
+**The start.** The work happens in one talk folder, as [Submit](interface.md#submit) describes
+it, and the folder is never committed to this repository (ADR-009). What the person brings is
+turned into `deck.yaml`, the only file edited:
+
+- **Loose notes** are written into `deck.yaml` as titles, slide fields and `notes`.
+- **A sketch or a whiteboard photo** is read for its content. A photo worth showing is placed
+  beside `deck.yaml` and named as the image visual of a `split` slide.
+- **A draft .pptx** goes through `pitch import`
+  ([Start from a PowerPoint file](guide.md#start-from-a-powerpoint-file)). Each shape the
+  report lists as not placed is rebuilt on a fitting layout from the text its report line
+  carries, such as a table's cells on `compare`, or it is named to the person. A chart's line
+  carries only its title, so its values are asked for or it becomes an open slide. The .pptx is
+  never read any other way.
+
+**Nothing invented.** Numbers, quotes and names come only from what the person gave
+([Rules for every deck](#rules-for-every-deck)). A gap becomes a question in the round of
+step 1, or an open slide that names what is missing.
+
 1. **Brief.** Pin down the audience, the one message, the length in minutes, the source
    material and the setting: stage, call, phone or print. Ask only for what is missing and
    decides something, in one round.
@@ -136,3 +160,20 @@ case, a decision record with its consequences, risks, the appendix and strategy 
    `src/library/`. An arrangement you wanted twice becomes a layout
    ([`guide.md`](guide.md#add-a-layout)). A new look is a style or a brand pack, never
    overrides in a deck.
+
+**Before handing over.** The page is handed over only when `pitch check` finds nothing and
+`pitch build` has written it. Every slide of the built page is looked at: with a browser, each
+one opened at its `#slide-<n>` address ([Retrieve](interface.md#retrieve)). With no browser
+(ADR-012), each slide's words and layout in `deck.yaml` are checked against the Glance Test in
+[the rubric](review.md#the-rubric), and the person is told that no browser was used and asked to
+open the page and confirm.
+
+**Feedback.** A remark changes `deck.yaml`, never the page (ADR-014); then `pitch check` and
+`pitch build` run again. Only the slides the remark is about change: every other slide keeps
+its words.
+
+**PowerPoint.** The file is made only when the person asks for it, with `pitch pptx`
+([Export to PowerPoint](guide.md#export-to-powerpoint)), and `pitch preflight` runs on it
+before it is handed over ([Check a PowerPoint file before it is sent](guide.md#check-a-powerpoint-file-before-it-is-sent)).
+An error finding is fixed in `deck.yaml`, and the file is exported again to a new path, since
+`pitch pptx` never overwrites one.
