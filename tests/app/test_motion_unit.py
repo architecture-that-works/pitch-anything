@@ -109,3 +109,26 @@ def test_no_layout_sets_its_own_duration_easing_or_effect() -> None:
     for layout in LAYOUT_FILES:
         css = layout.read_text(encoding="utf-8").split("<style>")[-1]
         assert motion.search(css) is None, layout.name
+
+
+def test_every_page_animation_and_transition_is_off_while_a_slide_address_opens() -> (
+    None
+):
+    css = PAGE_CSS.read_text(encoding="utf-8")
+    final = css[css.index("@media (prefers-reduced-motion: reduce), print") :]
+    outside = re.sub(r"/\*.*?\*/", "", css.replace(final, ""), flags=re.DOTALL)
+    scope = ":root:not([data-opening]) "
+    rules = re.findall(r"([^{}]+)\{([^{}]*)\}", outside)
+
+    moving = [
+        sel.strip()
+        for sel, body in rules
+        if re.search(r"(?:animation|transition)(?:-delay)?: (?!none)", body)
+    ]
+    assert moving
+    for selector in moving:
+        assert all(part.strip().startswith(scope) for part in selector.split(",")), (
+            selector
+        )
+    assert css.count("animation: none !important") == 1
+    assert css.count("opacity: 1 !important") == 1

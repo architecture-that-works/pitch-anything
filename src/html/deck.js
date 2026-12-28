@@ -72,8 +72,8 @@
   document.querySelectorAll('[data-count]').forEach((el) => finals.set(el, el.textContent));
 
   // Moving digits slow reading: numbers count up only on stage-keynote slides.
-  function countUp(slide) {
-    if (reduced.matches || !slide.querySelector('[data-profile="stage-keynote"]')) return;
+  function countUp(slide, still) {
+    if (reduced.matches || still || !slide.querySelector('[data-profile="stage-keynote"]')) return;
     slide.querySelectorAll('[data-count]').forEach((el) => {
       const raw = el.dataset.count;
       if (!/^-?\d+(\.\d+)?$/.test(raw)) return; // an exponent or a non-finite value stays as built
@@ -124,7 +124,13 @@
   addEventListener('afterprint', () => meter(slides[current], shown));
 
   // `full` shows every step: entering backwards, or jumping (Home, End, #slide-<n>).
+  // The opening at a #slide-<n> address is drawn with no entry motion (data-opening on the root,
+  // read by the page stylesheet); the next activation clears it and motion comes back.
+  let opening = false;
   function activate(i, full) {
+    const still = opening;
+    opening = false;
+    if (!still) document.documentElement.removeAttribute('data-opening');
     current = Math.max(0, Math.min(slides.length - 1, i));
     stopClips();
     slides.forEach((s, j) => s.classList.toggle('is-active', j === current));
@@ -132,7 +138,7 @@
     revealed = 0;
     bar.style.width = `${((current + 1) / slides.length) * 100}%`;
     counter.textContent = `${current + 1} / ${slides.length}`;
-    countUp(slides[current]);
+    countUp(slides[current], still);
   }
 
   function next() {
@@ -209,10 +215,14 @@
   const wanted = params.get('style');
   setStyle(families.some((x) => x.name === wanted) ? wanted : family,
     MODES.includes(params.get('mode')) ? params.get('mode') : mode);
-  // #slide-<n> opens that slide fully built; otherwise the deck opens on its first slide.
+  // #slide-<n> opens that slide fully built, with no entry motion; otherwise the deck opens on its first slide.
   const jump = /^#slide-(\d+)$/.exec(location.hash);
   if (slides.length) {
-    if (jump) activate(Number(jump[1]) - 1, true);
+    if (jump) {
+      opening = true;
+      document.documentElement.setAttribute('data-opening', '');
+      activate(Number(jump[1]) - 1, true);
+    }
     else activate(0, false);
   }
 })();
