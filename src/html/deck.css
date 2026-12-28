@@ -118,12 +118,12 @@ h1, h2, h3 { font-family: var(--font-display); color: var(--title); }
   from { opacity: 0; transform: translateY(8px); }
   to { opacity: 1; transform: none; }
 }
-.slide.is-active,
-.slide.is-active [data-enter] {
+:root:not([data-opening]) .slide.is-active,
+:root:not([data-opening]) .slide.is-active [data-enter] {
   animation: deck-enter var(--motion-enter) var(--motion-ease) both;
 }
 /* --enter-index is set by the page script from data-enter. */
-.slide.is-active [data-enter] {
+:root:not([data-opening]) .slide.is-active [data-enter] {
   animation-delay: min(calc(var(--enter-index, 0) * var(--motion-stagger)), var(--motion-stagger-max));
 }
 /* Entrances, by kind (data-entrance); each ends on the element's own style. blur = a main line
@@ -142,26 +142,26 @@ h1, h2, h3 { font-family: var(--font-display); color: var(--title); }
   from { clip-path: inset(0 100% 0 0); }
   to { clip-path: inset(0); }
 }
-.slide.is-active [data-entrance="blur"] {
+:root:not([data-opening]) .slide.is-active [data-entrance="blur"] {
   animation: deck-blur var(--motion-blur) var(--motion-ease) both;
 }
-.slide.is-active [data-entrance="zoom"] {
+:root:not([data-opening]) .slide.is-active [data-entrance="zoom"] {
   animation: deck-zoom var(--motion-zoom) var(--motion-ease) both;
 }
-.slide.is-active [data-entrance="type"] {
+:root:not([data-opening]) .slide.is-active [data-entrance="type"] {
   animation: deck-type var(--motion-type) var(--motion-type-ease) both;
   animation-delay: calc(var(--type-index, 0) * (var(--motion-type) + var(--motion-type-gap)));
 }
-.slide.is-active [data-entrance="after"] {
+:root:not([data-opening]) .slide.is-active [data-entrance="after"] {
   animation: deck-enter var(--motion-enter) var(--motion-ease) both;
   animation-delay: calc((var(--type-index, 0) + 1) * var(--motion-type) + var(--type-index, 0) * var(--motion-type-gap));
 }
-[data-step] {
+:root:not([data-opening]) [data-step] {
   transition: opacity var(--motion-step) var(--motion-ease), visibility var(--motion-step);
 }
 [data-step]:not(.is-revealed) { opacity: 0; visibility: hidden; }
 /* A meter's fill, which the page script sizes to the steps revealed (data-meter). */
-[data-meter-fill] {
+:root:not([data-opening]) [data-meter-fill] {
   transition: width var(--motion-step) var(--motion-ease);
 }
 .kicker {
@@ -190,6 +190,8 @@ h1, h2, h3 { font-family: var(--font-display); color: var(--title); }
   height: 100%;
   width: 0;
   background: var(--bar-gradient);
+}
+:root:not([data-opening]) #hud-bar {
   transition: width var(--motion-step) var(--motion-ease);
 }
 /* A frame the size and place of the slide box, for what the page shows outside a slide. */
@@ -293,7 +295,9 @@ h1, h2, h3 { font-family: var(--font-display); color: var(--title); }
   font: var(--t-label) var(--font-mono);
   color: var(--muted);
 }
-/* The final state: under reduced motion and in print every slide shows whole, at once. */
+/* The final state: under reduced motion and in print every slide shows whole, at once. A slide
+   opened at #slide-<n> reaches the same frame: while :root has data-opening the motion rules
+   above do not apply, so every element shows its own style. */
 @media (prefers-reduced-motion: reduce), print {
   *, *::before, *::after { animation: none !important; transition: none !important; }
   [data-step], [data-enter], [data-entrance] { opacity: 1 !important; visibility: visible !important; }
