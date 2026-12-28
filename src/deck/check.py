@@ -1,6 +1,6 @@
 """The strict deck check (ADR-006): every slide against the common fields plus its layout's,
-its contract's cross-field rules and its word budget (ADR-004), which counts the words the
-layout shows. ``check_deck`` is pure: it reads the mapping a loader returned and the layout
+its contract's cross-field rules, the shared title-length rule on its title and subtitle, and
+its word budget (ADR-004), which counts the words the layout shows. ``check_deck`` is pure: it reads the mapping a loader returned and the layout
 models."""
 
 from collections.abc import Mapping
@@ -15,13 +15,15 @@ from src.deck.findings import At, Finding
 from src.deck.journey import check_journey
 from src.deck.numbers import shown_number
 from src.deck.structure import LINK, REF, DeckMeta, SlideBase, describe, unwrap
-from src.deck.titles import word_count
+from src.deck.titles import MAX_TITLE_WORDS, title_problems, word_count
 from src.styles.retired import RETIRED_STYLES
 
 _TOP = ("meta", "slides")
 _EMPTY: tuple[Any, ...] = (None, "", [])
 
 _DECK = At(0, "deck")
+# The fields the title-length rule reads, where the layout declares them (as the preflight).
+_TITLE_FIELDS = ("title", "subtitle")
 
 
 def check_deck(deck: Any, layouts: Mapping[str, type[SlideBase]]) -> list[Finding]:
@@ -74,12 +76,21 @@ def _slide(
 
 def _rules(model: type[SlideBase], slide: Mapping[Any, Any], at: At) -> list[Finding]:
     """What the types cannot say, on a slide whose types passed: the contract's cross-field
-    rules, its layout's own word budget (ADR-004), then each number that must fit."""
+    rules, the shared title-length rule on its title and subtitle (ADR-006), its layout's own
+    word budget (ADR-004), then each number that must fit."""
     instance = model.model_validate(slide)
     findings = [
         at.finding(p.field, p.code, p.expected, p.extra)
         for p in rule_checks.check(model.layout_rules, instance.model_dump())
     ]
+    for name in _TITLE_FIELDS:
+        text = getattr(instance, name, None) if name in model.model_fields else None
+        if isinstance(text, str) and "too-long" in title_problems(text):
+            findings.append(
+                at.finding(
+                    name, "title-too-long", str(MAX_TITLE_WORDS), word_count(text)
+                )
+            )
     words = visible_words(instance)
     if model.word_budget is not None and words > model.word_budget:
         findings.append(

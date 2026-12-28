@@ -18,6 +18,7 @@ from src.deck.library import DEFAULT_DECK, load_library
 from src.deck.loader import read_deck
 from src.deck.schema import build_deck_schema
 from src.deck.structure import DeckError, Status
+from src.deck.titles import MAX_TITLE_WORDS
 from src.deck.uses import resolve_uses
 from src.files import FileSystem
 from src.styles.packs import load_registry
@@ -369,6 +370,53 @@ def test_a_bignum_value_fits_or_is_one_finding_naming_slide_and_field(
     deck: Any, messages: list[str]
 ) -> None:
     assert [f.message for f in check_deck(deck(), LAYOUTS)] == messages
+
+
+# A title (or a cover subtitle) over the shared limit the preflight also reads (MAX_TITLE_WORDS,
+# src/deck/titles.py): one finding, so `pitch check` catches it before the exported file.
+
+EXECSUMMARY = read_deck(FileSystem(), ROOT / "src/layouts/execsummary/example.yaml")[
+    "slides"
+][0]
+
+
+def _words(n: int) -> str:
+    return " ".join(f"w{i}" for i in range(n))
+
+
+@pytest.mark.parametrize(
+    ("slide", "messages"),
+    [
+        (
+            EXECSUMMARY | {"title": _words(18)},
+            [f"slide 1 (execsummary): 'title' has 18 words; at most {MAX_TITLE_WORDS}"],
+        ),
+        (EXECSUMMARY | {"title": _words(MAX_TITLE_WORDS)}, []),
+        (
+            COVER | {"subtitle": _words(MAX_TITLE_WORDS + 1)},
+            [
+                (
+                    f"slide 1 (cover): 'subtitle' has {MAX_TITLE_WORDS + 1} words; "
+                    f"at most {MAX_TITLE_WORDS}"
+                )
+            ],
+        ),
+    ],
+    ids=[
+        "the #160 Run 1 execsummary title",
+        "a title at the limit",
+        "a cover subtitle",
+    ],
+)
+def test_a_title_over_the_shared_limit_is_one_finding_naming_slide_and_field(
+    slide: dict[str, Any], messages: list[str]
+) -> None:
+    deck = _deck(slides=[slide])
+
+    findings = check_deck(deck, LAYOUTS)
+
+    assert [f.message for f in findings] == messages
+    assert {f.code for f in findings} <= {"title-too-long"}
 
 
 # A slide naming a default slide of the library (`use:`): resolved before the strict check,

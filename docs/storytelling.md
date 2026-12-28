@@ -154,7 +154,10 @@ step 1, or an open slide that names what is missing.
    layout three times in a row, a cover first and a closing last.
 4. **Build and check until clean.** `uv run pitch check deck.yaml` reports every finding;
    fix each one. A finding is never waived. When a slide cannot pass in its layout, change
-   the layout or split the slide. Never style one deck by hand.
+   the layout or split the slide. Never style one deck by hand. The check applies the
+   title-length rule (at most 15 words in a title, or in a subtitle where the layout has one)
+   and each layout's own word budget. It applies no purpose word budget, because no deck or
+   slide sets a purpose (ADR-004); that budget is the preflight's (see PowerPoint below).
 5. **Review with a fresh reader**, at most three rounds ([`review.md`](review.md)).
 6. **Grow the library, not the deck.** A slide that worked becomes a default slide in
    `src/library/`. An arrangement you wanted twice becomes a layout
@@ -178,3 +181,9 @@ before it is handed over ([Check a PowerPoint file before it is sent](guide.md#c
 An error finding is fixed in `deck.yaml`, and the file is exported again to a new path, since
 `pitch pptx` never overwrites one; then, as for feedback, `pitch check` and `pitch build` run
 again, and `pitch preflight` runs on the new file.
+
+Only `pitch preflight` applies the purpose word budget (briefing, 70 words, by default), and
+it applies it to the exported file. That file's count also includes text the drawing adds,
+such as labels and signal words, so a slide that passed `pitch check` can still go over the
+budget there. A session therefore expects possible `words-over-budget` findings from the
+preflight and fixes them in `deck.yaml`, like any other error finding.
