@@ -5,7 +5,7 @@ meta:
 slides:
   - pattern: scorecard
     kicker: Quarter health
-    title: Two of four platform measures are on track; one sits close to its target and one needs a fix
+    title: Two of four platform measures are on track; one is close, one needs a fix
     metrics:
       - {name: Teams on the platform, value: "18", health: on-track, delta: +5 this quarter, target: target 16, spark: [4, 6, 9, 13, 18]}
       - {name: Requests with personal data removed, value: 99.6%, delta: −0.3 points, direction: down, health: at-risk, target: target 99.5%}
