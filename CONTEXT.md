@@ -76,6 +76,7 @@ Navigation index for agents — how to use it is the Context Protocol in `AGENTS
 | storytelling | `docs/storytelling.md` | `docs/` | The story method: frameworks, rules for every deck, slide kinds; § From brief to deck is the one description of making a deck with Claude, from notes, pictures or a draft .pptx to a checked page and, when asked, a preflighted PowerPoint file |
 | interface | `docs/interface.md` | `docs/` | The one interface page: the talk folder (`input/`, `deck.yaml`, `build/`), every verb and where it writes, the streams and exit codes, the page's keys and address, the version 1 promise |
 | ADRs (this project) | `docs/adr/` | `docs/adr/` | ADR-000 is the blank form; this project's ADRs start at ADR-001; ADR-013 records this structure |
+| comparison pictures | `docs/pictures/` | `docs/` | `issue-<number>/` — the before and after pictures a pull request shows; evidence for its review, read by no code |
 
 ## Issue-Type → Files Index
 
