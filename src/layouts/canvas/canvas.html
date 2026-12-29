@@ -22,10 +22,12 @@ fields:
 -->
 {#- The label an empty placeholder shows on an open slide, per role: the one definition. -#}
 {%- set labels = {"title": "Title", "subtitle": "Subtitle", "body": "Body", "quote": "Quote"} -%}
+{#- The first title placeholder that holds words is the slide's title. -#}
+{%- set title = namespace(marked=false) -%}
 <div class="canvas">
 {% for e in s.elements %}{% set place = "left: %d%%; top: %d%%; width: %d%%; height: %d%%; z-index: %d"|format(e.x, e.y, e.w, e.h, loop.index) %}{% if e.kind == "arrow" %}  <div class="canvas-el canvas-arrow canvas-arrow--{{ e.to or 'right' }}" style="{{ place }}; color: var(--{{ e.stroke or 'muted' }})"></div>
 {% elif e.kind == "shape" %}  <div class="canvas-el canvas-shape canvas-shape--{{ e.shape or 'rect' }}" style="{{ place }}{% if e.fill %}; background: var(--{{ e.fill }}){% endif %}{% if e.stroke %}; border-color: var(--{{ e.stroke }}){% endif %}">{% if e.text %}<p class="canvas-label">{{ e.text }}</p>{% endif %}</div>
-{% elif e.text %}{% set role = e.role or "body" if e.kind == "placeholder" else "body" %}  <p class="canvas-el canvas-text canvas-role--{{ role }}" style="{{ place }}">{{ e.text }}</p>
+{% elif e.text %}{% set role = e.role or "body" if e.kind == "placeholder" else "body" %}  <p class="canvas-el canvas-text canvas-role--{{ role }}"{% if role == "title" and not title.marked %}{% set title.marked = true %} data-slide-title{% endif %} style="{{ place }}">{{ e.text }}</p>
 {% elif e.kind == "placeholder" and n in open %}  <p class="canvas-el canvas-empty" style="{{ place }}">{{ labels[e.role or "body"] }}</p>
 {% endif %}{% endfor %}</div>
 <style>

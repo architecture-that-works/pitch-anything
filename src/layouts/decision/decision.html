@@ -20,7 +20,7 @@ fields:
 <div class="decision">
   <div class="decision-ask">
 {% if s.kicker %}    <p class="kicker">{{ s.kicker }}</p>
-{% endif %}    <h2 class="decision-text">{{ s.ask }}</h2>
+{% endif %}    <h2 class="decision-text" data-slide-title>{{ s.ask }}</h2>
 {% if s.decider or s.by %}    <p class="decision-meta">{% if s.decider %}<span><i>Decision from</i>{{ s.decider }}</span>{% endif %}{% if s.by %}<span><i>Needed by</i>{{ s.by }}</span>{% endif %}</p>
 {% endif %}  </div>
 {% if s.options %}  <ol class="decision-options">

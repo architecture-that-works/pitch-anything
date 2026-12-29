@@ -13,13 +13,16 @@ HTML text (ADR-012):
 - execsummary (#51): the decider shown, the slide's common owner kept as metadata;
 - the finish of agenda, cards, compare and tabs (#93): the agenda's rail and its lit and done
   parts, four cards two by two, compare rows as two boxes and one arrow with the right side
-  lit, and the tabs as pills with the chosen one filled above a full-width panel.
+  lit, and the tabs as pills with the chosen one filled above a full-width panel;
+- the plain elements a script can measure (#179): one marked title per titled slide, and the
+  bullets, dashes, agenda numbers, agenda bar and checklist strokes, none drawn by CSS alone.
 
 The same layouts' PowerPoint drawings are in test_powerpoint*.py, their contract rules in
 test_layout_rules.py, and the cases that build into a temporary folder in
 test_layout_rendering_system.py."""
 
 import functools
+import html
 import re
 from pathlib import Path
 from typing import Any
@@ -30,6 +33,7 @@ from building import (
     CANVAS_ARROW,
     CANVAS_BOX,
     OUT,
+    build_at,
     build_text,
     example,
     example_text,
@@ -39,7 +43,9 @@ from test_layout_rendering_unit import FIT, rule, size_in_units
 from test_status_marks import execsummary
 from test_style_tokens import canvas_values
 
-from src.deck.layouts import LAYOUTS_DIR
+from src.deck.emphasis import plain
+from src.deck.layouts import LAYOUTS_DIR, load_layouts
+from src.files import FileSystem
 from src.styles.contract import CONTRAST_PAIRS
 
 pytestmark = pytest.mark.integration
@@ -471,11 +477,10 @@ def test_the_agenda_has_a_rail_and_lights_the_current_part_dimming_those_before_
     assert "color: var(--text);" in finish_rule(css, ".agenda-list li")
     assert "color: var(--muted);" in finish_rule(css, ".agenda-list li.done")
     assert "color: var(--accent-text);" in finish_rule(
-        css, ".agenda-list li.now::before"
+        css, ".agenda-list li.now .agenda-number"
     )
-    assert "background: var(--accent);" in finish_rule(
-        css, ".agenda-list li.now::after"
-    )
+    assert "color: var(--muted);" in finish_rule(css, ".agenda-list .agenda-number")
+    assert "background: var(--accent);" in finish_rule(css, ".agenda-bar")
 
 
 def test_an_agenda_without_current_lights_and_dims_nothing() -> None:
@@ -483,6 +488,7 @@ def test_an_agenda_without_current_lights_and_dims_nothing() -> None:
 
     assert "aria-current" not in page_of(deck)
     assert 'class="done"' not in page_of(deck)
+    assert '<span class="agenda-bar"' not in page_of(deck)
 
 
 def test_four_cards_stand_two_by_two_on_the_page() -> None:
@@ -696,3 +702,142 @@ def test_a_slide_carries_the_motion_marks_of_its_layout(
     slide: Any, mark: str, marks: list[Any]
 ) -> None:
     assert re.findall(mark, slide()) == marks
+
+
+# Plain elements (#179): what a script that measures the page finds without knowing a layout.
+
+# The field a layout shows as its title, where it is not `title`.
+TITLE_FIELD = {
+    "statement": "text",
+    "quote": "text",
+    "bignum": "label",
+    "question": "question",
+    "hook": "headline",
+    "profile": "name",
+    "decision": "ask",
+}
+
+
+def _marked(section: str) -> list[str]:
+    """The plain text of every element marked as the slide's title."""
+    found = re.findall(r"(?s)<(\w+)[^>]* data-slide-title[^>]*>(.*?)</\1>", section)
+    assert len(found) == section.count("data-slide-title")
+    return [html.unescape(re.sub(r"<[^>]+>", "", inner)) for _, inner in found]
+
+
+@pytest.mark.parametrize("name", sorted(load_layouts(FileSystem())))
+def test_every_layout_marks_its_title_once(name: str) -> None:
+    deck = example(name)
+    code, files = build_at(LAYOUTS_DIR / name / "example.yaml", deck)
+    assert code == 0
+    (section,) = sections(files.writes[OUT])
+    (slide,) = deck["slides"]
+    if name == "canvas":
+        title = next(e["text"] for e in slide["elements"] if e.get("role") == "title")
+    else:
+        title = plain(slide[TITLE_FIELD.get(name, "title")])
+
+    assert _marked(section) == [title]
+
+
+def _title_box(text: str | None = None) -> dict[str, Any]:
+    words = {"text": text} if text else {}
+    return {"kind": "placeholder", "role": "title", **words, **CANVAS_BOX}
+
+
+@pytest.mark.parametrize(
+    ("section", "titles"),
+    [
+        (
+            lambda: _built(
+                {
+                    "meta": {"title": "T"},
+                    "slides": [{"pattern": "agenda", "points": ["One", "Two"]}],
+                }
+            ),
+            [],
+        ),
+        (lambda: _trend(title="A *new* & **bold** line"), ["A new & bold line"]),
+        (lambda: _canvas(_title_box(), status="draft"), []),
+        (lambda: _canvas(_title_box(), _title_box("Held"), status="draft"), ["Held"]),
+        (lambda: _canvas(_title_box("First"), _title_box("Second")), ["First"]),
+        (lambda: _canvas({"kind": "text", "text": "Words", **CANVAS_BOX}), []),
+    ],
+    ids=[
+        "a slide without a title",
+        "an emphasised title",
+        "a canvas title still empty",
+        "a canvas title after an empty one",
+        "two canvas titles",
+        "a canvas without a title placeholder",
+    ],
+)
+def test_only_a_title_that_holds_words_is_marked(
+    section: Any, titles: list[str]
+) -> None:
+    assert _marked(section()) == titles
+
+
+def _example_fields(name: str) -> dict[str, Any]:
+    (slide,) = example(name)["slides"]
+    return slide
+
+
+@pytest.mark.parametrize(
+    ("name", "element", "expected"),
+    [
+        (
+            "split",
+            r'<li><span class="split-bullet">•</span>([^<]*)</li>',
+            lambda s: s["bullets"],
+        ),
+        (
+            "brief",
+            r'<li><span class="brief-bullet">•</span>([^<]*)</li>',
+            lambda s: s["asks"],
+        ),
+        (
+            "issuetree",
+            r'<li><span class="issuetree-dash">– </span>([^<]*)</li>',
+            lambda s: [leaf for b in s["branches"] for leaf in b.get("leaves", [])],
+        ),
+        (
+            "agenda",
+            r'<li [^>]*><span class="agenda-number">(\d\d)</span>',
+            lambda s: [f"{n:02}" for n in range(1, len(s["points"]) + 1)],
+        ),
+        (
+            "agenda",
+            r'<li ([^>]*)>(?:(?!</li>).)*<span class="agenda-bar" aria-hidden="true"></span></li>',
+            lambda s: [f'data-enter="{s["current"] - 1}" class="now" aria-current="step"'],
+        ),
+        (
+            "checklist",
+            (
+                r'<span class="checklist-tick" aria-hidden="true"><span class="checklist-check"></span></span>'
+                r'<div><p class="checklist-text">([^<]*)</p>'
+            ),
+            lambda s: [check["text"] for check in s["checks"]],
+        ),
+    ],
+    ids=[
+        "a bullet per split point",
+        "a bullet per ask of a brief",
+        "a dash per leaf of an issue tree",
+        "the agenda's numbers in order",
+        "one bar, in the agenda's current part",
+        "a stroke per check, in its hidden ring",
+    ],
+)  # fmt: skip
+def test_bullets_numbers_and_ticks_are_elements(
+    name: str, element: str, expected: Any
+) -> None:
+    section = _example_slide(name)
+
+    assert [html.unescape(t) for t in re.findall(element, section)] == expected(
+        _example_fields(name)
+    )
+    assert not re.search(
+        r"counter|::marker|\bli\b[^{}]*::(before|after)|checklist-tick::",
+        layout_css(name),
+    )

@@ -22,7 +22,7 @@ fields:
 {% for b in s.branches %}      <li class="issuetree-branch{% if b.focus %} focus{% endif %}" data-enter="{{ loop.index0 }}">
         <p class="issuetree-node">{{ b.name }}</p>
 {% if b.leaves %}        <ul class="issuetree-leaves">
-{% for leaf in b.leaves %}          <li>{{ leaf }}</li>
+{% for leaf in b.leaves %}          <li><span class="issuetree-dash">– </span>{{ leaf }}</li>
 {% endfor %}        </ul>
 {% endif %}      </li>
 {% endfor %}    </ul>
@@ -38,5 +38,5 @@ fields:
 .issuetree-node { margin: 0; padding: 0.5em 0.8em; border-radius: 6px; border: 1px solid var(--card-border); background: var(--card); font: 600 var(--t-body)/1.25 var(--font-display); color: var(--text); }
 .issuetree-branch.focus .issuetree-node { border: 2px solid var(--accent); color: var(--accent-text); }
 .issuetree-leaves { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 0.4em 1.2em; font-size: var(--t-body); line-height: 1.4; color: var(--muted); }
-.issuetree-leaves li::before { content: "– "; color: var(--muted); }
+.issuetree-dash { color: var(--muted); }
 </style>

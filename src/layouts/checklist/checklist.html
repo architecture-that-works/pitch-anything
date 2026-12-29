@@ -22,7 +22,7 @@ fields:
     </div>
   </div>
   <ul class="checklist-list">
-{% for c in s.checks %}    <li class="checklist-item" data-step><span class="checklist-tick" aria-hidden="true"></span><div><p class="checklist-text">{{ c.text }}</p>{% if c.note %}<p class="checklist-note">{{ c.note }}</p>{% endif %}</div></li>
+{% for c in s.checks %}    <li class="checklist-item" data-step><span class="checklist-tick" aria-hidden="true"><span class="checklist-check"></span></span><div><p class="checklist-text">{{ c.text }}</p>{% if c.note %}<p class="checklist-note">{{ c.note }}</p>{% endif %}</div></li>
 {% endfor %}  </ul>
 </div>
 <style>
@@ -36,7 +36,7 @@ fields:
 .checklist-item { display: flex; align-items: flex-start; gap: 0.9em; }
 /* The tick: a ring with a check drawn from two of its borders, in the positive status token. */
 .checklist-tick { flex: none; position: relative; width: 1.6em; height: 1.6em; border-radius: 50%; border: 2px solid var(--positive); font-size: var(--t-body); }
-.checklist-tick::after { content: ""; position: absolute; left: 50%; top: 45%; width: 0.35em; height: 0.7em; border: solid var(--positive); border-width: 0 0.15em 0.15em 0; transform: translate(-50%, -50%) rotate(45deg); }
+.checklist-check { position: absolute; left: 50%; top: 45%; width: 0.35em; height: 0.7em; border: solid var(--positive); border-width: 0 0.15em 0.15em 0; transform: translate(-50%, -50%) rotate(45deg); }
 .checklist-text { margin: 0; font: 600 var(--t-body)/1.3 var(--font-display); color: var(--text); }
 .checklist-note { margin: 0.2em 0 0; font-size: var(--t-body); line-height: 1.4; color: var(--muted); }
 </style>

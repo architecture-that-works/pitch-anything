@@ -18,7 +18,7 @@ fit: {value: 10}
   <p class="bignum-num" style="--chars: {{ shown|length }}" data-count="{{ value }}"{% if s.prefix %} data-prefix="{{ s.prefix }}"{% endif %}{% if s.suffix %} data-suffix="{{ s.suffix }}"{% endif %}>{{ shown }}</p>
   <div class="bignum-text">
 {% if s.kicker %}    <p class="kicker">{{ s.kicker }}</p>
-{% endif %}    <p class="bignum-label">{{ s.label }}</p>
+{% endif %}    <p class="bignum-label" data-slide-title>{{ s.label }}</p>
 {% if s.context %}    <p class="bignum-context">{{ s.context }}</p>
 {% endif %}  </div>
 </div>
