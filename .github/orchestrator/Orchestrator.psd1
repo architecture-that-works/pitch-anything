@@ -107,14 +107,21 @@
         # protect.ps1 and check-codeowners.ps1: the governance paths CODEOWNERS leaves
         # without a code owner (#615)
         'Get-UncoveredGovernancePaths'
+        # update.ps1: the code-owner lines a template update appends for those paths (#692)
+        'Get-MissingCodeOwnersLines'
         'Initialize-Project'
+        # The template version to take, read from the template's published releases: one read
+        # for update.ps1 and for setup's claim (#690)
+        'Read-TemplateVersion'
 
         # start.ps1 starts a project from the template (#481): what it starts from and
         # whether it may (Get-ProjectStart), the creation (New-ProjectRepository), and
         # the creator made a direct collaborator so GitHub reports them as COLLABORATOR
         # (Add-ProjectCollaborator, #508), and the orchestrator's secrets and variables
-        # the new repository cannot read yet, by name (#496)
+        # the new repository cannot read yet, by name (#496); and whether the clone is still
+        # the template's copy, by which it stops when setup claimed nothing (#699)
         'Get-ProjectStart'
+        'Test-UnclaimedProject'
         'New-ProjectRepository'
         'Add-ProjectCollaborator'
         'Get-RepositorySecretNames'

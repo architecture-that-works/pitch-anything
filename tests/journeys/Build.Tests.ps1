@@ -21,7 +21,10 @@ BeforeAll {
 
 Describe 'Build journey' {
     BeforeEach { $script:repo = Start-Journey -Name "Build: $($____Pester.CurrentTest.Name)" -Files (Get-JourneyFiles) }
-    AfterEach { Stop-Journey $script:repo }
+    AfterEach {
+        Remove-Variable -Name ApprovalAfterRejection, BuildRepo -Scope Global -ErrorAction SilentlyContinue
+        Stop-Journey $script:repo
+    }
 
     It 'implements and reviews a change to a governance file, then holds it ready for the owner' {
         Add-FakeIssue -Number 12 -Title 'Name the journeys in the glossary' -Body (New-PlannedIssueBody -Number 12) -Labels @('agent:backlog')
@@ -53,16 +56,22 @@ Describe 'Build journey' {
         $held = (Get-FakeComments 12)[-1].Body
         $held | Should -Match 'it changes governance files'
         $held | Should -Match '`CONTEXT.md` — \+1 -0'
+        # The carrier names the commit the review approved.
+        $approval = (Get-CarrierState 12).review_approval
+        $approval.pr  | Should -Be $pr.Number
+        $approval.sha | Should -Be (Get-RemoteHead $repo -Branch $branch)
         @($headings | Where-Object { $_ -like '🤖❌*' }) | Should -BeNullOrEmpty
         Assert-JourneyClean
     }
 
     It 'starts a second attempt after a review rejection, which is approved and held' {
-        Add-FakeIssue -Number 13 -Title 'Name the journeys in the glossary' -Body (New-PlannedIssueBody -Number 13) -Labels @('agent:backlog')
+        Add-FakeIssue -Number 13 -Title 'Name the journeys in the glossary' -Labels @('agent:backlog') `
+            -Body (New-PlannedIssueBody -Number 13 -State @{ review_approval = @{ pr = 14; sha = 'a' * 40; at = '2026-11-01T10:10:00Z' } })
         Add-ImplementRun -Edits @{ 'CONTEXT.md' = (Get-GlossaryText -Rows '| Journey | A test |') } -Message 'docs(#13): name the journeys in the glossary'
         Add-ReviewVerdict -Verdict rejected -Report 'Fix 1. The definition does not say what a journey follows.'
+        # An approval of an earlier round is gone while a new review judges, and a rejection leaves none.
         Add-ImplementRun -Edits @{ 'CONTEXT.md' = (Get-GlossaryText -Rows '| Journey | A test that follows an issue through the orchestrator |') } `
-            -Message 'docs(#13): say what a journey follows'
+            -Message 'docs(#13): say what a journey follows' -During { $global:ApprovalAfterRejection = (Get-CarrierState 13).review_approval }
         Add-ReviewVerdict -Report 'Fix 1 is done; every criterion is met.'
 
         Invoke-Orchestration -IssueNumber 13 -From implement
@@ -72,6 +81,8 @@ Describe 'Build journey' {
         $pr = Get-FakePullRequest -Head $branch
         $pr.State   | Should -Be 'OPEN'
         $pr.IsDraft | Should -BeFalse
+        $global:ApprovalAfterRejection | Should -BeNullOrEmpty
+        (Get-CarrierState 13).review_approval.sha | Should -Be (Get-RemoteHead $repo -Branch $branch)
         @(Get-PullRequests).Count | Should -Be 1
         Get-RemoteCommits $repo -Branch $branch | Should -Be @('docs(#13): say what a journey follows', 'docs(#13): name the journeys in the glossary')
 
@@ -84,6 +95,21 @@ Describe 'Build journey' {
         $headings[-1] | Should -Be '🤖⏸ Held for human approval'
         # The second attempt saw the rejection: it is in the signal history of its prompt.
         (Get-FakeEngineCalls -Task ImplementSmall)[1].Prompt | Should -Match 'Fix 1\. The definition does not say what a journey follows\.'
+        Assert-JourneyClean
+    }
+
+    It 'keeps the approval on the merge commit when the default branch moved during the review and merges in cleanly' {
+        Add-FakeIssue -Number 14 -Title 'Name the journeys in the glossary' -Body (New-PlannedIssueBody -Number 14) -Labels @('agent:backlog')
+        Add-ImplementRun -Edits @{ 'CONTEXT.md' = (Get-GlossaryText -Rows '| Journey | A test |') } -Message 'docs(#14): name the journeys in the glossary'
+        $global:BuildRepo = $repo
+        Add-ReviewVerdict -During { $null = Push-RemoteCommit -Repo $global:BuildRepo -Files @{ 'docs/other.md' = "# Other`n" } }
+
+        Invoke-Orchestration -IssueNumber 14 -From implement
+
+        Get-FakeStateLabel 14 | Should -Be 'human:approval' -Because (Get-JourneyStory 14)
+        $branch = 'feature/14-name-journeys-glossary'
+        @(Get-RemoteCommits $repo -Branch $branch)[0] | Should -Be "chore(#14): merge main into $branch"
+        (Get-CarrierState 14).review_approval.sha | Should -Be (Get-RemoteHead $repo -Branch $branch)
         Assert-JourneyClean
     }
 
@@ -863,6 +889,25 @@ Describe 'Build journey' {
         $pr.State | Should -Be 'OPEN' -Because 'nothing is merged after a read that failed'
         $headings = @(Get-FakeCommentHeadings 37)
         @($headings | Where-Object { $_ -like '🤖❌*' -or $_ -like '🤖✅ Merged*' -or $_ -like '🤖🔁*' }) | Should -BeNullOrEmpty
+        Assert-JourneyClean
+    }
+
+    It 'merges nothing when the changed files of a pull request that changes a governance file cannot be read' {
+        Add-FakeIssue -Number 38 -Title 'Name the journeys in the glossary' -Body (New-PlannedIssueBody -Number 38) -Labels @('agent:backlog')
+        Add-ImplementRun -Edits @{ 'CONTEXT.md' = (Get-GlossaryText -Rows '| Journey | A test that follows an issue |') } `
+            -Message 'docs(#38): name the journeys in the glossary'
+        Add-ReviewVerdict
+        # Only the names read: the review's read of the patch answers.
+        Set-FakeGhFailure -Match 'pr diff \d+ .*--name-only' -Times 3 -Message 'gh: Bad Gateway (HTTP 502)'
+
+        { Invoke-Orchestration -IssueNumber 38 -From implement } | Should -Throw '*Could not read the changed files of pull request #*after 3 attempts:*HTTP 502*'
+
+        Get-FakeStateLabel 38 | Should -Be 'agent:reviewing' -Because (Get-JourneyStory 38)
+        $pr = (Get-PullRequests)[0]
+        $pr.State   | Should -Be 'OPEN' -Because 'nothing is merged after a read that failed'
+        $pr.IsDraft | Should -BeTrue
+        @(Get-FakeCommentHeadings 38 | Where-Object { $_ -like '🤖❌*' -or $_ -like '🤖⏸*' -or $_ -like '🤖✅ Merged*' }) | Should -BeNullOrEmpty
+        @((Get-CarrierState 38).attempts | Where-Object { $_.reason }) | Should -BeNullOrEmpty -Because 'no attempt is counted as failed'
         Assert-JourneyClean
     }
 

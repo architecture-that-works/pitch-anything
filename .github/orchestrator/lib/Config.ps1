@@ -126,10 +126,14 @@ $OrchestratorConfig = @{
     # check, Test-OrchestratorBusy, and the cancelled-run signal) take it from here.
     OrchestratorWorkflow = 'orchestrator.yml'
 
-    # The template's CI workflow, by file name: the template-update Command
-    # (.github/orchestrator/update.ps1) reads its push runs on the template's default
-    # branch and takes only a commit one of them passed on.
+    # The template's CI workflow, by file name: the read of the template version to take
+    # (Read-TemplateVersion) asks for its push runs on the template's default branch, and
+    # only a commit one of them passed on is taken.
     TemplateCiWorkflow = 'ci.yml'
+
+    # The version a new project starts at, written once by setup's claim whatever the
+    # template's own version is (#690).
+    ProjectStartVersion = '0.1.0'
 
     # Required checks: the ci.yml job names branch protection requires
     # (.github/orchestrator/protect.ps1) and ship waits for on the commit it pushed — every
@@ -242,7 +246,7 @@ function Get-OrchestratorVariableNames {
 # agent:failed, burning the whole retry budget on a predictable outcome.
 # The one definition of "this path is outside the agent write allowlist". The plan
 # stage calls it on the planned paths to warn early; the ship stage calls it on the
-# PR's actual diff to decide whether the PR is a proposal (Get-ProposedFiles). Two
+# PR's actual diff to decide whether the PR is a proposal (Invoke-ShipHold). Two
 # copies of this predicate would be the same shape of bug as #252/#266/#275.
 #
 # An empty or missing allowlist returns every path: with nothing declared writable,

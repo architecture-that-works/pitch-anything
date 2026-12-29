@@ -2,7 +2,7 @@
 <#
 .SYNOPSIS
     Start a project from the template with one command: a repository created from the
-    template, cloned, set up, its setup commit pushed, and protected.
+    template, cloned, set up, its setup commit pushed, and its protect step run.
 
 .DESCRIPTION
     The template is the repository this is run in when that one is a template repository,
@@ -24,7 +24,10 @@
                        every new project started from here lands on one board. With both
                        empty the clone's .env names no board, so setup creates one named
                        after the repository.
-      3 setup          setup.ps1, with the run context pointed at the new repository.
+      3 setup          setup.ps1, with the run context pointed at the new repository. It
+                       puts the files of the template's newest release into the project.
+                       When it claimed nothing (a read failed, or an uncommitted change
+                       would be lost) the start stops here, before the push and protect.
       4 commit and push  what setup wrote, as one commit pushed straight to the default
                        branch — before protect, which then requires a pull request for
                        every change, admins included.
@@ -45,7 +48,8 @@
     finishes the job: this Command with -Resume, the same -Path and the same -Owner when given. Every step is safe to
     run again, so that command changes nothing that is already done. It never deletes
     what it created. It asks nothing, and reads and writes no secret value: it runs on
-    your own `gh` login (repo, project and admin on the new repository; SECURITY.md § Secrets).
+    your own `gh` login (repo, project, workflow and admin on the new repository; SECURITY.md
+    § Secrets). The setup commit may change workflow files, which needs the workflow scope.
 
 .PARAMETER Name
     The new repository's name.
@@ -60,8 +64,9 @@
     The new repository's description. Empty: setup writes its placeholder.
 
 .PARAMETER Private
-    Create a private repository. Absent: public. In an organization on GitHub's Free plan the
-    protect step cannot finish, because GitHub refuses branch protection there
+    Create a private repository. Absent: public. In an organization on GitHub's Free plan
+    GitHub refuses branch protection, so the protect step warns that the repository
+    has no branch protection, applies the merge settings, and the start finishes
     (SECURITY.md § Private repository on GitHub Free).
 
 .PARAMETER Path
@@ -73,8 +78,9 @@
     new project is put on (step 2); none of its other KANBAN_* values reach the project.
 
 .PARAMETER Resume
-    Finish a start that failed after the repository was created: skips the name check,
-    requires <Owner>/<Name> created from the same template, and runs the remaining steps.
+    Finish a start that failed after the repository was created, or a repository made with
+    GitHub's Use this template button: skips the name check, requires <Owner>/<Name> created
+    from the same template, and runs the remaining steps.
 
 .EXAMPLE
     pwsh -NoProfile -File .github/orchestrator/start.ps1 -Name acme -Owner acme-org -Description 'Acme widgets' -Path ../acme
@@ -293,6 +299,10 @@ try {
 
     $Step = @{ Number = 3; Name = 'setup' }
     Invoke-SetupCommand "$PSScriptRoot/setup.ps1"
+    # Setup exits 0 when it claimed nothing, so the clone's own files say whether it did.
+    if (Test-UnclaimedProject -Root $Folder -Template ($start.Template -split '/')[-1] -Name ($repo.Slug -split '/')[-1]) {
+        throw "setup claimed nothing, so $($repo.Slug) still has the template's files — fix the reason setup printed above"
+    }
 
     $Step = @{ Number = 4; Name = 'commit and push' }
     if (Test-SetupLeftChanges -StatusLines (Invoke-CloneGit @('status', '--porcelain'))) {
@@ -338,7 +348,7 @@ if ($Failed) {
 }
 
 Write-Host ""
-Write-Host "✅ $($repo.Slug) is set up and protected, in $Folder." -ForegroundColor Green
+Write-Host "✅ $($repo.Slug) is set up, in $Folder." -ForegroundColor Green
 foreach ($secret in $missing) {
     Write-Host "Add the Actions secret $secret to $($repo.Slug) — SECURITY.md § Secrets" -ForegroundColor Yellow
 }

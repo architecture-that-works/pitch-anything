@@ -5,7 +5,8 @@
 
 .DESCRIPTION
     Orchestrator library — loaded by Orchestrator.psm1. Invoke-Ship is reached only
-    after the review stage approved (the orchestrator) or by the owner's manual
+    after the review stage approved (the orchestrator, or the drain for a build that
+    outlasted its sign-in, Invoke-OutlastedShip) or by the owner's manual
     dispatch (orchestrator.yml stage=ship), so it does not re-derive approval. It merges the
     default branch into the branch (Update-Branch — a conflict ends the attempt and
     the next one settles it at implement), waits for every required check to pass
@@ -35,29 +36,23 @@ $ErrorActionPreference = 'Stop'
 # status, conclusion, head_sha. The required checks are jobs (RequiredChecks holds
 # ci.yml's job names), and the Actions API answers a fine-grained token in a private
 # repository too. Each run's jobs are its latest attempt's (the endpoint's default
-# filter=latest). @() when any call fails — never a partial list, which could leave
-# out a failed job — and the poll asks again.
+# filter=latest). Returns { Failed; Jobs }: when any call fails, Failed is true and Jobs is
+# empty — never a partial list, which could leave out a failed job.
 function Get-CommitCheckRuns {
     param([Parameter(Mandatory)][string]$Sha)
     $runIds = gh api --paginate "repos/$KanbanRepo/actions/runs?head_sha=$Sha&per_page=100" `
         --jq '.workflow_runs[] | .id' 2>$null | Out-String
-    if ($LASTEXITCODE -ne 0) {
-        Write-Log "  ⚠️ Could not read the jobs of $Sha — asking again." -Color Yellow
-        return @()
-    }
+    if ($LASTEXITCODE -ne 0) { return [pscustomobject]@{ Failed = $true; Jobs = @() } }
     $jobs = [System.Collections.Generic.List[object]]::new()
     foreach ($runId in @($runIds -split '\r?\n' | ForEach-Object { $_.Trim() } | Where-Object { $_ -match '^\d+$' })) {
         $raw = gh api --paginate "repos/$KanbanRepo/actions/runs/$runId/jobs?per_page=100" `
             --jq '.jobs[] | {id, name, status, conclusion, head_sha, run_id} | tojson' 2>$null | Out-String
-        if ($LASTEXITCODE -ne 0) {
-            Write-Log "  ⚠️ Could not read the jobs of $Sha — asking again." -Color Yellow
-            return @()
-        }
+        if ($LASTEXITCODE -ne 0) { return [pscustomobject]@{ Failed = $true; Jobs = @() } }
         foreach ($line in @($raw -split '\r?\n' | Where-Object { $_.Trim().StartsWith('{') })) {
             $jobs.Add(($line | ConvertFrom-Json))
         }
     }
-    return @($jobs)
+    return [pscustomobject]@{ Failed = $false; Jobs = $jobs.ToArray() }
 }
 
 # The verdict on one commit, from its check runs — a pure function. Runs on another
@@ -341,34 +336,20 @@ function Test-MergeInProgress {
 
 # ── Hold announcement ─────────────────────────────────────────────────────────
 
-# The PR's changed paths, read from its diff.
+# The PR's changed paths, read from its diff. A read that fails every attempt ends on
+# read_failed, so an empty list only ever means a read that found no path. gh's error-stream
+# text is captured for that failure's message and is never a path.
 function Get-PRPath {
     param([Parameter(Mandatory)][int]$PRNumber)
-    $files = @(gh pr diff $PRNumber --repo $KanbanRepo --name-only 2>$null | Where-Object { "$_".Trim() })
-    if ($LASTEXITCODE -ne 0) { return @() }
-    return @($files | ForEach-Object { "$_".Trim() })
+    $out = Invoke-GhRead -Step "read the changed files of pull request #$PRNumber" `
+        -Block { gh pr diff $PRNumber --repo $KanbanRepo --name-only 2>&1 }
+    return @($out | Where-Object { $_ -is [string] -and $_.Trim() } | ForEach-Object Trim)
 }
 
 # The paths that are governance files (Get-PathClass) — a pure function.
 function Select-GovernancePath {
     param([string[]]$Paths)
     return @($Paths | Where-Object { (Get-PathClass -Path $_).Governance })
-}
-
-# The PR's changed paths that are governance files.
-function Get-GovernanceFiles {
-    param([Parameter(Mandatory)][int]$PRNumber)
-    return @(Select-GovernancePath -Paths @(Get-PRPath -PRNumber $PRNumber))
-}
-
-# Files the PR changes that sit outside the agent write allowlist — the "proposal"
-# half of the merge decision (#285). These are committed like any other change, but
-# they are what makes the PR something the owner approves rather than something the
-# orchestrator merges. Delegates to Get-UnwritablePaths so the plan stage's early
-# warning and this merge-time decision cannot disagree.
-function Get-ProposedFiles {
-    param([Parameter(Mandatory)][int]$PRNumber)
-    return @(Get-UnwritablePaths -Paths (Get-PRPath -PRNumber $PRNumber))
 }
 
 # Paths that define the agent's own limits. Called out separately in the hold
@@ -571,7 +552,8 @@ function Test-ShipAlreadyHeld {
 # the next attempt starts at implement, where the agent settles it. Returns the
 # commit the checks must pass on: HEAD after the update — the merge commit
 # Update-Branch pushed, or the head the implement stage pushed when the branch was
-# already up to date. Both are the PR's head.
+# already up to date. Both are the PR's head. A clean merge of the default branch keeps the
+# review's approval: the record moves to the merge commit once it is pushed (#703).
 function Invoke-ShipBranchUpdate {
     param([int]$IssueNumber, [int]$PRNumber)
     $featureBranch = gh pr view $PRNumber --json headRefName --jq '.headRefName' 2>&1 | Out-String | ForEach-Object { $_.Trim() }
@@ -580,6 +562,7 @@ function Invoke-ShipBranchUpdate {
         git checkout --quiet $featureBranch 2>&1 | Out-Null
         if ($LASTEXITCODE -ne 0) { throw "Could not switch to feature branch $featureBranch." }
     }
+    $before = "$(git rev-parse HEAD 2>$null)".Trim()
     $update = Update-Branch -IssueNumber $IssueNumber -Branch $featureBranch
     $conflicts = @($update.Conflicts | Where-Object { $_ })
     if ($conflicts.Count -gt 0) {
@@ -589,6 +572,12 @@ function Invoke-ShipBranchUpdate {
     }
     $sha = "$(git rev-parse HEAD 2>$null)".Trim()
     if ($sha -notmatch '^[0-9a-f]{40}$') { throw "Could not read the HEAD commit of $featureBranch." }
+    if ($update.Merged) {
+        $state = Get-IssueState -IssueNumber $IssueNumber
+        if (Test-ApprovalRecorded -State $state -PRNumber $PRNumber -Sha $before) {
+            Set-PlanningState -IssueNumber $IssueNumber -State (New-ApprovalRecordState -State $state -PRNumber $PRNumber -Sha $sha -Now (Get-Date))
+        }
+    }
     return $sha
 }
 
@@ -605,7 +594,9 @@ function Invoke-ShipLocalCI {
 
 # The verdict on -Sha once it is green or failed, or the last one at the ceiling.
 # An empty or partial answer — the checks of a fresh push take seconds to appear —
-# means ask again, up to one ceiling counted from the push.
+# means ask again, up to one ceiling counted from the push. So does a failed read, unless
+# GitHub refuses this run's sign-in (HTTP 401, Test-SignInRefused): no later read can
+# answer then, so the wait ends at once on read_failed (#703).
 function Get-ShipCheckVerdict {
     param([int]$PRNumber, [string]$Sha, [long[]]$SupersededJobIds = @())
     $required = @((Get-OrchestratorContext).RequiredChecks)
@@ -615,7 +606,14 @@ function Get-ShipCheckVerdict {
     $pollSec  = $OrchestratorConfig.RequiredChecksPollSeconds
     $deadline = (Get-Date).AddSeconds($OrchestratorConfig.RequiredChecksTimeoutSeconds)
     while ($true) {
-        $verdict = Get-CheckVerdict -RequiredNames $required -CheckRuns @(Get-CommitCheckRuns -Sha $Sha) -Sha $Sha `
+        $read = Get-CommitCheckRuns -Sha $Sha
+        if ($read.Failed) {
+            if (Test-SignInRefused -Token "$env:GH_TOKEN") {
+                Stop-Stage -Outcome read_failed -Message "Could not read the required checks of PR #$PRNumber on ${Sha}: GitHub no longer accepts this run's sign-in (HTTP 401)."
+            }
+            Write-Log "  ⚠️ Could not read the jobs of $Sha — asking again." -Color Yellow
+        }
+        $verdict = Get-CheckVerdict -RequiredNames $required -CheckRuns $read.Jobs -Sha $Sha `
             -SupersededJobIds $SupersededJobIds
         if ($verdict.State -in @('green', 'failed') -or (Get-Date) -ge $deadline) { return $verdict }
         $waiting = @($verdict.Missing) + @($verdict.Pending)
@@ -695,10 +693,15 @@ function Invoke-ShipRequiredChecks {
 # by hand to hold any issue. The diffstat is read only on the hold path, and only when
 # files are held — the owner is about to read that list and decide on it. Returns
 # $true when it held.
+# Governance files and proposals are both classified from one read of the changed files,
+# made before any write: a read that fails decides nothing (read_failed). A proposal is a
+# file outside the agent write allowlist (#285), by the predicate plan warns with
+# (Get-UnwritablePaths), so the two cannot disagree.
 function Invoke-ShipHold {
     param([int]$IssueNumber, [int]$PRNumber, [string]$Sha, [bool]$LocalCi)
-    $governance = @(Get-GovernanceFiles -PRNumber $PRNumber)
-    $proposed   = @(Get-ProposedFiles   -PRNumber $PRNumber)
+    $paths      = @(Get-PRPath -PRNumber $PRNumber)
+    $governance = @(Select-GovernancePath -Paths $paths)
+    $proposed   = @(Get-UnwritablePaths -Paths $paths)
     $state      = Get-IssueState -IssueNumber $IssueNumber
     $labels     = @(Get-IssueLabel -IssueNumber $IssueNumber)
     $decision   = Get-HoldDecision -Governance $governance -Proposed $proposed -Labels $labels -State $state -LocalCi $LocalCi
@@ -758,6 +761,31 @@ function Invoke-Ship {
 
     Invoke-ShipMerge -IssueNumber $IssueNumber -PRNumber $PRNumber
     return $true
+}
+
+# The merge step again for a build that outlasted its sign-in after its review approved
+# commit -Sha of PR -PRNumber (#703): the drain runs it with -Token, the second sign-in,
+# which git uses too, over the credential actions/checkout stored. It starts from the
+# commit GitHub holds: a merge of the default branch the refused sign-in could not push is
+# dropped and made again. A branch that moved past -Sha is not approved, so it throws.
+# Then Invoke-Ship as in any round, its hold and required checks included, and its answer.
+function Invoke-OutlastedShip {
+    param(
+        [Parameter(Mandatory)][int]$IssueNumber, [Parameter(Mandatory)][int]$PRNumber,
+        [Parameter(Mandatory)][string]$Branch, [Parameter(Mandatory)][string]$Sha, [Parameter(Mandatory)][string]$Token
+    )
+    $credential = Set-GitCredential -Token $Token
+    try {
+        $out = git fetch --quiet origin "+refs/heads/${Branch}:refs/remotes/origin/${Branch}" 2>&1 | Out-String
+        if ($LASTEXITCODE -ne 0) { Stop-Stage -Outcome read_failed -Message "Could not fetch $Branch from origin:`n$($out.Trim())" }
+        $head = "$(git rev-parse "refs/remotes/origin/$Branch" 2>$null)".Trim()
+        if ($head -ne $Sha) { throw "$Branch moved from the approved commit $Sha to $head — nothing was merged." }
+        $out = git checkout --quiet -B $Branch "refs/remotes/origin/$Branch" 2>&1 | Out-String
+        if ($LASTEXITCODE -ne 0) { throw "git checkout of $Branch failed:`n$($out.Trim())" }
+        return Invoke-Ship -IssueNumber $IssueNumber -PRNumber $PRNumber
+    } finally {
+        Restore-GitCredential -Saved $credential
+    }
 }
 
 # ── After the merge ───────────────────────────────────────────────────────────
