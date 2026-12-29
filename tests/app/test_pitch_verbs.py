@@ -413,11 +413,20 @@ def test_library_add_writes_the_entry_and_one_use_line(
 # pptx
 
 
+TWO_STATEMENTS: dict[str, Any] = {
+    "meta": {"title": "Harbour plan"},
+    "slides": [
+        {"pattern": "statement", "text": "The pier opens in May."},
+        {"pattern": "statement", "text": "It closes in autumn."},
+    ],
+}
+
+
 def test_pptx_writes_a_powerpoint_file_that_opens(tmp_path: Path) -> None:
     build = tmp_path / "build"
     assert not build.exists()
 
-    assert main(["pptx", str(written(tmp_path, TWO_COVERS))]) == 0
+    assert main(["pptx", str(written(tmp_path, TWO_STATEMENTS))]) == 0
     assert len(Presentation(str(build / "deck.pptx")).slides) == 2
 
 

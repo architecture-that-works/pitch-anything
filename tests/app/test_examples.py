@@ -1,6 +1,7 @@
 """Every layout's example (src/layouts/<name>/example.yaml, a deck of one slide, ADR-002) builds
 once per output format in the registry's default style, through the one command line: the
-page and the PowerPoint file, each with no finding and showing the slide's text. A broken
+page and the PowerPoint file, each with no finding and showing the slide's text. The cover's
+PowerPoint file is read from its rendered page, so that case is test_page_export_system.py. A broken
 layout fails its own case in each format it affects. Each layout × format case stays under 0.3
 seconds; how CI measures the run is in tests/README.md § Time.
 
@@ -96,7 +97,13 @@ def build_pptx(path: Path, *flags: str) -> tuple[int, Any]:
 
 
 @pytest.mark.parametrize(
-    ("name", "fmt"), [pytest.param(n, f, id=f"{n}-{f}") for n in KNOWN for f in FORMATS]
+    ("name", "fmt"),
+    [
+        pytest.param(n, f, id=f"{n}-{f}")
+        for n in KNOWN
+        for f in FORMATS
+        if (n, f) != ("cover", "pptx")
+    ],
 )
 def test_the_example_of_a_layout_builds_and_shows_its_text(
     name: str, fmt: str, capsys: pytest.CaptureFixture[str]

@@ -6,7 +6,8 @@ description: Formats: HTML, live from a laptop, PDF and PowerPoint; phone later
 # ADR-003: Formats: HTML, live from a laptop, PDF and PowerPoint; phone later
 
 ## Status
-Accepted
+Accepted. Amended for PowerPoint by #17, then by #175 (29 December 2026): PowerPoint is made from
+the rendered page, one layout after another.
 
 ## Context and Problem Statement
 
@@ -25,9 +26,13 @@ Chosen option: one HTML deck as the source and exports derived from it, because 
 
 Amended for PowerPoint (issue #17): PowerPoint takes the other option, separate renderers per format. Slides made from the rendered HTML would be pictures, so nobody could edit them in PowerPoint, and making them needs a browser that CI does not have (ADR-012). Instead `pitch pptx` draws each slide a second time, natively, from the same `deck.yaml`, layout contracts and style tokens (`src/powerpoint/`). Every format still shows the same text, because both renderers read the one checked deck. The layout may differ slightly, because each layout has its own drawing.
 
+Amended again for PowerPoint (issue #175): PowerPoint is made from the rendered page, with a browser already on the machine. A second drawing per layout differs from the page in sizes, places and line breaks, and every new layout needs one. The two reasons against the page no longer hold: its texts and boxes are read as data and written as native items, so everything stays editable, and an installed browser reads it, the runner's included (ADR-012). `pitch pptx` serves the page once on 127.0.0.1, reads it at 1600×900 with the style's Office fallback fonts, checks the reading strictly and writes it with one general drawing that knows no layout (`src/powerpoint/from_page.py`).
+
+The layouts move one by one. A deck takes the new way only when all its layouts are on the temporary list `FROM_PAGE` in `src/powerpoint/export.py`, today only `cover`. Every other deck, a mixed one included, keeps the drawings of #17 until its layouts move; the list and those drawings then go away. Without an installed browser such a deck is refused; it never falls back to the old drawings.
+
 ### Confirmation
 
 * The HTML works offline from one file, except for a demo clip referenced on purpose: a local clip over the embed limit (25 MB), which must sit next to the HTML, or an http(s) link, which needs a network connection. A clip up to the limit is embedded. The poster is always embedded, so the slide still reads offline, and the build prints one line naming every slide whose clip is referenced (issue #24)
 * PDF comes from the rendered HTML
-* PowerPoint is drawn from the deck model, not the HTML: each slide's title sits in its title placeholder, text is live text and shapes are native shapes with stable names, colours and fonts come only from the chosen style's tokens, and fonts are the style's Office fallback, never embedded. Text that does not fit its box at its smallest size is a finding, never shrunk or cut off. A layout without a PowerPoint drawing fails the export
+* PowerPoint is made from the rendered page for a deck whose layouts are all on `FROM_PAGE`, and drawn from the deck model for every other deck. Either way each slide's title sits in its title placeholder, text is live text and shapes are native shapes with stable names, colours and fonts come only from the chosen style's tokens, and fonts are the style's Office fallback, never embedded. Text that does not fit its box at its smallest size is a finding, never shrunk or cut off; read from the page, a text outside its slide is that finding. A layout without a PowerPoint drawing fails the export
 * The phone reader is a later issue, not a constraint on today's layouts

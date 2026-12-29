@@ -23,6 +23,7 @@ from src.config import Settings
 from src.deck.layouts import LAYOUTS_DIR
 from src.deck.library import DEFAULT_DECK
 from src.files import FileSystem
+from src.html.reading_copy import load_reading_script, reading_copy
 from src.styles.contract import OPTIONAL_TOKENS, TOKENS, Gradient
 from src.styles.registry import STYLES_PATH, load_styles
 from src.styles.tokens import resolve_tokens
@@ -68,6 +69,16 @@ def test_a_two_slide_deck_builds_into_one_offline_html_file(
     assert f"{OUT} (2 slides)" in capsys.readouterr().out
 
 
+def test_a_built_page_does_not_contain_the_reading_script() -> None:
+    script = load_reading_script(FileSystem())
+    _, files = build_text(TWO_COVERS)
+    page = files.writes[OUT]
+
+    assert script not in page
+    assert "method: 'POST'" in script and "method: 'POST'" not in page
+    assert script in reading_copy(page, script)
+
+
 def test_each_slide_is_a_section_with_its_number_and_title() -> None:
     _, files = build_text(TWO_COVERS)
     page = files.writes[OUT]
@@ -78,7 +89,7 @@ def test_each_slide_is_a_section_with_its_number_and_title() -> None:
         'data-title="Opening act" aria-label="Slide 1 of 2">'
     ) in page
     assert 'id="slide-2"' in page and 'aria-label="Slide 2 of 2"' in page
-    assert '<h1 data-entrance="blur">Opening act</h1>' in page
+    assert '<h1 data-slide-title data-entrance="blur">Opening act</h1>' in page
 
 
 def test_optional_cover_fields_render_only_when_present() -> None:

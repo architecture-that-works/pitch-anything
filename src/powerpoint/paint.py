@@ -8,9 +8,10 @@ from dataclasses import dataclass, field
 
 from src.deck.emphasis import Span
 from src.deck.structure import DeckMeta
-from src.powerpoint.canvas import Align, Box, Canvas, Head, Ink, Kind
+from src.powerpoint.canvas import Box, Canvas, Head, Kind
 from src.powerpoint.look import Look
 from src.powerpoint.measure import measure
+from src.powerpoint.text_frame import Align, Ink
 
 # The step a text's size is lowered by, from its role's size to its smallest.
 _STEP = 1.0
