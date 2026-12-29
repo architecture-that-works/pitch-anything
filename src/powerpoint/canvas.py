@@ -3,23 +3,32 @@ per deck slide, and native text boxes, shapes and pictures placed in EMU. Every 
 (colour, font, size) is handed to it; it names none of its own. It never turns on autofit, so
 PowerPoint never shrinks a text; a text is placed only once it is measured to fit."""
 
-import copy
 import io
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, Literal, cast
 
 from pptx import Presentation
-from pptx.dml.fill import FillFormat
 from pptx.enum.dml import MSO_LINE_DASH_STYLE
 from pptx.enum.shapes import MSO_CONNECTOR, MSO_SHAPE
 from pptx.oxml.ns import qn
 from pptx.parts.image import Image
 from pptx.shapes.autoshape import Shape
+from pptx.shapes.connector import Connector
 from pptx.slide import Slide
 from pptx.util import Emu, Pt
 
 from src.deck.emphasis import Span
+from src.powerpoint.shape_format import (
+    Fill,
+    Line,
+    Step,
+    Stop,
+    evenly_spaced,
+    set_fill,
+    set_line,
+    set_path,
+)
 from src.powerpoint.text_frame import Block, Ink, rgb, set_block, set_text
 from src.styles.contract import Gradient
 
@@ -41,12 +50,13 @@ Head = Literal["forward", "back"]
 
 @dataclass(frozen=True)
 class Box:
-    """A place on the slide, in EMU."""
+    """A place on the slide, in EMU, turned ``rotation`` degrees clockwise about its centre."""
 
     x: int
     y: int
     w: int
     h: int
+    rotation: float = 0
 
     @property
     def bottom(self) -> int:
@@ -57,6 +67,16 @@ class Box:
         return self.x + self.w
 
 
+@dataclass(frozen=True)
+class Form:
+    """How a shape read from the page is drawn; ``radius`` rounds a ``rounded`` one, in EMU."""
+
+    kind: Kind
+    fill: Fill | None
+    line: Line | None
+    radius: int = 0
+
+
 class Canvas:
     """One slide of the file."""
 
@@ -65,12 +85,7 @@ class Canvas:
 
     def background(self, gradient: Gradient) -> None:
         """The slide's background: one colour, or a linear gradient of every stop."""
-        fill = self._slide.background.fill
-        if len(set(gradient.stops)) == 1:
-            fill.solid()
-            fill.fore_color.rgb = rgb(gradient.stops[0])
-            return
-        _gradient(fill, gradient)
+        set_fill(self._slide.background.fill, evenly_spaced(gradient))
 
     def title(self, spans: Sequence[Span], box: Box, ink: Ink) -> None:
         """The slide's title placeholder, named ``Title``, holding ``spans``."""
@@ -112,6 +127,7 @@ class Canvas:
                 return
             _place(shape, box)
             shape.element.getparent().append(shape.element)
+        shape.rotation = box.rotation
         shape.name = name or "Title"
         set_block(shape, block)
 
@@ -120,22 +136,31 @@ class Canvas:
     ) -> Shape:
         """A native shape named ``name``, filled with ``fill`` and outlined in ``line``; either
         left out (None) is not painted."""
+        form = Form(
+            kind,
+            None if fill is None else Fill((Stop(fill, 0),)),
+            None if line is None else Line(1, line),
+        )
+        return self.form(name, box, form)
+
+    def form(self, name: str, box: Box, form: Form) -> Shape:
+        """A native shape named ``name``, drawn as ``form``."""
         shape = self._slide.shapes.add_shape(
-            _SHAPES[kind], Emu(box.x), Emu(box.y), Emu(box.w), Emu(box.h)
+            _SHAPES[form.kind], Emu(box.x), Emu(box.y), Emu(box.w), Emu(box.h)
         )
         shape.name = name
+        shape.rotation = box.rotation
         shape.shadow.inherit = False
-        if fill is None:
-            shape.fill.background()
-        else:
-            shape.fill.solid()
-            shape.fill.fore_color.rgb = rgb(fill)
-        if line is None:
-            shape.line.fill.background()
-        else:
-            shape.line.color.rgb = rgb(line)
-            shape.line.width = Pt(1)
+        if form.radius:
+            shape.adjustments[0] = min(0.5, form.radius / max(1, min(box.w, box.h)))
+        set_fill(shape.fill, form.fill)
+        set_line(shape, form.line)
         return shape
+
+    def path(self, name: str, box: Box, steps: Sequence[Step], form: Form) -> None:
+        """A freeform named ``name`` through ``steps``, in EMU on the slide, whose box is
+        ``box``: curves are native curve segments, editable point by point."""
+        set_path(self.form(name, box, form), steps)
 
     def dashed(self, name: str, box: Box, line: str) -> None:
         """An unfilled shape named ``name``, outlined in a dashed ``line``: a zone."""
@@ -157,17 +182,22 @@ class Canvas:
         x1, y1, x2, y2 = box.x, box.y, box.right, box.bottom
         if arrow == "back":
             x1, y1, x2, y2 = x2, y2, x1, y1
-        line = self._slide.shapes.add_connector(
-            MSO_CONNECTOR.STRAIGHT, Emu(x1), Emu(y1), Emu(x2), Emu(y2)
-        )
-        line.name = name
-        line.line.color.rgb = rgb(colour)
-        line.line.width = Pt(2 if arrow else 1.5)
-        if dash:
-            line.line.dash_style = MSO_LINE_DASH_STYLE.DASH
+        look = Line(2 if arrow else 1.5, colour, style="dashed" if dash else "solid")
+        line = self.segment(name, (x1, y1), (x2, y2), look)
         if arrow:
             ln = line.line._get_or_add_ln()  # pyright: ignore[reportPrivateUsage]
             ln.append(ln.makeelement(qn("a:tailEnd"), {"type": "triangle"}))
+
+    def segment(
+        self, name: str, start: tuple[int, int], end: tuple[int, int], line: Line
+    ) -> Connector:
+        """A straight native line named ``name`` between two points, in EMU."""
+        connector = self._slide.shapes.add_connector(
+            MSO_CONNECTOR.STRAIGHT, *(Emu(v) for v in (*start, *end))
+        )
+        connector.name = name
+        set_line(connector, line)
+        return connector
 
     def polyline(
         self, name: str, points: Sequence[tuple[int, int]], colour: str, width: float
@@ -235,21 +265,3 @@ class Document:
 def _place(shape: Shape | object, box: Box) -> None:
     shape.left, shape.top = Emu(box.x), Emu(box.y)  # type: ignore[attr-defined]
     shape.width, shape.height = Emu(box.w), Emu(box.h)  # type: ignore[attr-defined]
-
-
-def _gradient(fill: FillFormat, gradient: Gradient) -> None:
-    """A linear gradient fill of every stop, evenly spaced, at the CSS angle (0deg points up,
-    90deg right), which OOXML measures clockwise from pointing right."""
-    fill.gradient()
-    gs_list = fill.gradient_stops._gsLst  # pyright: ignore[reportAttributeAccessIssue]
-    template = gs_list[0]
-    for gs in list(gs_list):
-        gs_list.remove(gs)
-    last = len(gradient.stops) - 1
-    for n, colour in enumerate(gradient.stops):
-        gs = copy.deepcopy(template)
-        gs.set("pos", str(round(100000 * n / last)))
-        gs_list.append(gs)
-        fill.gradient_stops[n].color.rgb = rgb(colour)
-    clockwise = (gradient.angle - 90) % 360
-    fill.gradient_angle = (360 - clockwise) % 360

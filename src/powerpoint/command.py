@@ -27,7 +27,8 @@ from src.deck.uses import resolve_and_check
 from src.files import Files
 from src.powerpoint.export import Drawn, export, reads_page
 from src.powerpoint.from_page import draw_reading
-from src.powerpoint.reading import PageReader, PageReadError
+from src.powerpoint.reading import PageReader
+from src.powerpoint.reading_fields import PageReadError
 from src.styles.contract import StyleError, StyleRegistry
 from src.styles.packs import load_registry
 from src.styles.tokens import resolve_tokens
