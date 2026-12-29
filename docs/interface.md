@@ -89,7 +89,12 @@ reports, and splits them over two streams:
 - **stderr** carries why a command stopped: a deck that cannot be read, the findings of
   `build`, `pptx` and `library add` (prefixed with the deck file) and of `owners`, a style,
   brand pack or setting that does not load, an existing output file, a file that cannot be read or
-  imported, and wrong usage.
+  imported, a page that `pptx` cannot read in a browser, and wrong usage.
+
+`pptx` reads a deck of covers only from its rendered page, in an installed Chrome, Edge or
+Chromium. With none of them installed, or no answer from it within 30 seconds, it writes nothing,
+prints one line on stderr saying what to do and exits `1`. Every other deck, and every other
+verb, needs no browser.
 
 The exit code says how it ended:
 

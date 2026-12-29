@@ -1,6 +1,6 @@
 """A checked deck drawn as an editable PowerPoint file (ADR-003): one 16:9 slide per deck slide,
-drawn natively from the same typed slides and style tokens the HTML page is built from, never
-from the page itself. Each layout's drawing is registered here by layout name; a layout without
+drawn natively from the same typed slides and style tokens the HTML page is built from. A deck
+whose layouts are all in ``FROM_PAGE`` is drawn from the page instead (from_page.py). Each layout's drawing is registered here by layout name; a layout without
 one fails the export. The title field goes in the slide's title placeholder, ``notes`` become
 the speaker notes, and a picture is drawn only where the deck supplies one (a raster poster or
 split image).
@@ -68,6 +68,9 @@ DRAWINGS: dict[str, Drawing] = {
     "timeline": items.timeline,
     "trend": charts.trend,
 }
+# The layouts drawn from the rendered page (src/powerpoint/from_page.py). Temporary: it grows
+# until it holds every layout, and then goes away with the drawings above (ADR-003).
+FROM_PAGE = frozenset({"cover"})
 # The fields that name a picture beside the deck file, and the formats a slide can hold.
 PICTURE_FIELDS = ("poster",)
 _RASTER = (".png", ".jpg", ".jpeg", ".gif", ".bmp")
@@ -99,6 +102,11 @@ def export(files: Reader, deck_path: Path, deck: Deck, tokens: ResolvedTokens) -
     pictures, notices = read_pictures(files, deck_path, deck)
     drawn = draw_deck(deck, look_of(tokens), pictures)
     return Drawn(drawn.data, drawn.findings, notices)
+
+
+def reads_page(deck: Deck) -> bool:
+    """Whether ``deck`` is drawn from its rendered page: only when every layout it uses is."""
+    return all(slide.pattern in FROM_PAGE for slide in deck.slides)
 
 
 def undrawn(deck: Deck) -> list[str]:
