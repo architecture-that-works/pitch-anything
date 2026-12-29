@@ -59,10 +59,10 @@ from src.ingest import command as ingest
 from src.powerpoint import command as pptx
 from src.powerpoint.reading import (
     PageReader,
-    PageReadError,
     PageReading,
     parse_reading,
 )
+from src.powerpoint.reading_fields import PageReadError
 from src.preflight import command as preflight
 from src.styles.packs import load_registry
 
