@@ -18,7 +18,7 @@ $TemplateVersionPattern = '^v(\d+)\.(\d+)\.(\d+)$'
 
 # The lowest version a project takes: the tags below it (v0.1.0, v0.1.1) are older than the
 # template-update Command and never qualify.
-$TemplateMinimumVersion = 'v1.0.0'
+$TemplateMinimumVersion = 'v0.2.0'
 
 # Pure: the tag name -Name as a [version] of its three parts, so versions compare part by
 # part as numbers (v1.10.0 above v1.9.0) — or $null when -Name is no version.
