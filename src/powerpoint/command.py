@@ -6,21 +6,29 @@ line with the path, the slide count and the file size, and exits 0. The command 
 output path: ``-o``, else ``build/deck.pptx`` beside the deck (src/cli.py, build_output); its
 folder is created if missing. An existing output file, an unknown style or ``start_style``
 setting, a deck that cannot be read or has findings, a layout without a PowerPoint drawing or a
-text that does not fit its box prints one line each to stderr, writes nothing and exits 1."""
+text that does not fit its box prints one line each to stderr, writes nothing and exits 1.
+
+A deck whose layouts are all drawn from the page (src/powerpoint/export.py, FROM_PAGE) goes
+through the page reader the command line hands in, after every refusal above that needs no
+drawing; a page that cannot be read (no installed browser, no answer in time, a malformed
+reading) is one more such line."""
 
 import argparse
 import sys
 from collections.abc import Mapping
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from src.deck.library import Library
 from src.deck.loader import check_setting, read_deck, start_style, to_deck
-from src.deck.structure import DeckError, SlideBase
+from src.deck.structure import Deck, DeckError, SlideBase
 from src.deck.uses import resolve_and_check
 from src.files import Files
-from src.powerpoint.export import export
-from src.styles.contract import StyleError
+from src.powerpoint.export import Drawn, export, reads_page
+from src.powerpoint.from_page import draw_reading
+from src.powerpoint.reading import PageReader, PageReadError
+from src.styles.contract import StyleError, StyleRegistry
 from src.styles.packs import load_registry
 from src.styles.tokens import resolve_tokens
 
@@ -28,6 +36,18 @@ if TYPE_CHECKING:
     from src.config import Settings
 
 _EXISTS = "{}: already exists; pptx never overwrites a file"
+
+
+@dataclass(frozen=True)
+class Handed:
+    """What the command line hands the export: the files, the settings, the layouts' models,
+    the slide library and the reader of a rendered page."""
+
+    files: Files
+    config: Settings
+    layouts: Mapping[str, type[SlideBase]]
+    library: Library
+    page_reader: PageReader
 
 
 def add_parser(sub: Any) -> None:
@@ -48,13 +68,8 @@ def add_parser(sub: Any) -> None:
     )
 
 
-def run(
-    args: argparse.Namespace,
-    files: Files,
-    config: Settings,
-    layouts: Mapping[str, type[SlideBase]],
-    library: Library,
-) -> int:
+def run(args: argparse.Namespace, handed: Handed) -> int:
+    files, config, layouts = handed.files, handed.config, handed.layouts
     out: Path = args.out  # resolved by the command line: -o, else its default
     try:
         styles = load_registry(files, config.brand_packs)
@@ -67,7 +82,7 @@ def run(
     if args.style is not None and args.style not in styles.styles:
         known = ", ".join(styles.names())
         return _fail([f"style {args.style!r} is unknown; known styles: {known}"])
-    data, findings = resolve_and_check(data, library, layouts)
+    data, findings = resolve_and_check(data, handed.library, layouts)
     lines = [finding.message for finding in findings]
     deck = None if lines else to_deck(data, layouts)
     if deck is not None:
@@ -75,8 +90,8 @@ def run(
             style = args.style or start_style(
                 deck, styles, args.deck, config.start_style
             )
-            drawn = export(files, args.deck, deck, resolve_tokens(styles.get(style)))
-        except DeckError as err:
+            drawn = _draw(handed, args.deck, deck, styles, style)
+        except (DeckError, PageReadError) as err:
             return _fail([str(err)])
         if drawn.data is not None:
             try:
@@ -87,6 +102,16 @@ def run(
             return 0
         lines = drawn.findings
     return _fail([f"{args.deck.name}: {line}" for line in lines])
+
+
+def _draw(
+    handed: Handed, path: Path, deck: Deck, styles: StyleRegistry, style: str
+) -> Drawn:
+    """The checked deck drawn in ``style``, from its page or by each layout's drawing."""
+    if reads_page(deck):
+        reading = handed.page_reader(deck, style)
+        return draw_reading(reading, [slide.notes for slide in deck.slides])
+    return export(handed.files, path, deck, resolve_tokens(styles.get(style)))
 
 
 def _fail(lines: list[str]) -> int:

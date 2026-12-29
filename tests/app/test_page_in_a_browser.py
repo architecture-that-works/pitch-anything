@@ -1,12 +1,11 @@
 """The built page in a real browser: the catalog, every layout's example in one deck, is opened
-once in headless Chrome or Chromium at presenting size with reduced motion. It loads without a
+once in an installed browser, headless, at presenting size with reduced motion. It loads without a
 script error, ``#slide-<n>``, ``ArrowRight`` and ``End`` show the right slide, and no text lies
 outside its slide or is cut off by its box (ADR-012). The probe that measures it is
 ``fixtures/page_probe.js``, added to a copy of the page and never part of a build."""
 
 import html
 import json
-import os
 import re
 import shutil
 import subprocess
@@ -17,41 +16,16 @@ import pytest
 
 from src.deck.layouts import LAYOUTS_DIR, load_layouts
 from src.files import FileSystem
-from tests.app.building import build_deck, example
+from src.html.reading_copy import reading_copy
+from tests.app.building import build_deck, example, installed_browser
 
 pytestmark = pytest.mark.system
 
 WIDTH, HEIGHT = 1600, 900
 OPENED = 2  # neither the first slide nor the last: the page reads its address only when it loads
-# Where the browser is looked for: names on PATH, then the standard macOS and Windows installs.
-BROWSERS = [
-    "google-chrome",
-    "google-chrome-stable",
-    "chromium",
-    "chromium-browser",
-    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-    r"C:\Program Files\Google\Chrome\Application\chrome.exe",
-    r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
-]
 PROBE = Path(__file__).parent / "fixtures" / "page_probe.js"
-PAGE_SCRIPTS = '<script type="application/json" id="deck-styles">'
 # The probe's JSON in the dumped page, its markup escaped.
 RESULT = re.compile(r'<pre id="page-probe">([^<]*)</pre>')
-
-
-def browser() -> str:
-    """The first browser of ``BROWSERS`` found. With none, the test skips with the reason, and
-    fails with it on a GitHub-hosted runner, where every pull request check runs."""
-    for name in BROWSERS:
-        found = shutil.which(name) or (
-            name if Path(name).is_absolute() and Path(name).exists() else None
-        )
-        if found:
-            return found
-    reason = f"no Chrome or Chromium found (looked for: {', '.join(BROWSERS)})"
-    if os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted":
-        pytest.fail(reason)
-    pytest.skip(reason)
 
 
 def catalog(folder: Path) -> str:
@@ -72,20 +46,18 @@ def catalog(folder: Path) -> str:
 
 def probed(folder: Path, page: str) -> Path:
     """A copy of ``page`` with the probe ahead of the page's own script."""
-    assert PAGE_SCRIPTS in page
-    probe = f"<script>\n{PROBE.read_text(encoding='utf-8')}</script>\n"
     copy = folder / "probed.html"
     copy.write_text(
-        page.replace(PAGE_SCRIPTS, probe + PAGE_SCRIPTS, 1), encoding="utf-8"
+        reading_copy(page, PROBE.read_text(encoding="utf-8")), encoding="utf-8"
     )
     return copy
 
 
-def run(chrome: str, page: Path) -> dict[str, Any]:
+def run(chrome: Path, page: Path) -> dict[str, Any]:
     """The probe's result from one headless run of ``chrome`` opening ``page`` at slide
     ``OPENED``; the test fails, showing the browser's output, when there is none."""
     argv = [
-        chrome,
+        str(chrome),
         "--headless",
         "--no-sandbox",
         "--no-first-run",
@@ -137,7 +109,7 @@ def test_the_catalog_page_loads_moves_and_fits_its_text_in_a_browser(
 ) -> None:
     """Budget 3 seconds (tests/README.md § Time): one browser start, then a build and a walk of
     the whole catalog, one slide per layout."""
-    chrome = browser()
+    chrome = installed_browser()
     result = run(chrome, probed(tmp_path, catalog(tmp_path)))
     assert len(result["moves"]) == len(load_layouts(FileSystem())) + 1
     lines = problems(result)
