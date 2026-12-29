@@ -1,7 +1,7 @@
 """``pitch pptx`` (src/powerpoint/command.py, ADR-003) through the command line over files in
 memory: a deck is written as one editable PowerPoint file, at ``-o`` or else at
 ``build/deck.pptx`` beside the deck, and its summary line printed; a text that does not fit, a
-picture that is not one, a page that cannot be read, an existing file (at ``-o`` or the default path, also one saved during
+picture or brand mark that is not one, a page that cannot be read, an existing file (at ``-o`` or the default path, also one saved during
 the export or by a first run), an unknown style or start_style and a layout without a drawing each write nothing and
 exit 1; and without ``--style`` the export follows meta.style, then the start_style setting,
 then the registry's default, a brand pack's style included. What a drawing decides is in
@@ -11,7 +11,7 @@ python-pptx (ADR-012)."""
 
 import io
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -23,12 +23,16 @@ from src.cli import main
 from src.config import Settings
 from src.deck.structure import Deck
 from src.files import FileSystem
-from src.powerpoint.export import DRAWINGS
+from src.powerpoint.canvas import Crop
+from src.powerpoint.export import DRAWINGS, FROM_PAGE
 from src.powerpoint.look import look_of
 from src.powerpoint.reading import (
     PageReader,
     PageReadError,
     PageReading,
+    Place,
+    ShownMark,
+    ShownPicture,
     parse_reading,
 )
 from src.styles.contract import TEXT_ROLES
@@ -115,7 +119,8 @@ DRAWN = ", ".join(sorted(set(DRAWINGS) - {"statement"}))
 class Refusal:
     """A refused export: the deck, --style, the start_style setting, the -o path (None: no
     -o), whether a first identical run writes the file, the files beside the deck, the file
-    fake, a layout whose drawing is taken away, and the one line on stderr."""
+    fake, a layout whose drawing is taken away, the page reader, the brand packs, the layouts drawn
+    from the page, and the one line on stderr."""
 
     line: str
     deck: str = COVER
@@ -127,6 +132,8 @@ class Refusal:
     fake: type[FakeFiles] = FakeFiles
     undrawn: str | None = None
     reader: PageReader = fake_page_reader
+    packs: tuple[Path, ...] = ()
+    from_page: frozenset[str] = FROM_PAGE
 
 
 def _failing(line: str) -> PageReader:
@@ -146,6 +153,19 @@ def _unread(deck: Deck, style: str) -> PageReading:
     raise AssertionError("the page is not read")
 
 
+def _showing(**shown: Any) -> PageReader:
+    """A page reader whose first slide shows these marks or pictures too."""
+
+    def read(deck: Deck, style: str) -> PageReading:
+        first, *rest = fake_page_reader(deck, style).slides
+        return PageReading((replace(first, **shown), *rest))
+
+    return read
+
+
+SPOT = Place(100, 200, 300, 200)
+UNDECODED = ShownPicture("poster", SPOT, Crop(), 1, None, decoded=False)
+PACK = PACKS / "fernhollow"
 REFUSALS = {
     "a text that fits nowhere": Refusal(
         "deck.yaml: slide 2 (cards): field 'cards[2].body' does not fit its box at "
@@ -157,6 +177,18 @@ REFUSALS = {
         "deck.yaml: slide 1 (demo): 'poster' frame.png is not a picture",
         deck=POSTER,
         beside={"frame.png": b"not a picture"},
+    ),
+    "a poster the browser cannot decode": Refusal(
+        "deck.yaml: slide 1 (demo): 'poster' frame.svg is not a picture",
+        deck=POSTER.replace("frame.png", "frame.svg"),
+        reader=_showing(pictures=(UNDECODED,)),
+        from_page=frozenset({"demo"}),
+    ),
+    "a brand mark the browser cannot decode": Refusal(
+        "fernhollow-studio: marks.primary is not a picture",
+        style="fernhollow-light",
+        reader=_showing(marks=(ShownMark("primary", SPOT, 1, None),)),
+        packs=(PACK,),
     ),
     "an existing path": Refusal(
         f"{OUT}: already exists; pptx never overwrites a file",
@@ -208,11 +240,12 @@ def test_a_refused_export_writes_nothing_and_says_why_on_one_line(
 ) -> None:
     if case.undrawn is not None:
         monkeypatch.delitem(DRAWINGS, case.undrawn)
+    monkeypatch.setattr("src.powerpoint.export.FROM_PAGE", case.from_page)
     beside = {DECK.parent / k: v for k, v in case.beside.items()}
-    files = case.fake({DECK: case.deck, **beside})
+    files = case.fake({DECK: case.deck, **beside, **pack_files()})
     args = ["pptx", str(DECK), "--style", case.style]
     args += [] if case.out is None else ["-o", str(case.out)]
-    config = Settings(start_style=case.setting)
+    config = Settings(start_style=case.setting, brand_packs=list(case.packs))
     if case.twice:
         assert main(args, files, config, case.reader) == 0
         capsys.readouterr()
@@ -235,7 +268,6 @@ def accent(style: str) -> str:
 
 
 IN_DARK = STATEMENT.replace("{title: Tracer}", "{title: Tracer, style: neutral-dark}")
-PACK = PACKS / "fernhollow"
 # Without --style: the deck, the setting and the --accent-text the kicker is drawn in.
 STYLE_ORDER = {
     "meta.style before the setting": (

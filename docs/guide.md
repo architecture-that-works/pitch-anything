@@ -230,7 +230,7 @@ by hand. Where it writes is in [Retrieve](interface.md#retrieve); the `build/` f
 created if it is missing. An existing file is never overwritten, since it may hold your edits
 made in PowerPoint. Without `--style` it uses the style the build starts in (`meta.style`, then
 `start_style`, then the default; see [Switch styles](#switch-styles)), and a style of a pack in
-`brand_packs` may be named. The marks and the signature line are not drawn in the file yet. Each title sits in the slide's title placeholder, every text is a live text box, every
+`brand_packs` may be named. The signature line is not drawn in the file yet, and a brand pack's marks only in a deck of covers (below). Each title sits in the slide's title placeholder, every text is a live text box, every
 shape is a native shape, and `notes` become the speaker notes. A shape is named after its field
 (`Title`, `Kicker`, `Card 2 body`), and the names are the same in every style. The file names
 each style's Office font (`--font-display-fallback`, `--font-body-fallback`,
@@ -246,9 +246,22 @@ or Chromium installed; the first one found is used, with a temporary profile, an
 served to it on your own machine only. There the shapes other than `Title` are named by kind and
 order (`Text 1`, `Box 1`). A deck that uses any other layout needs no browser.
 
-The slide is filled from `--bg-gradient` alone, a flat colour in every built-in style. The
-backdrop the page draws behind a slide (the grid, the glow, the deeper field, the beam, the
-vignette and the grain) is not drawn in the file.
+Three things of the page are written as pictures this way, and nothing else is:
+
+- **The deck's own pictures**, at their place and with the page's crop. A PNG, JPEG, GIF or BMP
+  keeps its file; the browser turns an SVG, a WebP or a photo stored on its side into a PNG, so
+  there is no empty frame and no notice. The alternative text is the caption, or else the slide's
+  title. No layout with a picture is made this way yet, so `demo` and `split` still follow the
+  rule above.
+- **A brand pack's marks** that the page shows, the logo and the emblem, each a picture of its own
+  whose alternative text is the pack's name and the kind (`fernhollow-studio logo`).
+- **The backdrop**, when the style paints one behind the slide: the grid, the glow, the deeper
+  field, the beam, the vignette and the grain become the slide's background picture, together with
+  `--bg-gradient`. It cannot be selected on the slide. A slide without painted layers keeps a
+  native colour or gradient. Such a picture takes 3 to 6 MB, once per kind of backdrop.
+
+In every other deck the slide is filled from `--bg-gradient` alone, a flat colour in every built-in
+style, without the backdrop.
 
 The command refuses, as [When it fails](interface.md#when-it-fails) describes, when the output
 exists, the style is unknown, the deck has findings, a layout has no PowerPoint drawing, or a text does not
@@ -256,7 +269,9 @@ fit its box at its smallest size (`slide 3 (cards): field 'cards[2].body' does n
 at 11pt`). Shorten that text; it is never shrunk further or cut off. The sizes are set in
 `TEXT_ROLES` in `src/styles/contract.py`. A deck of covers only is also refused when no browser is
 installed (install Chrome, Edge or Chromium and run it again), when the browser does not answer
-within 30 seconds, and when a text lies outside its slide on the page; shorten that text.
+within 30 seconds, when a text lies outside its slide on the page (shorten that text), and when the
+browser cannot decode a picture or a mark (`deck.yaml: slide 1 (demo): 'poster' frame.svg is not a
+picture`, `fernhollow-studio: marks.primary is not a picture`); replace that file.
 
 ## Check a PowerPoint file before it is sent
 

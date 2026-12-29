@@ -18,7 +18,7 @@ fields:
 <div class="demo">
 {% set title_role = "heading" %}{% include "_heading" %}  <div class="demo-row">
     <figure class="demo-frame{% if not m.clip %} is-missing{% endif %}"{% if m.clip %} data-clip="{{ m.clip }}" data-kind="{{ m.kind }}" tabindex="0" role="button" aria-label="Play the clip (Enter)"{% endif %}>
-      <img class="demo-poster" alt="" src="{{ m.picture }}">
+      <img class="demo-poster" data-picture="poster" alt="" src="{{ m.picture }}">
       <div class="demo-marks">
         <span class="demo-play" role="img" aria-label="Play">▶</span>
 {% if s.duration %}        <span class="demo-duration">{{ s.duration }}</span>

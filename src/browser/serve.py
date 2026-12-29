@@ -7,7 +7,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Self
 
 LIMIT = 30.0  # seconds a result is waited for
-_LARGEST = 16 * 1024 * 1024  # bytes a result may have
+# Bytes a result may have: it holds the page's images, some megabytes for each large one.
+_LARGEST = 256 * 1024 * 1024
 _IDLE = 10.0  # seconds a connection may say nothing
 
 

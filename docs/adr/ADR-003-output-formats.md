@@ -7,7 +7,7 @@ description: Formats: HTML, live from a laptop, PDF and PowerPoint; phone later
 
 ## Status
 Accepted. Amended for PowerPoint by #17, then by #175 (29 December 2026): PowerPoint is made from
-the rendered page, one layout after another.
+the rendered page, one layout after another; by #178 (29 December 2026): what may be a picture there.
 
 ## Context and Problem Statement
 
@@ -30,9 +30,11 @@ Amended again for PowerPoint (issue #175): PowerPoint is made from the rendered 
 
 The layouts move one by one. A deck takes the new way only when all its layouts are on the temporary list `FROM_PAGE` in `src/powerpoint/export.py`, today only `cover`. Every other deck, a mixed one included, keeps the drawings of #17 until its layouts move; the list and those drawings then go away. Without an installed browser such a deck is refused; it never falls back to the old drawings.
 
+Three things are pictures in a file made from the page, and nothing else is (issue #178): the deck's own pictures, a brand pack's visible marks, and the background of a slide behind which the style paints backdrop layers, as one image of its gradient and the layers. The layers are drawn in `src/html/deck.css` alone, so the browser paints them and their shapes are not written a second time; a slide without them keeps its native colour or gradient. The browser also makes a PNG of a picture a slide cannot hold as it is stored, such as an SVG or a WebP. Pictures and marks carry alternative text; a background is no shape.
+
 ### Confirmation
 
 * The HTML works offline from one file, except for a demo clip referenced on purpose: a local clip over the embed limit (25 MB), which must sit next to the HTML, or an http(s) link, which needs a network connection. A clip up to the limit is embedded. The poster is always embedded, so the slide still reads offline, and the build prints one line naming every slide whose clip is referenced (issue #24)
 * PDF comes from the rendered HTML
-* PowerPoint is made from the rendered page for a deck whose layouts are all on `FROM_PAGE`, and drawn from the deck model for every other deck. Either way each slide's title sits in its title placeholder, text is live text and shapes are native shapes with stable names, colours and fonts come only from the chosen style's tokens, and fonts are the style's Office fallback, never embedded. Text that does not fit its box at its smallest size is a finding, never shrunk or cut off; read from the page, a text outside its slide is that finding. A layout without a PowerPoint drawing fails the export
+* PowerPoint is made from the rendered page for a deck whose layouts are all on `FROM_PAGE`, and drawn from the deck model for every other deck. Either way each slide's title sits in its title placeholder, text is live text and shapes are native shapes with stable names, colours and fonts come only from the chosen style's tokens, and fonts are the style's Office fallback, never embedded. Text that does not fit its box at its smallest size is a finding, never shrunk or cut off; read from the page, a text outside its slide is that finding, and a picture or mark the browser cannot decode refuses the export. A layout without a PowerPoint drawing fails the export
 * The phone reader is a later issue, not a constraint on today's layouts

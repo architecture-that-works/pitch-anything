@@ -2,6 +2,7 @@
 each malformed reading is refused naming what is wrong, and a reading is written as native items,
 read back with python-pptx, or is one finding per text outside its slide."""
 
+import base64
 import copy
 import io
 import json
@@ -12,7 +13,7 @@ from building import changed
 from pptx import Presentation
 from pptx.util import Pt
 from test_powerpoint import notes_of
-from test_powerpoint_unit import fill_of, named
+from test_powerpoint_unit import fill_of, named, png
 
 from src.powerpoint.from_page import draw_reading
 from src.powerpoint.reading import PageReadError, parse_reading
@@ -31,12 +32,20 @@ def block(y: float, *runs: dict[str, Any], **keys: Any) -> dict[str, Any]:
 
 
 KICKER = run("A guide", font="Courier New", size=20, bold=False, spacing=2.5, caps=True)
+AT = {"x": 10, "y": 20, "w": 300, "h": 200, "opacity": 1, "image": 0}
+MARK = {**AT, "slot": "primary"}
+EDGES = {"left": 0, "top": 0.25, "right": 0, "bottom": 0.25}
+PICTURE = {**AT, "field": "poster", "crop": EDGES, "decoded": True}
 READING: dict[str, Any] = {
     "width": 1600,
     "height": 900,
+    "images": [base64.b64encode(png()).decode()],
     "slides": [
         {
             "background": {"angle": 90, "stops": ["#ffffff", "#c0c0c0", "#000000"]},
+            "backdrop": None,
+            "marks": [MARK],
+            "pictures": [PICTURE],
             "boxes": [{"x": 0, "y": 0, "w": 800, "h": 900, "fill": "#abcdef"}],
             "texts": [
                 block(100, KICKER, align="center"),
@@ -46,6 +55,9 @@ READING: dict[str, Any] = {
         },
         {
             "background": {"angle": 180, "stops": ["#ffffff"]},
+            "backdrop": None,
+            "marks": [],
+            "pictures": [],
             "boxes": [],
             "texts": [block(100, run("No title here"))],
         },
@@ -54,6 +66,9 @@ READING: dict[str, Any] = {
 FIRST = "slides.0."
 TEXT = f"{FIRST}texts.0."
 RUN = f"{TEXT}runs.0."
+SHOWN = f"{FIRST}pictures.0."
+NO_PNG = base64.b64encode(b"GIF89a").decode()
+NO_HEADER = base64.b64encode(b"\x89PNG\r\n\x1a\n").decode()
 
 # The key changed, its value (None leaves it out) and what the line names.
 MALFORMED: dict[str, tuple[str, Any, str]] = {
@@ -79,6 +94,17 @@ MALFORMED: dict[str, tuple[str, Any, str]] = {
     "a translucent colour": (f"{RUN}colour", "rgba(0, 0, 0, 0.5)", "is not a colour"),
     "a short fill": (f"{FIRST}boxes.0.fill", "#abc", "box 1 fill is not a colour"),
     "a background without a stop": (f"{FIRST}background.stops", [], "stops is empty"),
+    "an image that is no base64": ("images.0", "*", "image 0 is not base64"),
+    "an image that is no PNG": ("images.0", NO_PNG, "image 0 is not a PNG"),
+    "a PNG without a header": ("images.0", NO_HEADER, "image 0 is not a PNG"),
+    "a backdrop that is no image": (f"{FIRST}backdrop", 1, "not one of the 1 images"),
+    "an image before the first": (f"{SHOWN}image", -1, "not one of the 1 images"),
+    "an image that is a bool": (f"{SHOWN}image", True, "image is not a position"),
+    "an unknown mark slot": (f"{FIRST}marks.0.slot", "logo", "mark 1 slot is not primary"),
+    "an opacity past 1": (f"{FIRST}marks.0.opacity", 1.5, "mark 1 opacity is not between"),
+    "a crop past the picture": (f"{SHOWN}crop.left", -0.1, "crop left is not between"),
+    "a crop of all": (f"{SHOWN}crop.top", 0.75, "picture 1 crop leaves nothing"),
+    "a decoded that is no flag": (f"{SHOWN}decoded", 1, "decoded is not true or false"),
 }  # fmt: skip
 
 
@@ -103,9 +129,18 @@ def test_a_reading_that_is_no_json_is_refused(raw: bytes) -> None:
         parse_reading(raw, 2)
 
 
+def test_a_reading_s_images_are_those_its_entries_name() -> None:
+    first, second = parse_reading(json.dumps(READING).encode(), 2).slides
+
+    (mark,), (picture,) = first.marks, first.pictures
+    assert mark.png == picture.png == png()
+    assert (picture.crop.top, picture.crop.bottom, picture.place.w) == (0.25, 0.25, 300)
+    assert (first.backdrop, second.marks, second.pictures) == (None, (), ())
+
+
 def written(reading: dict[str, Any], *notes: str | None) -> Any:
     raw = json.dumps(reading).encode()
-    drawn = draw_reading(parse_reading(raw, len(notes)), notes)
+    drawn = draw_reading(parse_reading(raw, len(notes)), notes, [()] * len(notes))
     assert drawn.findings == [] and drawn.data is not None
     return Presentation(io.BytesIO(drawn.data))
 
@@ -184,7 +219,7 @@ def test_a_text_outside_its_slide_is_one_finding_quoting_it(
     reading["slides"][1]["texts"][0].update(at)
     raw = json.dumps(reading).encode()
 
-    drawn = draw_reading(parse_reading(raw, 2), [None, None])
+    drawn = draw_reading(parse_reading(raw, 2), [None, None], [(), ()])
 
     line = (
         'slide 2: the text "No title here" lies outside its slide; '

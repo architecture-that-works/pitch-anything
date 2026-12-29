@@ -27,7 +27,7 @@ fields:
 {% if v %}  <div class="split-visual">
 {% if v.kind == "code" %}    <pre class="split-code term"><code>{{ v.code or "" }}</code></pre>
 {% if v.caption %}    <p class="split-caption">{{ v.caption }}</p>
-{% endif %}{% elif v.kind == "image" %}    <img class="split-image" alt="" src="{{ m.picture }}">
+{% endif %}{% elif v.kind == "image" %}    <img class="split-image" data-picture="visual.src" alt="" src="{{ m.picture }}">
 {% if v.caption %}    <p class="split-caption">{{ v.caption }}</p>
 {% endif %}{% else %}    <p class="split-stat">{{ v.value or "" }}{{ v.suffix or "" }}</p>
 {% if v.label %}    <p class="split-caption">{{ v.label }}</p>

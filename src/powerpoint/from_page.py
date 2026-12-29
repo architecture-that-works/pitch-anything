@@ -6,6 +6,7 @@ from collections.abc import Sequence
 
 from src.powerpoint.canvas import SLIDE_WIDTH, Box, Document
 from src.powerpoint.export import Drawn
+from src.powerpoint.pictures import SlidePicture
 from src.powerpoint.reading import HEIGHT, WIDTH, PageReading, Place, TextBlock
 from src.powerpoint.text_frame import Block, InkRun
 
@@ -15,17 +16,28 @@ _EDGE = 1  # a pixel of rounding is no finding
 _QUOTED = 60  # characters of a text a finding quotes
 
 
-def draw_reading(reading: PageReading, notes: Sequence[str | None]) -> Drawn:
-    """Every slide of ``reading`` with its speaker notes: the background, the filled boxes, then
-    each text block in one box, the marked title in the title placeholder. The bytes are None
-    when any text lies outside its slide, one finding each."""
+def draw_reading(
+    reading: PageReading,
+    notes: Sequence[str | None],
+    pictures: Sequence[Sequence[SlidePicture]],
+) -> Drawn:
+    """Every slide of ``reading`` with its speaker notes and its ``pictures`` (pictures.py): the
+    background, a picture where the page paints backdrop layers, the filled boxes, the pictures,
+    then each text block in one box, the marked title in the title placeholder. The bytes are
+    None when any text lies outside its slide, one finding each."""
     document = Document()
     findings: list[str] = []
-    for n, (slide, note) in enumerate(zip(reading.slides, notes, strict=True), 1):
+    slides = zip(reading.slides, notes, pictures, strict=True)
+    for n, (slide, note, shown) in enumerate(slides, 1):
         canvas = document.add_slide()
-        canvas.background(slide.background)
+        if slide.backdrop is None:
+            canvas.background(slide.background)
+        else:
+            canvas.background_picture(slide.backdrop)
         for i, box in enumerate(slide.boxes, 1):
             canvas.shape(f"Box {i}", _emu(box.place), "rect", box.fill, None)
+        for item in shown:
+            canvas.placed_picture(item.raster, _emu(item.place))
         if not any(block.title for block in slide.texts):
             canvas.no_title()
         plain = 0

@@ -13,7 +13,8 @@ from pptx import Presentation
 from pptx.dml.fill import FillFormat
 from pptx.enum.dml import MSO_LINE_DASH_STYLE
 from pptx.enum.shapes import MSO_CONNECTOR, MSO_SHAPE
-from pptx.oxml.ns import qn
+from pptx.oxml import parse_xml
+from pptx.oxml.ns import nsdecls, qn
 from pptx.parts.image import Image
 from pptx.shapes.autoshape import Shape
 from pptx.slide import Slide
@@ -57,6 +58,28 @@ class Box:
         return self.x + self.w
 
 
+@dataclass(frozen=True)
+class Crop:
+    """The share of a picture's width or height cut off at each edge."""
+
+    left: float = 0
+    top: float = 0
+    right: float = 0
+    bottom: float = 0
+
+
+@dataclass(frozen=True)
+class Raster:
+    """A raster picture: the shape's name, its alternative text, the bytes, and how much of it
+    is cut off and shows through."""
+
+    name: str
+    alt: str
+    data: bytes
+    crop: Crop
+    opacity: float
+
+
 class Canvas:
     """One slide of the file."""
 
@@ -71,6 +94,18 @@ class Canvas:
             fill.fore_color.rgb = rgb(gradient.stops[0])
             return
         _gradient(fill, gradient)
+
+    def background_picture(self, data: bytes) -> None:
+        """The slide's background: the raster picture ``data``, stretched over the slide. It is
+        no shape on it."""
+        _, held = self._slide.part.get_or_add_image_part(io.BytesIO(data))
+        # python-pptx writes no picture fill: its default background, the fill replaced.
+        properties = self._slide.background._cSld.get_or_add_bgPr()
+        fill = parse_xml(
+            f'<a:blipFill {nsdecls("a", "r")} rotWithShape="1"><a:blip r:embed="{held}"/>'
+            "<a:stretch><a:fillRect/></a:stretch></a:blipFill>"
+        )
+        properties.replace(properties[0], fill)
 
     def title(self, spans: Sequence[Span], box: Box, ink: Ink) -> None:
         """The slide's title placeholder, named ``Title``, holding ``spans``."""
@@ -198,6 +233,23 @@ class Canvas:
         picture.left = Emu(box.x + (box.w - picture.width) // 2)
         picture.top = Emu(box.y + (box.h - picture.height) // 2)
 
+    def placed_picture(self, raster: Raster, box: Box) -> None:
+        """A picture with its alternative text; what its crop leaves fills ``box`` exactly."""
+        picture = self._slide.shapes.add_picture(
+            io.BytesIO(raster.data), Emu(0), Emu(0)
+        )
+        picture.name = raster.name
+        _place(picture, box)
+        crop = raster.crop
+        picture.crop_left, picture.crop_top = crop.left, crop.top
+        picture.crop_right, picture.crop_bottom = crop.right, crop.bottom
+        element: Any = picture.element
+        element.nvPicPr.cNvPr.set("descr", raster.alt)
+        if raster.opacity < 1:
+            amount = str(round(100_000 * raster.opacity))
+            blip = element.blipFill.find(qn("a:blip"))
+            blip.append(blip.makeelement(qn("a:alphaModFix"), {"amt": amount}))
+
     def notes(self, text: str) -> None:
         """The slide's speaker notes."""
         frame = self._slide.notes_slide.notes_text_frame
@@ -208,7 +260,7 @@ class Canvas:
 def is_picture(data: bytes) -> bool:
     """Whether ``data`` is a raster picture a slide can hold."""
     try:
-        Image.from_blob(data).size  # noqa: B018 - decoding the header is the check
+        Image.from_blob(data).ext  # noqa: B018 - decoding the header is the check
     except OSError, SyntaxError, ValueError:
         return False
     return True

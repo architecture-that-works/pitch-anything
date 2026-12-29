@@ -2,6 +2,7 @@
 (src/html/page_reading.js): places and sizes in page pixels on a slide of 1600×900. It comes from
 outside this process, so ``parse_reading`` takes it apart strictly. Pure."""
 
+import base64
 import json
 import re
 from collections.abc import Callable
@@ -9,8 +10,9 @@ from dataclasses import dataclass
 from typing import Any, cast
 
 from src.deck.structure import Deck
+from src.powerpoint.canvas import Crop, is_picture
 from src.powerpoint.text_frame import Align
-from src.styles.contract import Gradient
+from src.styles.contract import MARK_SLOTS, Gradient
 
 WIDTH, HEIGHT = 1600, 900
 
@@ -56,12 +58,40 @@ class TextBlock:
 
 
 @dataclass(frozen=True)
+class ShownPicture:
+    """A picture of the deck by the ``field`` that names it: the place of the part seen, and
+    what the page cuts off the whole. ``png`` is the whole as the browser made it, or None when
+    the page shows the file as it is stored. Not ``decoded``: no picture to the browser."""
+
+    field: str
+    place: Place
+    crop: Crop
+    opacity: float
+    png: bytes | None
+    decoded: bool = True
+
+
+@dataclass(frozen=True)
+class ShownMark:
+    """A brand pack's mark in its ``slot``; ``png`` is None when the browser cannot decode it."""
+
+    slot: str
+    place: Place
+    opacity: float
+    png: bytes | None
+
+
+@dataclass(frozen=True)
 class SlideReading:
-    """What a layout draws on one slide. A background of one colour has a single stop."""
+    """What a layout draws on one slide. A background of one colour has a single stop;
+    ``backdrop`` is a PNG of it with the layers the page paints over it, None without any."""
 
     background: Gradient
     boxes: tuple[FilledBox, ...]
     texts: tuple[TextBlock, ...]
+    marks: tuple[ShownMark, ...] = ()
+    pictures: tuple[ShownPicture, ...] = ()
+    backdrop: bytes | None = None
 
 
 @dataclass(frozen=True)
@@ -82,6 +112,8 @@ _ANYWHERE = (-100_000, 100_000)
 _SIZE = (0, 100_000)
 _TYPE = (2, 2_000)
 _SPACING = (-1_000, 1_000)
+_SHARE = (0, 1)
+_PNG = b"\x89PNG\r\n\x1a\n"
 
 
 def parse_reading(raw: bytes, slides: int) -> PageReading:
@@ -90,27 +122,34 @@ def parse_reading(raw: bytes, slides: int) -> PageReading:
     try:
         data = json.loads(raw)
     except (ValueError, RecursionError) as err:
-        raise _malformed("it is not JSON") from err
-    page = _keys(data, "the page", {"width", "height", "slides"})
+        raise malformed("it is not JSON") from err
+    page = _keys(data, "the page", {"width", "height", "images", "slides"})
     if (page["width"], page["height"]) != (WIDTH, HEIGHT):
-        raise _malformed(f"it was not read at {WIDTH}×{HEIGHT}")
+        raise malformed(f"it was not read at {WIDTH}×{HEIGHT}")
     read = _list(page["slides"], "slides")
     if len(read) != slides:
-        raise _malformed(f"it has {len(read)} of {slides} slides")
+        raise malformed(f"it has {len(read)} of {slides} slides")
+    images = tuple(
+        _png(item, f"image {n}")
+        for n, item in enumerate(_list(page["images"], "images"))
+    )
     return PageReading(
-        tuple(_slide(item, f"slide {n}") for n, item in enumerate(read, 1))
+        tuple(_slide(item, f"slide {n}", images) for n, item in enumerate(read, 1))
     )
 
 
-def _malformed(problem: str) -> PageReadError:
+def malformed(problem: str) -> PageReadError:
+    """The refusal of a reading, naming its ``problem``."""
     return PageReadError(
         f"the page's reading cannot be used: {problem}; run this again, and report it if "
         "it happens twice"
     )
 
 
-def _slide(data: Any, at: str) -> SlideReading:
-    slide = _keys(data, at, {"background", "boxes", "texts"})
+def _slide(data: Any, at: str, images: tuple[bytes, ...]) -> SlideReading:
+    slide = _keys(
+        data, at, {"background", "backdrop", "boxes", "marks", "pictures", "texts"}
+    )
     background = _keys(slide["background"], f"{at} background", {"angle", "stops"})
     stops = _filled(background["stops"], f"{at} background stops")
     texts = tuple(
@@ -118,7 +157,7 @@ def _slide(data: Any, at: str) -> SlideReading:
         for n, item in enumerate(_list(slide["texts"], f"{at} texts"), 1)
     )
     if sum(block.title for block in texts) > 1:
-        raise _malformed(f"{at} has more than one title")
+        raise malformed(f"{at} has more than one title")
     return SlideReading(
         Gradient(
             tuple(_colour(stop, f"{at} background stop") for stop in stops),
@@ -129,6 +168,15 @@ def _slide(data: Any, at: str) -> SlideReading:
             for n, item in enumerate(_list(slide["boxes"], f"{at} boxes"), 1)
         ),
         texts,
+        tuple(
+            _mark(item, f"{at} mark {n}", images)
+            for n, item in enumerate(_list(slide["marks"], f"{at} marks"), 1)
+        ),
+        tuple(
+            _picture(item, f"{at} picture {n}", images)
+            for n, item in enumerate(_list(slide["pictures"], f"{at} pictures"), 1)
+        ),
+        _image(slide["backdrop"], f"{at} backdrop", images),
     )
 
 
@@ -149,10 +197,61 @@ def _box(data: Any, at: str) -> FilledBox:
     return FilledBox(_place(box, at), _colour(box["fill"], f"{at} fill"))
 
 
+def _mark(data: Any, at: str, images: tuple[bytes, ...]) -> ShownMark:
+    mark = _keys(data, at, _PLACE | {"slot", "opacity", "image"})
+    if mark["slot"] not in MARK_SLOTS:
+        raise malformed(f"{at} slot is not {', '.join(MARK_SLOTS)}")
+    return ShownMark(
+        mark["slot"],
+        _place(mark, at),
+        _number(mark["opacity"], f"{at} opacity", _SHARE),
+        _image(mark["image"], f"{at} image", images),
+    )
+
+
+def _picture(data: Any, at: str, images: tuple[bytes, ...]) -> ShownPicture:
+    keys = _PLACE | {"field", "crop", "opacity", "image", "decoded"}
+    picture = _keys(data, at, keys)
+    edges = _keys(picture["crop"], f"{at} crop", {"left", "top", "right", "bottom"})
+    crop = Crop(**{k: _number(v, f"{at} crop {k}", _SHARE) for k, v in edges.items()})
+    if crop.left + crop.right >= 1 or crop.top + crop.bottom >= 1:
+        raise malformed(f"{at} crop leaves nothing")
+    return ShownPicture(
+        _words(picture["field"], f"{at} field"),
+        _place(picture, at),
+        crop,
+        _number(picture["opacity"], f"{at} opacity", _SHARE),
+        _image(picture["image"], f"{at} image", images),
+        _flag(picture["decoded"], f"{at} decoded"),
+    )
+
+
+def _image(data: Any, at: str, images: tuple[bytes, ...]) -> bytes | None:
+    """The one of ``images`` whose position ``data`` is, or None for no image."""
+    if data is None:
+        return None
+    if isinstance(data, bool) or not isinstance(data, int):
+        raise malformed(f"{at} is not a position")
+    if not 0 <= data < len(images):
+        raise malformed(f"{at} is not one of the {len(images)} images")
+    return images[data]
+
+
+def _png(data: Any, at: str) -> bytes:
+    """A PNG written in base64."""
+    try:
+        png = base64.b64decode(_words(data, at), validate=True)
+    except ValueError as err:
+        raise malformed(f"{at} is not base64") from err
+    if not png.startswith(_PNG) or not is_picture(png):
+        raise malformed(f"{at} is not a PNG")
+    return png
+
+
 def _block(data: Any, at: str) -> TextBlock:
     block = _keys(data, at, _PLACE | {"align", "line_height", "title", "runs"})
     if block["align"] not in ("left", "center", "right"):
-        raise _malformed(f"{at} align is not left, center or right")
+        raise malformed(f"{at} align is not left, center or right")
     return TextBlock(
         _place(block, at),
         cast(Align, block["align"]),
@@ -181,47 +280,47 @@ def _run(data: Any, at: str) -> Run:
 
 def _keys(data: Any, at: str, keys: set[str]) -> dict[str, Any]:
     if not isinstance(data, dict):
-        raise _malformed(f"{at} is not a map")
+        raise malformed(f"{at} is not a map")
     if data.keys() != keys:
         wrong = ", ".join(sorted(data.keys() ^ keys))
-        raise _malformed(f"{at} has missing or unknown keys ({wrong[:200]!r})")
+        raise malformed(f"{at} has missing or unknown keys ({wrong[:200]!r})")
     return data
 
 
 def _list(data: Any, at: str) -> list[Any]:
     if not isinstance(data, list):
-        raise _malformed(f"{at} is not a list")
+        raise malformed(f"{at} is not a list")
     return data
 
 
 def _filled(data: Any, at: str) -> list[Any]:
     if not _list(data, at):
-        raise _malformed(f"{at} is empty")
+        raise malformed(f"{at} is empty")
     return data
 
 
 def _number(data: Any, at: str, limits: tuple[float, float]) -> float:
     if isinstance(data, bool) or not isinstance(data, int | float):
-        raise _malformed(f"{at} is not a number")
+        raise malformed(f"{at} is not a number")
     low, high = limits
     if not low <= data <= high:  # NaN and the infinities are in no range
-        raise _malformed(f"{at} is not between {low} and {high}")
+        raise malformed(f"{at} is not between {low} and {high}")
     return float(data)
 
 
 def _flag(data: Any, at: str) -> bool:
     if not isinstance(data, bool):
-        raise _malformed(f"{at} is not true or false")
+        raise malformed(f"{at} is not true or false")
     return data
 
 
 def _words(data: Any, at: str) -> str:
     if not isinstance(data, str) or not data:
-        raise _malformed(f"{at} is not a text")
+        raise malformed(f"{at} is not a text")
     return data
 
 
 def _colour(data: Any, at: str) -> str:
     if not isinstance(data, str) or not _COLOUR.fullmatch(data):
-        raise _malformed(f"{at} is not a colour written #rrggbb")
+        raise malformed(f"{at} is not a colour written #rrggbb")
     return data
