@@ -9,7 +9,9 @@
     paths listed in $TemplateOwnedPaths below — written here and nowhere else — and the
     project owns everything else (its README, CONTEXT.md, site list, code owners,
     pyproject.toml, uv.lock, src/, tests/app/ and the rest). TEMPLATE.md, the template's
-    map of itself, is template-owned and taken like any other path on the list.
+    map of itself, is template-owned and taken like any other path on the list. The one
+    project-owned file an update adds to is .github/CODEOWNERS: a line for each protected
+    path without a code owner (step 2).
 
     The Command reads the repository over REST (repos/{slug}). When it has no
     template_repository — the template itself, or any repository not created from a
@@ -18,16 +20,23 @@
       1. fetches the template's default branch from its clone_url and the project's
          default branch from origin, lists the template's tags from the same address
          (never stored under the project's refs/tags), and picks the version to take
-         (TemplateVersion.ps1): the highest tag v<major>.<minor>.<patch>, at or above
-         v1.0.0, on the template's default branch whose commit has a push run of the
-         template's CI workflow (TemplateCiWorkflow in lib/Config.ps1) that concluded
+         (Read-TemplateVersion, which setup's claim shares; TemplateVersion.ps1): the
+         template's highest published release — no draft, no pre-release — tagged
+         v<major>.<minor>.<patch> on its default branch, whose commit has a push run of
+         the template's CI workflow (TemplateCiWorkflow in lib/Config.ps1) that concluded
          success, read per commit from the workflow-runs API fields head_sha and
-         conclusion. A commit without such a tag is never taken; a person releases a
-         version by tagging a green commit (orchestrator guide § Take a newer
-         template). With no version, it says
-         so and exits 0, changing nothing. When the project's template record names that
-         commit or one after it, it says the project is already at or past the version
-         and exits 0, changing nothing: a project is never moved back;
+         conclusion. A tag without a published release is never taken; a person releases
+         a version by publishing a GitHub Release on a green commit (orchestrator guide
+         § Take a newer template). With no version, it says so and exits 0, changing
+         nothing; releases it cannot read stop it with a non-zero exit. When the project's template record names
+         that commit or one after it, it says the project is already at or past the
+         version and exits 0, changing nothing: unnamed, a project is never moved back.
+         With -Version the release of exactly that name is taken and never another, also
+         when it is older than what the project holds — the pull request then says it
+         moves the project back, and from which template commit. When that version has no
+         published release, its commit is not on the template's default branch, or the
+         commit has no passing CI push run, the run stops with a non-zero exit naming which, changing nothing; so it does when
+         the open pull request's branch carries a person's commit;
       2. builds, in a temporary worktree at the tip of origin's default branch (never
          the caller's checkout), the default branch with the template-owned paths
          checked out from that commit, as one commit
@@ -36,7 +45,13 @@
          commit taken and the blob id of every template-owned file there, which the
          full test run (test.ps1) compares a change with to decide whether to run
          Pester. Setup's claim wrote the first record; this Command renews it only when
-         template-owned files change. The paths are the ones
+         template-owned files change. It also appends to the project's
+         .github/CODEOWNERS one line for each protected path (GovernancePaths) of the
+         version taken that has no code owner, naming the owner or owners the file gives
+         for itself. That version's own module, in a process of its own, says which paths
+         those are; when it cannot, or the file is missing or gives no owner for itself,
+         nothing is added and check-codeowners.ps1 names the paths on the pull request.
+         No existing line changes. The paths taken are the ones
          the fetched template's own copy of this Command lists in $TemplateOwnedPaths,
          read as data and never run, so a path the template newly owns arrives with the
          checks that need it; when that list cannot be read, the run stops with a
@@ -50,7 +65,9 @@
          branch that carries a person's commit alone and adds one line to the pull
          request saying a newer template exists.
 
-    The pull request lists the changed paths and the template rows still left in the
+    The pull request links the notes of the release it takes and the list of all the
+    template's releases. It lists the changed paths, each code owner added with its path, and the
+    template rows still left in the
     project's CONTEXT.md (from before TEMPLATE.md held them): under each '## ' heading, a
     table row whose first cell, or a bullet whose bold lead, also appears under the same
     heading of the template's TEMPLATE.md. Each is listed for a person to remove with a
@@ -88,8 +105,16 @@
 .PARAMETER RecordOnly
     Write only the template record of the template commit the checked-out branch took.
 
+.PARAMETER Version
+    The template version to take, as v<major>.<minor>.<patch>: one with a published
+    release. Default: empty, the newest release with green CI. Any other form stops the run with a non-zero exit before any
+    git or gh call.
+
 .EXAMPLE
     pwsh -NoProfile -File .github/orchestrator/update.ps1
+
+.EXAMPLE
+    pwsh -NoProfile -File .github/orchestrator/update.ps1 -Version v0.1.0
 
 .EXAMPLE
     git switch template-update
@@ -98,7 +123,7 @@
     git commit -m "chore(template): record the template commit taken"
     git push
 #>
-param([string]$Root = '', [switch]$RecordOnly)
+param([string]$Root = '', [switch]$RecordOnly, [string]$Version = '')
 
 $ErrorActionPreference = 'Stop'
 
@@ -113,9 +138,16 @@ if (-not (Get-Module Orchestrator)) { Import-Module "$PSScriptRoot\Orchestrator.
 # Test-TemplateOwnedPath, ConvertTo-TemplateRecord, Format-TemplateRecordText,
 # Get-TakenTemplateCommit.
 . "$PSScriptRoot/TemplateRecord.ps1"
-# The template's versions: $TemplateVersionPattern, $TemplateMinimumVersion,
-# ConvertFrom-TagLines, Select-TemplateVersion, Get-MoveBackVerdict.
+# The template's versions: ConvertTo-TemplateVersion, Get-MoveBackVerdict.
 . "$PSScriptRoot/TemplateVersion.ps1"
+
+# The version the owner named, read as text and checked against the one version pattern
+# before any git or gh call; $Version is later the version chosen.
+$NamedVersion = "$Version".Trim()
+if ($NamedVersion -and -not (ConvertTo-TemplateVersion $NamedVersion)) {
+    Write-Error "-Version '$NamedVersion' is no template version: it must look like v<major>.<minor>.<patch> — nothing is taken."
+    exit 1
+}
 
 # The template-owned paths — the one list (TEMPLATE.md: "The template has one copy of each file").
 # A contract across template versions: every later version of this Command reads this
@@ -283,12 +315,45 @@ function Test-ContextOverBudget {
     return $ExitCode -ne 0 -and [bool]($Output | Where-Object { $_ -match 'CONTEXT\.md: \d+ words' })
 }
 
-# Pure: the template-update pull request's body — the changed paths, the CONTEXT.md rows
+# Pure: the text that appends -Lines to a file holding -Text, in that file's own line
+# ending, on a line of their own when its last line has no ending.
+function Get-AppendText {
+    param([string]$Text = '', [Parameter(Mandatory)][string[]]$Lines)
+    $eol  = if ($Text.Contains("`r`n")) { "`r`n" } else { "`n" }
+    $lead = if ($Text -and -not $Text.EndsWith("`n")) { $eol } else { '' }
+    return $lead + (@($Lines | ForEach-Object { "$_$eol" }) -join '')
+}
+
+# Pure: the pull request's section naming each code-owner line added to the project's
+# .github/CODEOWNERS (-Lines: '<pattern> <owner> [<owner>...]'); nothing when none was. In
+# backticks, so no owner is mentioned by it.
+function Format-AddedOwners {
+    param([string[]]$Lines = @())
+    if ($Lines.Count -eq 0) { return }
+    '## Code owners added'
+    ''
+    "This version protects paths that had no code owner here. These lines were added at the end of the project's ``.github/CODEOWNERS``, for the owner the file gives for itself; to choose another, change them with a commit on the branch."
+    ''
+    foreach ($line in $Lines) {
+        $pattern, $owners = $line -split ' ', 2
+        "- ``$pattern`` — ``$owners``"
+    }
+    ''
+}
+
+# Pure: the template-update pull request's body — the links to the notes of the release
+# taken (-ReleaseUrl) and to all releases (-ReleasesUrl), the changed paths, the code-owner
+# lines added (-AddedOwners), the CONTEXT.md rows
 # to remove (-Leftover) and whether the budget check fails until they go, and the retired
-# project files the project still has (-Retired).
+# project files the project still has (-Retired). With -MoveBackFrom (the template commit
+# the project's record names) it says the pull request moves the project back from it.
 function Format-UpdateBody {
     param([string]$TemplateName, [string]$Version, [string]$TemplateSha, [string]$Branch, [string[]]$ChangedLines = @(),
-        [string[]]$Leftover = @(), [bool]$OverBudget, [string[]]$Retired = @())
+        [string[]]$Leftover = @(), [bool]$OverBudget, [string[]]$Retired = @(), [string]$MoveBackFrom = '',
+        [string[]]$AddedOwners = @(), [string]$ReleaseUrl, [string]$ReleasesUrl)
+    $moveBack = if ($MoveBackFrom) {
+        @("**This pull request moves the project back**: from template commit ``$MoveBackFrom`` to **$TemplateName** $Version at ``$TemplateSha``, the version named by hand.", '')
+    } else { @() }
     $retiredLines = @($Retired | ForEach-Object { "- ``$_``" })
     $retiredPart = if ($retiredLines.Count -gt 0) {
         @(
@@ -315,12 +380,16 @@ function Format-UpdateBody {
     return @(
         "Takes the template-owned paths from **$TemplateName** $Version at ``$TemplateSha``."
         ''
+        $moveBack
+        "What is new: [the notes of $Version]($ReleaseUrl). When the project skipped versions, see [all releases]($ReleasesUrl)."
+        ''
         'Opened by the template-update Command (`.github/orchestrator/update.ps1`). It belongs to no issue; merge it once the required checks are green.'
         ''
         '## Changed paths'
         ''
         $ChangedLines
         ''
+        Format-AddedOwners -Lines $AddedOwners
         '## CONTEXT.md: template rows to remove'
         ''
         $contextPart
@@ -363,6 +432,27 @@ function Get-NoticedBody {
     param([AllowEmptyString()][string]$Body = '', [string]$Lead, [string]$Notice)
     $kept = @($Body -split "`r?`n" | Where-Object { -not $_.StartsWith($Lead) }) -join "`n"
     return $kept.TrimEnd() + "`n`n$Notice"
+}
+
+# The protected paths of the version whose tree is at -Dir that the CODEOWNERS file there
+# leaves without a code owner. That tree's own module answers, in a process of its own: this
+# one has the project's current path list loaded. A version that cannot answer gives none.
+function Read-UncoveredPaths {
+    param([Parameter(Mandatory)][string]$Dir)
+    $ask = {
+        param($Manifest, $File)
+        $ErrorActionPreference = 'Stop'
+        Import-Module $Manifest
+        Get-UncoveredGovernancePaths -Text ([IO.File]::ReadAllText($File))
+    }
+    $out  = @(& pwsh -NoProfile -Command $ask -args (Join-Path $Dir '.github/orchestrator/Orchestrator.psd1'), (Join-Path $Dir '.github/CODEOWNERS') 2>&1)
+    $exit = $LASTEXITCODE
+    $global:LASTEXITCODE = 0
+    if ($exit -ne 0) {
+        Write-Host "⚠️  The version taken could not say which protected paths have no code owner — none is added: $($out -join ' ')" -ForegroundColor Yellow
+        return
+    }
+    return @($out | Where-Object { $_ -is [string] })
 }
 
 # Runs gh; returns its text. A non-zero exit stops the run.
@@ -436,30 +526,40 @@ if ($RecordOnly) {
 $BranchSha = Select-RemoteBranchSha -Lines @(Invoke-Git $_Root @('ls-remote', '--heads', 'origin', "refs/heads/$UpdateBranch"))
 if ($BranchSha) { $null = Invoke-Git $_Root @('fetch', '--quiet', 'origin', "+refs/heads/${UpdateBranch}:$BranchRef") }
 
-# Only a version is taken: the highest version tag on the template's default branch whose
-# commit has a successful push run of its CI workflow, asked per commit and read from the
-# run's fields. No version ends the run here, changing nothing.
-$runsPath = "repos/$($Template.full_name)/actions/workflows/$((Get-OrchestratorContext).TemplateCiWorkflow)/runs" +
-    "?branch=$([uri]::EscapeDataString($TemplateBranch))&event=push&head_sha="
-$Passed = {
-    param([string]$Sha)
-    $runs = @(((Invoke-Gh @('api', "$runsPath$Sha")) | ConvertFrom-Json).workflow_runs)
-    return [bool]@($runs | Where-Object { $_ -and "$($_.head_sha)" -eq $Sha -and "$($_.conclusion)" -eq 'success' }).Count
-}
-$Tags   = @(ConvertFrom-TagLines -Lines @(Invoke-TemplateGit $_Root @('ls-remote', '--tags', "$($Template.clone_url)")))
-$Chosen = Select-TemplateVersion -Tags $Tags -BranchCommits @(Invoke-Git $_Root @('rev-list', $TemplateRef)) -Passed $Passed
+# Only a version is taken: the template's highest published release on its default branch
+# whose commit passed CI (Read-TemplateVersion). No version ends the run here, changing
+# nothing. A named version is taken as named or not at all: one without a published release,
+# off the branch or red stops the run here, changing nothing.
+$TagLines = @(Invoke-TemplateGit $_Root @('ls-remote', '--tags', "$($Template.clone_url)"))
+$Chosen   = Read-TemplateVersion -Template "$($Template.full_name)" -Branch $TemplateBranch -TagLines $TagLines `
+    -BranchCommits @(Invoke-Git $_Root @('rev-list', $TemplateRef)) -Version $NamedVersion
 if (-not $Chosen) {
-    Write-Host "ℹ️  No template version (v<major>.<minor>.<patch> at or above $TemplateMinimumVersion) on $TemplateName's $TemplateBranch has a passing CI push run — nothing is taken." -ForegroundColor DarkGray
+    Write-Host "ℹ️  No release (v<major>.<minor>.<patch>) on $TemplateName's $TemplateBranch has a passing CI push run — nothing is taken." -ForegroundColor DarkGray
     exit 0
+}
+switch ("$($Chosen.Reason)") {
+    'no-release' {
+        Write-Error "$NamedVersion has no published release on $($Template.full_name) — nothing is taken."
+        exit 1
+    }
+    'not-on-branch' {
+        Write-Error "$TemplateName's $TemplateBranch does not hold the commit of $NamedVersion — nothing is taken."
+        exit 1
+    }
+    'not-green' {
+        Write-Error "$NamedVersion on $TemplateName's $TemplateBranch has no passing CI push run — nothing is taken."
+        exit 1
+    }
 }
 $TemplateSha = $Chosen.Sha
 $Version     = $Chosen.Version
 $ShortSha    = @(Invoke-Git $_Root @('rev-parse', '--short=7', $TemplateSha))[0].Trim()
 $Title       = "$CommitPrefix$TemplateName $Version at $ShortSha"
 
-# A project is never moved back: the template commit its record names (usable only when the
-# fetched template holds it) at or past the version leaves it as it is. With no usable
-# record the version is taken.
+# Unnamed, a project is never moved back: the template commit its record names (usable only
+# when the fetched template holds it) at or past the version leaves it as it is. With no
+# usable record the version is taken. A named version past which the record lies moves the
+# project back, from the record's commit, and the pull request says so.
 $recordText = (Invoke-Git $_Root @('show', "${OriginRef}:$TemplateRecordPath") -AllowFail) -join "`n"
 $record     = if ($LASTEXITCODE -eq 0) { Read-TemplateRecord -Text $recordText } else { $null }
 $global:LASTEXITCODE = 0
@@ -470,9 +570,13 @@ if ($record) {
     $global:LASTEXITCODE = 0
 }
 $BaseHasTag = [bool]$Base -and (Test-GitAncestor $TemplateSha $Base)
-if ((Get-MoveBackVerdict -TagSha $TemplateSha -BaseSha $Base -BaseHasTag $BaseHasTag) -eq 'at-or-past') {
-    Write-Host "✅ $Repo is already at or past $TemplateName $Version — nothing is taken." -ForegroundColor Green
-    exit 0
+$MoveBackFrom = ''
+switch (Get-MoveBackVerdict -TagSha $TemplateSha -BaseSha $Base -BaseHasTag $BaseHasTag -Named:([bool]$NamedVersion)) {
+    'at-or-past' {
+        Write-Host "✅ $Repo is already at or past $TemplateName $Version — nothing is taken." -ForegroundColor Green
+        exit 0
+    }
+    'move-back' { $MoveBackFrom = $Base }
 }
 
 # The paths taken are the ones the template being taken owns: its own copy of this Command
@@ -529,6 +633,17 @@ try {
     # template-owned files change — a record alone never opens a pull request.
     Write-TemplateRecord -Dir $Work -Template "$($Template.full_name)" -Sha $TemplateSha -Paths $TakenPaths
     $null = Invoke-Git $Work @('add', '--', $TemplateRecordPath)
+    # CODEOWNERS is the project's own: only appended to, so every existing byte stays.
+    $OwnersFile  = Join-Path $Work '.github/CODEOWNERS'
+    $AddedOwners = @()
+    if (Test-Path -LiteralPath $OwnersFile -PathType Leaf) {
+        $OwnersText  = [IO.File]::ReadAllText($OwnersFile)
+        $AddedOwners = @(Get-MissingCodeOwnersLines -Text $OwnersText -Uncovered @(Read-UncoveredPaths -Dir $Work))
+        if ($AddedOwners.Count -gt 0) {
+            [IO.File]::AppendAllText($OwnersFile, (Get-AppendText -Text $OwnersText -Lines $AddedOwners))
+            $null = Invoke-Git $Work @('add', '--', '.github/CODEOWNERS')
+        }
+    }
     $null = Invoke-Git $Work @('commit', '--quiet', '--no-verify', '-m', $Title)
     $NewTree = @(Invoke-Git $Work @('rev-parse', 'HEAD^{tree}'))[0].Trim()
 
@@ -552,7 +667,8 @@ try {
     # A project-owned file the template retired is listed, never deleted.
     $Retired = @(Get-RetiredLeftovers -Retired $RetiredPaths -ProjectFiles $ProjectFiles)
     $Body = Format-UpdateBody -TemplateName $TemplateName -Version $Version -TemplateSha $TemplateSha -Branch $UpdateBranch `
-        -ChangedLines $ChangedLines -Leftover $Leftover -OverBudget $OverBudget -Retired $Retired
+        -ChangedLines $ChangedLines -Leftover $Leftover -OverBudget $OverBudget -Retired $Retired -MoveBackFrom $MoveBackFrom -AddedOwners $AddedOwners `
+        -ReleaseUrl $Chosen.Url -ReleasesUrl "$($Template.html_url)/releases"
     $BodyFile = [IO.Path]::GetTempFileName()
 
     # ── Open or update the one pull request ───────────────────────────────────
@@ -572,7 +688,14 @@ try {
     $BranchTree = @(Invoke-Git $_Root @('rev-parse', "$BranchRef^{tree}"))[0].Trim()
     $Notice     = "$NewerNotice **$TemplateName** $Version at ``$ShortSha``. This branch carries hand edits, so it was not rebuilt; merge or close this pull request and a later run takes the newer template."
     $OldBody    = "$($OpenPr.body)"
-    switch (Get-OpenPrAction -Subjects $Subjects -Prefix $CommitPrefix -BranchTree $BranchTree -NewTree $NewTree -Body $OldBody -Notice $Notice) {
+    $Action     = Get-OpenPrAction -Subjects $Subjects -Prefix $CommitPrefix -BranchTree $BranchTree -NewTree $NewTree -Body $OldBody -Notice $Notice
+    # A named version is delivered or the run fails: a branch with a person's commit is
+    # left as it is, with no notice (a newer-template line would be wrong for an older one).
+    if ($NamedVersion -and $Action -in @('notice-present', 'add-notice')) {
+        Write-Error "Pull request #$($OpenPr.number) carries hand edits, so $NamedVersion was not taken — merge or close it, then run again."
+        exit 1
+    }
+    switch ($Action) {
         'carried' {
             Write-Host "ℹ️  Pull request #$($OpenPr.number) already carries $TemplateName $Version at $ShortSha — nothing to push." -ForegroundColor DarkGray
             exit 0
