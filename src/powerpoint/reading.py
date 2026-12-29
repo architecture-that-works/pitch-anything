@@ -130,7 +130,7 @@ Item = TextBlock | ShapeItem | PathItem | PictureItem | MarkItem
 @dataclass(frozen=True)
 class SlideReading:
     """What a layout draws on one slide, back to front. A background of one colour has a
-    single stop; ``backdrop`` is a PNG of it with the layers the page paints over it, None
+    single stop; ``backdrop`` is a JPEG of it with the layers the page paints over it, None
     without any."""
 
     background: Gradient
@@ -152,7 +152,9 @@ _SIZE = (0, 100_000)
 _TYPE = (2, 2_000)
 _SPACING = (-1_000, 1_000)
 _SHARE = (0, 1)
-_PNG = b"\x89PNG\r\n\x1a\n"
+# How the images start: a PNG keeps transparency, a JPEG makes a backdrop small.
+_PNG, _JPEG = b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff"
+_FORMATS = {_PNG: "a PNG", _JPEG: "a JPEG"}
 
 
 def parse_reading(raw: bytes, slides: int) -> PageReading:
@@ -168,7 +170,7 @@ def parse_reading(raw: bytes, slides: int) -> PageReading:
     shown = read.items(page["slides"], "slides")
     if len(shown) != slides:
         raise read.malformed(f"it has {len(shown)} of {slides} slides")
-    images = read.each(_png, read.items(page["images"], "images"), "image")
+    images = read.each(_raster, read.items(page["images"], "images"), "image")
     return PageReading(read.each(partial(_slide, images=images), shown, "slide"))
 
 
@@ -191,7 +193,7 @@ def _slide(data: Any, at: str, images: tuple[bytes, ...]) -> SlideReading:
             read.number(background["angle"], f"{at} background angle", _ANYWHERE),
         ),
         drawn,
-        _image(slide["backdrop"], f"{at} backdrop", images),
+        _image(slide["backdrop"], f"{at} backdrop", images, _JPEG),
     )
 
 
@@ -306,26 +308,31 @@ def _mark(data: Any, at: str, images: tuple[bytes, ...]) -> MarkItem:
     )
 
 
-def _image(data: Any, at: str, images: tuple[bytes, ...]) -> bytes | None:
-    """The one of ``images`` whose position ``data`` is, or None for no image."""
+def _image(
+    data: Any, at: str, images: tuple[bytes, ...], start: bytes = _PNG
+) -> bytes | None:
+    """The one of ``images`` whose position ``data`` is, in the format that begins with
+    ``start``, or None for no image."""
     if data is None:
         return None
     if isinstance(data, bool) or not isinstance(data, int):
         raise read.malformed(f"{at} is not a position")
     if not 0 <= data < len(images):
         raise read.malformed(f"{at} is not one of the {len(images)} images")
+    if not images[data].startswith(start):
+        raise read.malformed(f"{at} is not {_FORMATS[start]}")
     return images[data]
 
 
-def _png(data: Any, at: str) -> bytes:
-    """A PNG written in base64."""
+def _raster(data: Any, at: str) -> bytes:
+    """A PNG or a JPEG written in base64."""
     try:
-        png = base64.b64decode(read.words(data, at), validate=True)
+        raster = base64.b64decode(read.words(data, at), validate=True)
     except ValueError as err:
         raise read.malformed(f"{at} is not base64") from err
-    if not png.startswith(_PNG) or not is_picture(png):
-        raise read.malformed(f"{at} is not a PNG")
-    return png
+    if not raster.startswith(tuple(_FORMATS)) or not is_picture(raster):
+        raise read.malformed(f"{at} is not {' or '.join(_FORMATS.values())}")
+    return raster
 
 
 def _step(data: Any, at: str) -> Step:

@@ -1,9 +1,12 @@
 // The pixels of the reading: loaded ahead of page_reading.js in the same copy of the page
 // (src/html/reading_copy.py), which measures and asks here for images. It decodes pictures and
-// makes PNGs of what a slide cannot hold as it is stored; it reads no slide.
+// makes PNGs of what a slide cannot hold as it is stored, and a JPEG of a painted backdrop; it
+// reads no slide.
 const pageRasters = (() => {
   'use strict';
   const SCALE = 2; // pixels of a PNG per pixel shown, so thin lines stay sharp
+  // A backdrop covers the slide: as a PNG at SCALE it takes megabytes.
+  const BACKDROP = { size: [1920, 1080], format: ['image/jpeg', 0.9] };
   const SVG = 'http://www.w3.org/2000/svg';
   const SVG_FILE = /^data:image\/svg\+xml[;,]/;
   const LENGTH = /^\s*[\d.]+(?:px|pt|pc|mm|cm|in|Q)?\s*$/; // a size that needs no surroundings
@@ -14,12 +17,12 @@ const pageRasters = (() => {
   const SEVERAL = /MPF\0(?:II\*\0|MM\0\*)/; // a JPEG of several pictures, which python-pptx refuses
   const ORIENTATION = 0x0112;
 
-  const images = []; // every PNG once, as base64; the reading names one by its position
-  const made = new Map(); // what a PNG was made from: its position
+  const images = []; // every PNG and JPEG once, as base64; the reading names one by its position
+  const made = new Map(); // what an image was made from: its position
 
-  function keep(png) {
-    const at = images.indexOf(png);
-    return at < 0 ? images.push(png) - 1 : at;
+  function keep(data) {
+    const at = images.indexOf(data);
+    return at < 0 ? images.push(data) - 1 : at;
   }
 
   // An SVG with a viewBox only has a shape but no size, which some browsers do not draw, and a
@@ -82,25 +85,31 @@ const pageRasters = (() => {
     return { src, image, stored };
   }
 
-  // The position of the PNG of `image`, whole, shown `width` by `height` pixels large.
-  function draw(key, image, width, height) {
-    const size = [width, height].map((side) => Math.max(1, Math.ceil(side * SCALE)));
+  // The position of `image`, whole, made `size` pixels large in the canvas's `format`.
+  function encoded(key, image, size, format) {
     const name = `${size} ${key}`;
     if (!made.has(name)) {
       const canvas = document.createElement('canvas');
       [canvas.width, canvas.height] = size;
       canvas.getContext('2d').drawImage(image, 0, 0, ...size);
-      made.set(name, keep(canvas.toDataURL('image/png').split(',')[1]));
+      made.set(name, keep(canvas.toDataURL(...format).split(',')[1]));
     }
     return made.get(name);
   }
 
-  // The position of the PNG of `layers`: the computed CSS backgrounds, the lowest first, each
+  // The position of the PNG of `image`, whole, shown `width` by `height` pixels large.
+  function draw(key, image, width, height) {
+    const size = [width, height].map((side) => Math.max(1, Math.ceil(side * SCALE)));
+    return encoded(key, image, size, ['image/png']);
+  }
+
+  // The position of the JPEG of `layers`: the computed CSS backgrounds, the lowest first, each
   // covering `width` by `height` pixels.
   async function paint(layers, width, height) {
     const svg = document.createElementNS(SVG, 'svg');
     const holder = document.createElementNS(SVG, 'foreignObject');
-    Object.entries({ width: width * SCALE, height: height * SCALE, viewBox: `0 0 ${width} ${height}` })
+    const [across, down] = BACKDROP.size;
+    Object.entries({ width: across, height: down, viewBox: `0 0 ${width} ${height}` })
       .forEach(([name, value]) => svg.setAttribute(name, value));
     [['width', width], ['height', height]].forEach(([name, value]) => holder.setAttribute(name, value));
     const frame = document.createElement('div');
@@ -117,7 +126,7 @@ const pageRasters = (() => {
     const image = new Image();
     image.src = src;
     await image.decode();
-    return draw(src, image, width, height);
+    return encoded(src, image, BACKDROP.size, BACKDROP.format);
   }
 
   return { images, decode, draw, paint };

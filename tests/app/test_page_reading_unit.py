@@ -10,6 +10,7 @@ from typing import Any
 
 import pytest
 from building import changed
+from PIL import Image
 from pptx import Presentation
 from pptx.enum.dml import MSO_LINE_DASH_STYLE
 from pptx.enum.shapes import MSO_SHAPE, MSO_SHAPE_TYPE
@@ -85,8 +86,17 @@ def slide(*items: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _jpeg() -> bytes:
+    out = io.BytesIO()
+    Image.new("RGB", (160, 90), "#336699").save(out, format="JPEG")
+    return out.getvalue()
+
+
+JPEG = _jpeg()
+
+
 def page(*slides: dict[str, Any]) -> dict[str, Any]:
-    images = [base64.b64encode(png()).decode()]
+    images = [base64.b64encode(data).decode() for data in (png(), JPEG)]
     return {"width": 1600, "height": 900, "images": images, "slides": list(slides)}
 
 
@@ -119,7 +129,7 @@ SHAPE = f"{FIRST}1."
 PATH = f"{FIRST}4."
 LOGO = f"{FIRST}5."
 SHOWN = f"{FIRST}6."
-NO_PNG = base64.b64encode(b"GIF89a").decode()
+GIF = base64.b64encode(b"GIF89a").decode()
 NO_HEADER = base64.b64encode(b"\x89PNG\r\n\x1a\n").decode()
 
 # The key changed, its value (None leaves it out) and what the line names.
@@ -166,10 +176,13 @@ MALFORMED: dict[str, tuple[str, Any, str]] = {
     "a path that starts nowhere": (f"{PATH}steps.0.command", "line", "start with a move"),
     "a background without a stop": ("slides.0.background.stops", [], "stops is empty"),
     "an image that is no base64": ("images.0", "*", "image 1 is not base64"),
-    "an image that is no PNG": ("images.0", NO_PNG, "image 1 is not a PNG"),
-    "a PNG without a header": ("images.0", NO_HEADER, "image 1 is not a PNG"),
-    "a backdrop that is no image": ("slides.0.backdrop", 1, "not one of the 1 images"),
-    "an image before the first": (f"{SHOWN}image", -1, "not one of the 1 images"),
+    "an image of another format": ("images.0", GIF, "image 1 is not a PNG or a JPEG"),
+    "a PNG without a header": ("images.0", NO_HEADER, "image 1 is not a PNG or a JPEG"),
+    "a backdrop that is no image": ("slides.0.backdrop", 2, "not one of the 2 images"),
+    "a backdrop that is a PNG": ("slides.0.backdrop", 0, "slide 1 backdrop is not a JPEG"),
+    "a mark that is a JPEG": (f"{LOGO}image", 1, "item 6 image is not a PNG"),
+    "a picture that is a JPEG": (f"{SHOWN}image", 1, "item 7 image is not a PNG"),
+    "an image before the first": (f"{SHOWN}image", -1, "not one of the 2 images"),
     "an image that is a bool": (f"{SHOWN}image", True, "image is not a position"),
     "an unknown mark slot": (f"{LOGO}slot", "logo", "item 6 slot is not primary"),
     "a mark's opacity past 1": (f"{LOGO}opacity", 1.5, "item 6 opacity is not between"),
@@ -201,13 +214,14 @@ def test_a_reading_that_is_no_json_is_refused(raw: bytes) -> None:
 
 
 def test_a_reading_s_images_are_those_its_entries_name() -> None:
-    first, second = parse_reading(json.dumps(READING).encode(), 2).slides
+    reading = changed(READING, "slides.0.backdrop", 1)
+    first, second = parse_reading(json.dumps(reading).encode(), 2).slides
 
     mark, picture = first.items[-2:]
     assert isinstance(mark, MarkItem) and isinstance(picture, PictureItem)
     assert mark.png == picture.png == png()
     assert (picture.crop.top, picture.crop.bottom, picture.place.w) == (0.25, 0.25, 300)
-    assert (first.backdrop, second.backdrop) == (None, None)
+    assert (first.backdrop, second.backdrop) == (JPEG, None)
 
 
 # What pictures.py makes of the reading's mark and picture.

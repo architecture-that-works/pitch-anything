@@ -259,7 +259,8 @@ Three things of the page are written as pictures this way, and nothing else is:
 - **The backdrop**, when the style paints one behind the slide: the grid, the glow, the deeper
   field, the beam, the vignette and the grain become the slide's background picture, together with
   `--bg-gradient`. It cannot be selected on the slide. A slide without painted layers keeps a
-  native colour or gradient. Such a picture takes 3 to 6 MB, once per kind of backdrop.
+  native colour or gradient. Such a picture is a JPEG of 1920×1080,
+  stored once per kind of backdrop.
 
 In every other deck the slide is filled from `--bg-gradient` alone, a flat colour in every built-in
 style, without the backdrop.

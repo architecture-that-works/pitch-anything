@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 import yaml
-from PIL import Image
+from PIL import Image, ImageStat
 from pptx import Presentation
 from pptx.enum.dml import MSO_FILL
 from pptx.enum.shapes import MSO_SHAPE_TYPE
@@ -79,21 +79,25 @@ def test_a_deck_is_exported_from_its_page_in_a_browser(
         (51, 102, 153), abs=3
     )
 
-    grid = _background(demo)
-    assert grid.size == (3200, 1800)
-    # The grid's first line, then the middle of its first cell, 80 page pixels wide.
-    assert grid.getpixel((100, 0)) != (255, 255, 255)
-    assert grid.getpixel((80, 80)) == (255, 255, 255)
+    stored = _background(demo)
+    assert len(stored) < 1_000_000  # as a PNG of twice the page it took 1.5 MB
+    grid = Image.open(io.BytesIO(stored))
+    assert (grid.format, grid.size) == ("JPEG", (1920, 1080))
+    # The grid's first line against the inside of its first cell, 96 pixels wide.
+    line, cell = (_mean(grid, (10, y, 86, y + h)) for y, h in ((0, 1), (10, 76)))
+    assert cell > 240
+    assert line < cell - 8
     assert cover.background.fill.type == MSO_FILL.PICTURE
     assert summary.background.fill.type == MSO_FILL.SOLID  # its backdrop is plain
 
 
 def _pack_with_a_grid(folder: Path) -> Path:
     """The invented pack with a logo of a fractional size, and a light style that paints the
-    grid behind its slides."""
+    grid and the grain behind its slides."""
     pack = write_pack(folder)
     manifest = yaml.safe_load((pack / "pack.yaml").read_text(encoding="utf-8"))
-    manifest["styles"]["fernhollow-light"]["--grid-line-opacity"] = 0.5
+    layers = {"--grid-line-opacity": 0.5, "--grain-opacity": 0.07}
+    manifest["styles"]["fernhollow-light"] |= layers
     (pack / manifest["marks"]["primary"]).write_text(LOGO, encoding="utf-8")
     (pack / "pack.yaml").write_text(yaml.safe_dump(manifest), encoding="utf-8")
     return pack
@@ -130,9 +134,14 @@ def _alt(picture: Any) -> str:
     return picture._element.nvPicPr.cNvPr.get("descr")
 
 
-def _background(slide: Any) -> Image.Image:
+def _background(slide: Any) -> bytes:
     (blip,) = slide.background._cSld.bg.xpath(".//a:blip/@r:embed")
-    return _pixels(slide.part.related_part(blip).blob)
+    return slide.part.related_part(blip).blob
+
+
+def _mean(image: Image.Image, box: tuple[int, int, int, int]) -> float:
+    """How light ``box`` is on average, from 0 to 255."""
+    return ImageStat.Stat(image.convert("L").crop(box)).mean[0]
 
 
 def _pixels(data: bytes) -> Image.Image:
