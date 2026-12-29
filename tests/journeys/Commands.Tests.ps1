@@ -1068,7 +1068,7 @@ Describe 'Project journey: setup makes a copy of the template the project''s own
         $run = Invoke-Command update -Arguments @{ Root = $script:repo.Work }
 
         $run.Exit | Should -Be 0 -Because $run.Output
-        $run.Output | Should -Match ([regex]::Escape('No template version (v<major>.<minor>.<patch> at or above v1.0.0)'))
+        $run.Output | Should -Match ([regex]::Escape('No template version (v<major>.<minor>.<patch> at or above v0.2.0)'))
         @($global:FakeGitHub.Calls | Where-Object { $_ -match 'actions/workflows' }) | Should -HaveCount 2 -Because 'CI is asked for each version tried, not for v0.1.1'
         Get-RemoteBranches -Repo $script:repo | Should -Not -Contain 'template-update'
         Get-UpdatePullRequests | Should -BeNullOrEmpty
