@@ -1,11 +1,12 @@
 """``pitch pptx`` (src/powerpoint/command.py, ADR-003) through the command line over files in
 memory: a deck is written as one editable PowerPoint file, at ``-o`` or else at
 ``build/deck.pptx`` beside the deck, and its summary line printed; a text that does not fit, a
-picture that is not one, an existing file (at ``-o`` or the default path, also one saved during
+picture that is not one, a page that cannot be read, an existing file (at ``-o`` or the default path, also one saved during
 the export or by a first run), an unknown style or start_style and a layout without a drawing each write nothing and
 exit 1; and without ``--style`` the export follows meta.style, then the start_style setting,
 then the registry's default, a brand pack's style included. What a drawing decides is in
-``test_powerpoint_unit.py``. No browser and no PowerPoint: the file is read back with
+``test_powerpoint_unit.py``; a cover-only deck takes a fake page reader here, and the real one
+in ``test_page_export_system.py``. No browser and no PowerPoint: the file is read back with
 python-pptx (ADR-012)."""
 
 import io
@@ -15,14 +16,21 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from building import DARK, DECK, PACKS, FakeFiles, pack_files
+from building import DARK, DECK, PACKS, FakeFiles, fake_page_reader, pack_files
 from pptx import Presentation
 
 from src.cli import main
 from src.config import Settings
+from src.deck.structure import Deck
 from src.files import FileSystem
 from src.powerpoint.export import DRAWINGS
 from src.powerpoint.look import look_of
+from src.powerpoint.reading import (
+    PageReader,
+    PageReading,
+    parse_reading,
+)
+from src.powerpoint.reading_fields import PageReadError
 from src.styles.contract import TEXT_ROLES
 from src.styles.registry import load_styles
 from src.styles.tokens import resolve_tokens
@@ -54,6 +62,12 @@ slides:
     title: The title
     notes: Say this first.
 """
+STATEMENT = """meta: {title: Tracer}
+slides:
+  - pattern: statement
+    kicker: The kicker
+    text: The one line.
+"""
 
 
 # The -o given, and the path the deck is written to.
@@ -67,7 +81,7 @@ def test_a_deck_is_written_as_one_pptx_and_its_summary_printed(
     files = FakeFiles({DECK: COVER})
     args = ["pptx", str(DECK), "--style", "neutral-light", *flags]
 
-    assert main(args, files) == 0
+    assert main(args, files, page_reader=fake_page_reader) == 0
 
     out = capsys.readouterr().out.strip()
     assert out.startswith(f"wrote {path} (1 slide, ") and out.endswith(" KB)")
@@ -94,7 +108,7 @@ OVERFLOW += f"      - {{title: One}}\n      - {{title: Two, body: {LONG}}}\n"
 POSTER = "meta: {title: Demo}\nslides:\n  - pattern: demo\n    title: Watch\n"
 POSTER += "    poster: frame.png\n"
 KNOWN = ", ".join(STYLES.names())
-DRAWN = ", ".join(sorted(set(DRAWINGS) - {"cover"}))
+DRAWN = ", ".join(sorted(set(DRAWINGS) - {"statement"}))
 
 
 @dataclass(frozen=True)
@@ -112,6 +126,24 @@ class Refusal:
     beside: Mapping[str, bytes] = field(default_factory=dict)
     fake: type[FakeFiles] = FakeFiles
     undrawn: str | None = None
+    reader: PageReader = fake_page_reader
+
+
+def _failing(line: str) -> PageReader:
+    """A page reader that stops with ``line``, as with no browser or no answer in time."""
+
+    def read(deck: Deck, style: str) -> PageReading:
+        raise PageReadError(line)
+
+    return read
+
+
+def _malformed(deck: Deck, style: str) -> PageReading:
+    return parse_reading(b"[]", len(deck.slides))
+
+
+def _unread(deck: Deck, style: str) -> PageReading:
+    raise AssertionError("the page is not read")
 
 
 REFUSALS = {
@@ -119,6 +151,7 @@ REFUSALS = {
         "deck.yaml: slide 2 (cards): field 'cards[2].body' does not fit its box at "
         f"{TEXT_ROLES['body'].min:g}pt",
         deck=OVERFLOW,
+        reader=_unread,
     ),
     "a poster that is not a picture": Refusal(
         "deck.yaml: slide 1 (demo): 'poster' frame.png is not a picture",
@@ -128,6 +161,7 @@ REFUSALS = {
     "an existing path": Refusal(
         f"{OUT}: already exists; pptx never overwrites a file",
         beside={"deck.pptx": b"hand edits"},
+        reader=_unread,
     ),
     "a file saved during the export": Refusal(
         f"{OUT}: already exists; pptx never overwrites a file", fake=_SavedMeanwhile
@@ -143,15 +177,25 @@ REFUSALS = {
         twice=True,
     ),
     "an unknown style": Refusal(
-        f"style 'sepia' is unknown; known styles: {KNOWN}", style="sepia"
+        f"style 'sepia' is unknown; known styles: {KNOWN}",
+        style="sepia",
+        reader=_unread,
     ),
     "an unknown start_style, even with a style": Refusal(
         f"start_style 'nope' is unknown; known styles: {KNOWN}", setting="nope"
     ),
     "a layout without a drawing": Refusal(
-        "deck.yaml: slide 1 (cover): layout 'cover' has no PowerPoint drawing; "
+        "deck.yaml: slide 1 (statement): layout 'statement' has no PowerPoint drawing; "
         f"layouts with one: {DRAWN}",
-        undrawn="cover",
+        deck=STATEMENT,
+        undrawn="statement",
+    ),
+    "no installed browser": Refusal("no browser", reader=_failing("no browser")),
+    "no answer in time": Refusal("no answer", reader=_failing("no answer")),
+    "a malformed reading": Refusal(
+        "the page's reading cannot be used: the page is not a map; run this again, and "
+        "report it if it happens twice",
+        reader=_malformed,
     ),
 }
 
@@ -170,17 +214,17 @@ def test_a_refused_export_writes_nothing_and_says_why_on_one_line(
     args += [] if case.out is None else ["-o", str(case.out)]
     config = Settings(start_style=case.setting)
     if case.twice:
-        assert main(args, files, config) == 0
+        assert main(args, files, config, case.reader) == 0
         capsys.readouterr()
     before = dict(files.binary)
 
-    assert main(args, files, config) == 1
+    assert main(args, files, config, case.reader) == 1
     assert files.binary == before
     assert capsys.readouterr().err.splitlines() == [case.line]
 
 
 def accent_of(data: bytes) -> str:
-    """The colour of the cover's kicker: the style's --accent-text."""
+    """The colour of the statement's kicker: the style's --accent-text."""
     (slide,) = Presentation(io.BytesIO(data)).slides
     kicker: Any = next(s for s in slide.shapes if s.name == "Kicker")
     return f"#{kicker.text_frame.paragraphs[0].runs[0].font.color.rgb}"
@@ -190,7 +234,7 @@ def accent(style: str) -> str:
     return look_of(resolve_tokens(STYLES.get(style))).colour("--accent-text").upper()
 
 
-IN_DARK = COVER.replace("{title: Tracer}", "{title: Tracer, style: neutral-dark}")
+IN_DARK = STATEMENT.replace("{title: Tracer}", "{title: Tracer, style: neutral-dark}")
 PACK = PACKS / "fernhollow"
 # Without --style: the deck, the setting and the --accent-text the kicker is drawn in.
 STYLE_ORDER = {
@@ -198,11 +242,11 @@ STYLE_ORDER = {
         IN_DARK, Settings(start_style="atw-chart-room"), accent("neutral-dark"),
     ),
     "the start_style setting": (
-        COVER, Settings(start_style="atw-chart-room"), accent("atw-chart-room"),
+        STATEMENT, Settings(start_style="atw-chart-room"), accent("atw-chart-room"),
     ),
-    "the registry default": (COVER, Settings(), accent(STYLES.default)),
+    "the registry default": (STATEMENT, Settings(), accent(STYLES.default)),
     "a brand pack's style named by the setting": (
-        COVER, Settings(brand_packs=[PACK], start_style="fernhollow-dark"),
+        STATEMENT, Settings(brand_packs=[PACK], start_style="fernhollow-dark"),
         DARK["--accent-text"].upper(),
     ),
 }  # fmt: skip

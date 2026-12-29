@@ -1,0 +1,39 @@
+<!-- Test data of test_page_reading_system.py, put into a slide of a built page: one element per
+     rule of the page's reading script. Lengths are pixels on the slide of 1600×900. -->
+<div class="kinds" style="position: absolute; left: 0; top: 0; width: 1600px; height: 900px; color: var(--text)">
+  <style>
+    .kinds p { margin: 0; font: 400 20px/30px var(--font-body); }
+    .kinds .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .kinds .numbered { counter-increment: kind 7; }
+    .kinds .numbered::before { content: counter(kind, decimal-leading-zero) ". "; color: var(--accent); }
+    .kinds .ruled::after { content: ""; position: absolute; left: 10px; top: 400px; width: 100px; border-top: 4px dashed var(--accent); }
+    .kinds .box { position: absolute; left: 600px; width: 100px; height: 100px; background: var(--accent); }
+    .kinds svg { position: absolute; left: 1000px; top: 100px; width: 200px; height: 200px; fill: none; stroke: var(--accent); stroke-width: 2; }
+  </style>
+  <p class="unseen">Only heard</p>
+  <p class="seen" aria-hidden="true">Only seen</p>
+  <p class="gone" style="opacity: 0">Transparent</p>
+  <p class="tag" style="text-transform: uppercase">As typed</p>
+  <p class="numbered">Counted</p>
+  <p class="folded">One
+    line   <strong>and
+    strong</strong></p>
+  <p class="kept" style="white-space: pre-wrap">One
+  two</p>
+  <p class="broken">One<br>two</p>
+  <ul style="margin: 0"><li class="entry">Listed</li></ul>
+  <p class="ruled">Ruled</p>
+  <p class="linked"><a href="https://example.org/">Linked</a></p>
+  <p class="wrapped" style="width: 60px">several words on lines</p>
+  <div class="box is-lit" data-name="front" style="top: 100px; z-index: 2; outline: 2px dashed var(--text); outline-offset: 4px"></div>
+  <div class="box" style="top: 110px; z-index: 1; opacity: 0.5"><i class="inner" style="position: absolute; inset: 0; background: var(--text); opacity: 0.5; border-radius: 50%"></i></div>
+  <div class="box" style="top: 120px; z-index: -1; border-radius: 12px; border-left: 3px solid var(--text)"></div>
+  <div class="box" style="top: 300px; height: 40px; transform: rotate(45deg); background: linear-gradient(90deg, var(--accent) 25%, transparent 25%)"></div>
+  <svg viewBox="0 0 100 100" aria-hidden="true">
+    <path class="quadratic" d="m 0 0 q 30 60 60 0 t 20 0"></path>
+    <path class="smooth" d="M 0 0 C 0 10 10 10 10 0 s 10 -10 10 0 h 10 v 10"></path>
+    <path class="arc" d="M 0 50 A 50 50 0 0 1 100 50 Z" style="fill: var(--accent)"></path>
+    <line class="level" x1="0" y1="90" x2="100" y2="90" stroke-dasharray="1 3" vector-effect="non-scaling-stroke"></line>
+    <circle class="round" cx="50" cy="50" r="10"></circle>
+  </svg>
+</div>

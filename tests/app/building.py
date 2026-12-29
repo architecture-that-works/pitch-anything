@@ -1,20 +1,32 @@
 """What the application's tests share: a deck built through the command line, held in memory (at
 its own path or a made-up one) or written into a temporary folder, the library's default deck,
-and the slides of the page it builds."""
+the slides of the page it builds, the installed browser and a page reader that needs none."""
 
 import copy
+import os
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
+import pytest
 import yaml
 
+from src.browser.find import BROWSERS, find_browser
 from src.cli import main
 from src.deck.layouts import LAYOUTS_DIR
 from src.deck.library import DEFAULT_DECK, load_library
 from src.deck.loader import read_deck
+from src.deck.structure import Deck
 from src.deck.uses import resolve_uses
 from src.files import FileSystem
+from src.powerpoint.reading import (
+    PageReading,
+    Place,
+    Run,
+    SlideReading,
+    TextBlock,
+)
+from src.styles.contract import Gradient
 
 DECK = Path("/decks/deck.yaml")
 OUT = Path("/decks/build/deck.html")
@@ -107,6 +119,50 @@ def build_deck(folder: Path, deck: dict[str, Any], *flags: str) -> tuple[int, st
     out = folder / "deck.html"
     code = main(["build", str(source), "-o", str(out), *flags])
     return code, out.read_text(encoding="utf-8") if out.exists() else ""
+
+
+def installed_browser() -> Path:
+    """The browser the application finds. With none, the test skips with the reason, and fails
+    with it on a GitHub-hosted runner, where every pull request check runs."""
+    found = find_browser()
+    if found is not None:
+        return found
+    reason = f"no installed browser ({', '.join(b.name for b in BROWSERS)})"
+    if os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted":
+        pytest.fail(reason)
+    pytest.skip(reason)
+
+
+def fake_page_reader(deck: Deck, style: str) -> PageReading:
+    """A page reader without a browser: each slide's title alone, marked, on one colour."""
+    return PageReading(
+        tuple(
+            SlideReading(
+                Gradient(("#ffffff",), 180),
+                (
+                    TextBlock(
+                        "Title",
+                        Place(100, 100, 1000, 100),
+                        "left",
+                        50,
+                        True,
+                        (
+                            Run(
+                                str(getattr(s, "title", s.pattern)),
+                                "Arial",
+                                40,
+                                True,
+                                "#000000",
+                                0,
+                                False,
+                            ),
+                        ),
+                    ),
+                ),
+            )
+            for s in deck.slides
+        )
+    )
 
 
 def example(name: str) -> dict[str, Any]:

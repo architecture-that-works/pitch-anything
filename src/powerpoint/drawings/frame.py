@@ -6,8 +6,9 @@ from collections.abc import Sequence
 from typing import Any
 
 from src.deck.emphasis import emphasis, plain
-from src.powerpoint.canvas import SLIDE_HEIGHT, SLIDE_WIDTH, Align, Box
+from src.powerpoint.canvas import SLIDE_HEIGHT, SLIDE_WIDTH, Box
 from src.powerpoint.paint import Field, Painter, Text, field_of
+from src.powerpoint.text_frame import Align
 
 MARGIN = 640_080  # 0.7 in
 GAP = 182_880  # 0.2 in

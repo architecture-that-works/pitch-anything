@@ -239,6 +239,13 @@ style's own fonts; the fonts a family carries for the page (see
 [Fonts](#fonts)) are never embedded in the file (ADR-003). A raster poster or `split` image (PNG, JPEG, GIF) becomes a picture. Any other
 format (SVG, WebP) is drawn as a frame in its place and named in a notice.
 
+**A deck of covers only** is made another way, which the other layouts will follow: the command
+opens the deck's rendered page in a browser on your machine, without a window, and writes what
+the page shows, so the file has the page's sizes, places and line breaks. It needs Chrome, Edge
+or Chromium installed; the first one found is used, with a temporary profile, and the page is
+served to it on your own machine only. There the shapes other than `Title` are named by kind and
+order (`Text 1`, `Box 1`). A deck that uses any other layout needs no browser.
+
 The slide is filled from `--bg-gradient` alone, a flat colour in every built-in style. The
 backdrop the page draws behind a slide (the grid, the glow, the deeper field, the beam, the
 vignette and the grain) is not drawn in the file.
@@ -247,7 +254,9 @@ The command refuses, as [When it fails](interface.md#when-it-fails) describes, w
 exists, the style is unknown, the deck has findings, a layout has no PowerPoint drawing, or a text does not
 fit its box at its smallest size (`slide 3 (cards): field 'cards[2].body' does not fit its box
 at 11pt`). Shorten that text; it is never shrunk further or cut off. The sizes are set in
-`TEXT_ROLES` in `src/styles/contract.py`.
+`TEXT_ROLES` in `src/styles/contract.py`. A deck of covers only is also refused when no browser is
+installed (install Chrome, Edge or Chromium and run it again), when the browser does not answer
+within 30 seconds, and when a text lies outside its slide on the page; shorten that text.
 
 ## Check a PowerPoint file before it is sent
 
