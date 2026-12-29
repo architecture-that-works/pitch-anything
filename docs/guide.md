@@ -257,6 +257,8 @@ fit its box at its smallest size (`slide 3 (cards): field 'cards[2].body' does n
 at 11pt`). Shorten that text; it is never shrunk further or cut off. The sizes are set in
 `TEXT_ROLES` in `src/styles/contract.py`. A deck of covers only is also refused when:
 
+- the page cannot be served on your machine, as in a sandbox that allows no local connection: let
+  the command listen on `127.0.0.1` and run it again;
 - no browser can be opened: install Chrome, Edge or Chromium, or set a default browser, and run it
   again;
 - the default browser does not answer within 30 seconds: run it again and leave the tab open, or

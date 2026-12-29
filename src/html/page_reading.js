@@ -312,7 +312,8 @@
     });
   }
 
-  // Path data, absolute as the browser computes it, as move, line, cubic and close.
+  // Path data as move, line, cubic and close. Chrome computes it absolute; Firefox keeps the
+  // author's relative commands, in lower case, whose values count from the current point.
   function stepsOf(d) {
     const steps = [];
     let [x, y, startX, startY, before] = [0, 0, 0, 0, ''];
@@ -345,9 +346,17 @@
       A: (v) => arc([x, y], v).forEach((piece) => add('cubic', ...piece)),
       Z: () => { add('close'); [x, y] = [startX, startY]; },
     };
-    for (const [, letter, rest] of d.matchAll(/([MLHVCSQTAZ])([^MLHVCSQTAZ]*)/g)) {
-      act[letter]((rest.match(/[-+.\de]+/g) || []).map(Number));
-      before = letter;
+    const origin = {
+      H: () => x,
+      V: () => y,
+      A: (i) => [0, 0, 0, 0, 0, x, y][i], // radii, tilt and flags are no places
+    };
+    const pairs = (i) => (i % 2 ? y : x);
+    for (const [, letter, rest] of d.matchAll(/([MLHVCSQTAZ])([^MLHVCSQTAZ]*)/gi)) {
+      const command = letter.toUpperCase();
+      const from = letter === command ? () => 0 : origin[command] || pairs;
+      act[command]((rest.match(/[-+.\de]+/g) || []).map((n, i) => Number(n) + from(i)));
+      before = command;
     }
     return steps;
   }

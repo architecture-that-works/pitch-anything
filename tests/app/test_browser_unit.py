@@ -108,16 +108,23 @@ class FakeService:
 
 @dataclass
 class Desk:
-    """A person's machine: the browser installed, whether it starts, and what the default
-    browser does with an address (``answers``, ``refuses``, ``silent`` or ``blocks``)."""
+    """A person's machine: the browser installed, whether it starts, what the default browser
+    does with an address (``answers``, ``refuses``, ``silent`` or ``blocks``), and whether the
+    machine lets a page be served."""
 
     installed: Path | None = None
     starts: bool = True
     default: str = "silent"
+    serves: bool = True
     service: FakeService = field(default_factory=FakeService)
     started: list[tuple[Path, str]] = field(default_factory=list)
     opened: list[str] = field(default_factory=list)
     released: threading.Event = field(default_factory=threading.Event)
+
+    def serve(self, page: str) -> FakeService:
+        if not self.serves:
+            raise PermissionError(13, "Permission denied")
+        return self.service
 
     def start(self, browser: Path, address: str) -> AbstractContextManager[None]:
         self.started.append((browser, address))
@@ -140,7 +147,7 @@ class Desk:
             find=lambda: self.installed,
             start=self.start,
             open_default=self.open_default,
-            serve=lambda page: self.service,
+            serve=self.serve,
         )
         files, config = FakeFiles({DECK: COVER}), Settings()
         found = load_layouts(files)
@@ -184,6 +191,12 @@ UNREAD: dict[str, tuple[Desk, float, Collection[str]]] = {
     "an installed browser that does not start": (
         Desk(CHROME, starts=False), LATE, (str(CHROME), "Exec format", "update or repair"),
     ),
+    "a page that cannot be served to the default browser": (
+        Desk(serves=False), LATE, ("could not be served", "Permission denied", "127.0.0.1"),
+    ),
+    "a page that cannot be served to an installed browser": (
+        Desk(CHROME, serves=False), LATE, ("could not be served", "Permission denied"),
+    ),
 }  # fmt: skip
 
 
@@ -200,10 +213,11 @@ def test_an_export_without_a_reading_writes_nothing_and_says_what_to_do(
     assert (code, out, files.binary) == (1, "", {})
     (line,) = err.splitlines()
     assert [part for part in (*named, "run this again") if part not in line] == []
-    assert desk.service.stopped
-    # The default browser is tried only when none is installed, and only once.
-    assert len(desk.opened) == (0 if desk.installed else 1)
-    assert len(desk.started) == (1 if desk.installed else 0)
+    assert desk.service.stopped == desk.serves
+    # The default browser is tried only when none is installed, and only once; without a page
+    # to show, no browser is.
+    assert len(desk.opened) == (1 if desk.serves and not desk.installed else 0)
+    assert len(desk.started) == (1 if desk.serves and desk.installed else 0)
 
 
 @pytest.mark.parametrize("outcome", [True, False, webbrowser.Error("no browser")])

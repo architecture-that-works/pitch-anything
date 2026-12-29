@@ -21,6 +21,10 @@ class CaptureError(Exception):
     """The page could not be read; the message is one line for the user."""
 
 
+class ServeError(CaptureError):
+    """This machine does not let the page be served."""
+
+
 class NoBrowserError(CaptureError):
     """No browser of ``BROWSERS`` is installed and no default browser can be opened."""
 
@@ -50,20 +54,28 @@ _INSTALL = f"install {', '.join(_OTHERS)} or {_LAST}"
 
 def capture(page: str, machine: Machine = _REAL, limit: float = LIMIT) -> bytes:
     """What the script of ``page`` (HTML) posts to its own address, as posted. The default
-    browser is opened only when none of ``BROWSERS`` is installed. CaptureError when no browser
-    can be opened, the one found does not start or nothing comes within ``limit`` seconds."""
+    browser is opened only when none of ``BROWSERS`` is installed. CaptureError when the page
+    cannot be served, no browser can be opened, the one found does not start or nothing comes
+    within ``limit`` seconds."""
     browser = machine.find()
-    if browser is None:
-        return _from_default(page, machine, limit)
-    return _from_installed(browser, page, machine, limit)
-
-
-def _from_installed(browser: Path, page: str, machine: Machine, limit: float) -> bytes:
     try:
-        with (
-            machine.serve(page) as service,
-            machine.start(browser, service.address),
-        ):
+        serving = machine.serve(page)
+    except OSError as err:
+        raise ServeError(
+            f"the page could not be served on this machine ({err.strerror or err}); let this "
+            "command listen on 127.0.0.1 and run this again"
+        ) from err
+    with serving as service:
+        if browser is None:
+            return _from_default(service, machine, limit)
+        return _from_installed(browser, service, machine, limit)
+
+
+def _from_installed(
+    browser: Path, service: Service, machine: Machine, limit: float
+) -> bytes:
+    try:
+        with machine.start(browser, service.address):
             result = service.result(limit)
     except OSError as err:
         raise BrowserStartError(
@@ -78,18 +90,17 @@ def _from_installed(browser: Path, page: str, machine: Machine, limit: float) ->
     return result
 
 
-def _from_default(page: str, machine: Machine, limit: float) -> bytes:
+def _from_default(service: Service, machine: Machine, limit: float) -> bytes:
     refused = threading.Event()
-    with machine.serve(page) as service:
 
-        def open_page() -> None:
-            if not machine.open_default(service.address):
-                refused.set()
-                service.finish()
+    def open_page() -> None:
+        if not machine.open_default(service.address):
+            refused.set()
+            service.finish()
 
-        # In a thread of its own: a text browser holds its caller until the person leaves it.
-        threading.Thread(target=open_page, daemon=True).start()
-        result = service.result(limit)
+    # In a thread of its own: a text browser holds its caller until the person leaves it.
+    threading.Thread(target=open_page, daemon=True).start()
+    result = service.result(limit)
     if result is not None:
         return result
     if refused.is_set():
