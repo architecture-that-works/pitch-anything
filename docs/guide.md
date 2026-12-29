@@ -243,8 +243,9 @@ format (SVG, WebP) is drawn as a frame in its place and named in a notice.
 opens the deck's rendered page in a browser on your machine, without a window, and writes what
 the page shows, so the file has the page's sizes, places and line breaks. It needs Chrome, Edge
 or Chromium installed; the first one found is used, with a temporary profile, and the page is
-served to it on your own machine only. There the shapes other than `Title` are named by kind and
-order (`Text 1`, `Box 1`). A deck that uses any other layout needs no browser.
+served to it on your own machine only. There a shape other than `Title` is named after its part
+of the layout (`Kicker`), a mark after its slot (`Primary`, `Emblem`) and a picture after its field
+(`Poster`, `Visual src`). A deck that uses any other layout needs no browser.
 
 Three things of the page are written as pictures this way, and nothing else is:
 
@@ -270,8 +271,8 @@ at 11pt`). Shorten that text; it is never shrunk further or cut off. The sizes a
 `TEXT_ROLES` in `src/styles/contract.py`. A deck of covers only is also refused when no browser is
 installed (install Chrome, Edge or Chromium and run it again), when the browser does not answer
 within 30 seconds, when a text lies outside its slide on the page (shorten that text), and when the
-browser cannot decode a picture or a mark (`deck.yaml: slide 1 (demo): 'poster' frame.svg is not a
-picture`, `fernhollow-studio: marks.primary is not a picture`); replace that file.
+browser cannot decode a mark (`fernhollow-studio: marks.primary is not a picture`); replace that
+file.
 
 ## Check a PowerPoint file before it is sent
 

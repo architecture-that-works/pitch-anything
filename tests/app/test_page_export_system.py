@@ -29,6 +29,8 @@ SQUARE = (
     '<rect width="10" height="5" fill="#f00"/>'
     '<rect y="5" width="10" height="5" fill="#00f"/></svg>'
 )
+# Rounded to whole pixels it would be 4 by 1.
+LOGO = SQUARE.replace("0 0 10 10", "0 0 4.4 1")
 WEBP = {"kind": "image", "src": "pier.webp", "caption": "The pier"}
 
 
@@ -60,6 +62,7 @@ def test_a_deck_is_exported_from_its_page_in_a_browser(
 
     logo, poster, pier = (_picture(s, presentation) for s in (cover, demo, split))
     assert (logo.name, _alt(logo)) == ("Primary", "fernhollow-studio logo")
+    assert logo.width / logo.height == pytest.approx(4.4, abs=1e-3)
     assert (poster.name, _alt(poster)) == ("Poster", slides[1]["title"])
     assert (pier.name, _alt(pier)) == ("Visual src", "The pier")
     # The square poster fills its 16:9 frame: 7/16 of its height is cut off, half at each edge.
@@ -86,10 +89,12 @@ def test_a_deck_is_exported_from_its_page_in_a_browser(
 
 
 def _pack_with_a_grid(folder: Path) -> Path:
-    """The invented pack with a light style that paints the grid behind its slides."""
+    """The invented pack with a logo of a fractional size, and a light style that paints the
+    grid behind its slides."""
     pack = write_pack(folder)
     manifest = yaml.safe_load((pack / "pack.yaml").read_text(encoding="utf-8"))
     manifest["styles"]["fernhollow-light"]["--grid-line-opacity"] = 0.5
+    (pack / manifest["marks"]["primary"]).write_text(LOGO, encoding="utf-8")
     (pack / "pack.yaml").write_text(yaml.safe_dump(manifest), encoding="utf-8")
     return pack
 

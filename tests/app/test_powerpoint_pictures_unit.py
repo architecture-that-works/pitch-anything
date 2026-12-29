@@ -5,7 +5,6 @@ picture or native. No browser: ``test_page_export_system.py`` reads a real page.
 
 import io
 from dataclasses import replace
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -23,15 +22,17 @@ from src.deck.structure import DeckError
 from src.files import FileSystem
 from src.powerpoint.canvas import Crop
 from src.powerpoint.from_page import draw_reading
-from src.powerpoint.pictures import slide_pictures
+from src.powerpoint.pictures import read_stored, shown_as_stored, slide_pictures
 from src.powerpoint.reading import (
-    FilledBox,
+    Item,
+    MarkItem,
     PageReading,
+    PictureItem,
     Place,
-    ShownMark,
-    ShownPicture,
+    ShapeItem,
     SlideReading,
 )
+from src.powerpoint.shape_format import Fill, Stop
 from src.preflight.reading import read_presentation
 from src.styles.contract import Gradient
 
@@ -60,20 +61,16 @@ CAPTIONED = changed(SPLIT, "slides.0.visual.caption", "The pier at 5 * 3")
 COVER = example("cover")
 
 
-def slide(**shown: Any) -> SlideReading:
-    return SlideReading(**{"background": SOLID, "boxes": (), "texts": (), **shown})
+def slide(*items: Item, backdrop: bytes | None = None) -> SlideReading:
+    return SlideReading(SOLID, items, backdrop)
 
 
 def export(deck: dict[str, Any], *slides: SlideReading) -> bytes:
     """The file of ``deck``, whose first slide is repeated for each of ``slides``."""
     typed = to_deck({**deck, "slides": deck["slides"][:1] * len(slides)}, LAYOUTS)
-    beside = dict.fromkeys(
-        (DECK.parent / name for name in ("poster.svg", "pier.png")), STORED
-    )
     reading = PageReading(slides)
-    pictures = slide_pictures(
-        FakeFiles(beside), DECK, typed, reading, "fernhollow-studio"
-    )
+    stored = {"pier.png": STORED}
+    pictures = slide_pictures(DECK.name, typed, reading, stored, "fernhollow-studio")
     data = draw_reading(reading, [None] * len(slides), pictures).data
     assert data is not None
     return data
@@ -86,29 +83,29 @@ def slides_of(data: bytes) -> list[Any]:
 CROP = Crop(top=0.25, bottom=0.125)
 # The deck, what its slide shows, and the name, alternative text, crop, opacity and bytes read
 # back; every place is PLACE.
-SHOWN: dict[str, tuple[Any, Any, tuple[Any, ...]]] = {
+SHOWN: dict[str, tuple[Any, Item, tuple[Any, ...]]] = {
     "a cropped poster, by its title without emphasis": (
-        DEMO, {"pictures": (ShownPicture("poster", PLACE, CROP, 1, MADE),)},
+        DEMO, PictureItem("Poster", PLACE, "poster", CROP, 1, MADE),
         ("Poster", "One deck, built", (0, 0.25, 0, 0.125), None, MADE),
     ),
     "a split image whole, by its caption": (
-        CAPTIONED, {"pictures": (ShownPicture("visual.src", PLACE, Crop(), 1, MADE),)},
+        CAPTIONED, PictureItem("Visual src", PLACE, "visual.src", Crop(), 1, MADE),
         ("Visual src", "The pier at 5 * 3", (0, 0, 0, 0), None, MADE),
     ),
     "a split image without a caption, by its title": (
-        SPLIT, {"pictures": (ShownPicture("visual.src", PLACE, Crop(), 1, MADE),)},
+        SPLIT, PictureItem("Visual src", PLACE, "visual.src", Crop(), 1, MADE),
         ("Visual src", SPLIT["slides"][0]["title"], (0, 0, 0, 0), None, MADE),
     ),
     "a picture shown as stored keeps its file": (
-        SPLIT, {"pictures": (ShownPicture("visual.src", PLACE, CROP, 1, None),)},
+        SPLIT, PictureItem("Visual src", PLACE, "visual.src", CROP, 1, None),
         ("Visual src", SPLIT["slides"][0]["title"], (0, 0.25, 0, 0.125), None, STORED),
     ),
     "a faint logo": (
-        COVER, {"marks": (ShownMark("primary", PLACE, 0.2, MADE),)},
+        COVER, MarkItem("Primary", PLACE, "primary", 0.2, MADE),
         ("Primary", "fernhollow-studio logo", (0, 0, 0, 0), "20000", MADE),
     ),
     "an emblem": (
-        COVER, {"marks": (ShownMark("emblem", PLACE, 1, MADE),)},
+        COVER, MarkItem("Emblem", PLACE, "emblem", 1, MADE),
         ("Emblem", "fernhollow-studio emblem", (0, 0, 0, 0), None, MADE),
     ),
 }  # fmt: skip
@@ -116,11 +113,11 @@ SHOWN: dict[str, tuple[Any, Any, tuple[Any, ...]]] = {
 
 @pytest.mark.parametrize(("deck", "shown", "expected"), SHOWN.values(), ids=SHOWN)
 def test_a_picture_is_at_its_place_with_its_crop_and_alternative_text(
-    deck: dict[str, Any], shown: dict[str, Any], expected: tuple[Any, ...]
+    deck: dict[str, Any], shown: Item, expected: tuple[Any, ...]
 ) -> None:
     name, alt, crop, opacity, data = expected
 
-    file = export(deck, slide(**shown))
+    file = export(deck, slide(shown))
 
     ((picture,),) = (s.shapes for s in slides_of(file))
     assert picture.shape_type == MSO_SHAPE_TYPE.PICTURE
@@ -136,14 +133,14 @@ def test_a_picture_is_at_its_place_with_its_crop_and_alternative_text(
     assert picture._element.nvPicPr.cNvPr.get("descr") == alt
 
 
-def test_a_mark_lies_over_the_boxes_and_behind_the_texts() -> None:
+def test_a_mark_is_drawn_in_the_page_s_paint_order() -> None:
     (read,) = fake_page_reader(to_deck(COVER, LAYOUTS), "neutral-light").slides
-    boxes = (FilledBox(PLACE, "#abcdef"),)
-    marks = (ShownMark("primary", PLACE, 0.2, MADE),)
+    box = ShapeItem("Panel", PLACE, Fill((Stop("#abcdef", 0),)), (None,) * 4, 0, False)
+    mark = MarkItem("Primary", PLACE, "primary", 0.2, MADE)
 
-    (shown,) = slides_of(export(COVER, replace(read, boxes=boxes, marks=marks)))
+    (shown,) = slides_of(export(COVER, slide(box, mark, *read.items)))
 
-    assert [s.name for s in shown.shapes] == ["Box 1", "Primary", "Title"]
+    assert [s.name for s in shown.shapes] == ["Panel", "Primary", "Title"]
 
 
 def test_a_backdrop_is_the_slide_s_background_stored_once_and_no_shape() -> None:
@@ -165,24 +162,34 @@ def test_a_backdrop_is_the_slide_s_background_stored_once_and_no_shape() -> None
 def test_a_slide_without_layers_keeps_its_native_background(
     background: Gradient, kind: MSO_FILL
 ) -> None:
-    file = export(COVER, slide(background=background))
+    file = export(COVER, SlideReading(background, ()))
 
     (shown,) = slides_of(file)
     assert shown.background.fill.type == kind
     assert len(read_presentation(file).media) == 0
 
 
+def test_only_the_files_of_pictures_shown_as_stored_are_read() -> None:
+    deck = to_deck({**SPLIT, "slides": SPLIT["slides"] * 2}, LAYOUTS)
+    kept, made = (
+        PictureItem("P", PLACE, "visual.src", CROP, 1, p) for p in (None, MADE)
+    )
+    broken = replace(kept, decoded=False)
+
+    def named(*slides: SlideReading) -> list[tuple[str, str]]:
+        return shown_as_stored("deck.yaml", deck, PageReading(slides))
+
+    assert named(slide(made), slide(kept)) == [
+        ("pier.png", "deck.yaml: slide 2 (split): 'visual.src'")
+    ]
+    assert named(slide(broken), slide()) == []
+
+
 def test_a_picture_that_cannot_be_read_is_refused_naming_its_field() -> None:
     deck = to_deck(DEMO, LAYOUTS)
-    shown = ShownPicture("poster", PLACE, Crop(), 1, None)
+    shown = PictureItem("Poster", PLACE, "poster", Crop(), 1, None)
 
     with pytest.raises(
         DeckError, match=r"^deck.yaml: slide 1 \(demo\): 'poster' cannot"
     ):
-        slide_pictures(
-            FakeFiles({}),
-            Path("/none/deck.yaml"),
-            deck,
-            PageReading((slide(pictures=(shown,)),)),
-            "x",
-        )
+        read_stored(FakeFiles({}), DECK, deck, PageReading((slide(shown),)))

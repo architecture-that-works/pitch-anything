@@ -27,11 +27,12 @@ from src.powerpoint.canvas import Crop
 from src.powerpoint.export import DRAWINGS, FROM_PAGE
 from src.powerpoint.look import look_of
 from src.powerpoint.reading import (
+    Item,
+    MarkItem,
     PageReader,
     PageReading,
+    PictureItem,
     Place,
-    ShownMark,
-    ShownPicture,
     parse_reading,
 )
 from src.powerpoint.reading_fields import PageReadError
@@ -153,18 +154,18 @@ def _unread(deck: Deck, style: str) -> PageReading:
     raise AssertionError("the page is not read")
 
 
-def _showing(**shown: Any) -> PageReader:
-    """A page reader whose first slide shows these marks or pictures too."""
+def _showing(item: Item) -> PageReader:
+    """A page reader whose first slide shows ``item`` too."""
 
     def read(deck: Deck, style: str) -> PageReading:
         first, *rest = fake_page_reader(deck, style).slides
-        return PageReading((replace(first, **shown), *rest))
+        return PageReading((replace(first, items=(*first.items, item)), *rest))
 
     return read
 
 
 SPOT = Place(100, 200, 300, 200)
-UNDECODED = ShownPicture("poster", SPOT, Crop(), 1, None, decoded=False)
+UNDECODED = PictureItem("Poster", SPOT, "poster", Crop(), 1, None, decoded=False)
 PACK = PACKS / "fernhollow"
 REFUSALS = {
     "a text that fits nowhere": Refusal(
@@ -181,13 +182,13 @@ REFUSALS = {
     "a poster the browser cannot decode": Refusal(
         "deck.yaml: slide 1 (demo): 'poster' frame.svg is not a picture",
         deck=POSTER.replace("frame.png", "frame.svg"),
-        reader=_showing(pictures=(UNDECODED,)),
+        reader=_showing(UNDECODED),
         from_page=frozenset({"demo"}),
     ),
     "a brand mark the browser cannot decode": Refusal(
         "fernhollow-studio: marks.primary is not a picture",
         style="fernhollow-light",
-        reader=_showing(marks=(ShownMark("primary", SPOT, 1, None),)),
+        reader=_showing(MarkItem("Primary", SPOT, "primary", 1, None)),
         packs=(PACK,),
     ),
     "an existing path": Refusal(

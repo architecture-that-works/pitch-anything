@@ -6,6 +6,7 @@ const pageRasters = (() => {
   const SCALE = 2; // pixels of a PNG per pixel shown, so thin lines stay sharp
   const SVG = 'http://www.w3.org/2000/svg';
   const SVG_FILE = /^data:image\/svg\+xml[;,]/;
+  const LENGTH = /^\s*[\d.]+(?:px|pt|pc|mm|cm|in|Q)?\s*$/; // a size that needs no surroundings
   // The formats a slide holds, by their first bytes read as "latin1": PNG, JPEG, GIF and BMP. The
   // web's "latin1" gives PNG's first byte, 0x89, another code, so any character stands for it.
   const HELD = /^(?:[^]PNG\r\n\x1a\n|\xff\xd8\xff|GIF8|BM)/;
@@ -21,17 +22,21 @@ const pageRasters = (() => {
     return at < 0 ? images.push(png) - 1 : at;
   }
 
-  // An SVG with a viewBox only has a shape but no size, which some browsers do not draw.
+  // An SVG with a viewBox only has a shape but no size, which some browsers do not draw, and a
+  // browser tells a size in whole pixels: it is made so large that rounding keeps its shape.
   function sized(src, bytes) {
     if (!SVG_FILE.test(src)) return src;
     const parsed = new DOMParser().parseFromString(new TextDecoder().decode(bytes), 'image/svg+xml');
     if (parsed.querySelector('parsererror')) return src; // broken: the browser is to refuse it as it is
     const root = parsed.documentElement;
-    const [, , width, height] = (root.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number);
-    const own = ['width', 'height'].every((name) => /^[\d.]+[a-z]*$/.test(root.getAttribute(name) || ''));
-    if (own || !(width > 0 && height > 0)) return src;
-    root.setAttribute('width', width);
-    root.setAttribute('height', height);
+    const own = ['width', 'height'].every((name) => LENGTH.test(root.getAttribute(name) || ''));
+    const [, , ...box] = (root.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number);
+    const [width, height] = own ? [root.width.baseVal.value, root.height.baseVal.value] : box;
+    if (!(width > 0 && height > 0)) return src;
+    if (!root.hasAttribute('viewBox')) root.setAttribute('viewBox', `0 0 ${width} ${height}`);
+    const up = 1000 / Math.min(width, height);
+    root.setAttribute('width', width * up);
+    root.setAttribute('height', height * up);
     return `data:image/svg+xml,${encodeURIComponent(new XMLSerializer().serializeToString(root))}`;
   }
 
