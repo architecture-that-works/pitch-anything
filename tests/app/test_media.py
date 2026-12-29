@@ -54,7 +54,9 @@ def test_a_demo_without_a_clip_shows_the_inlined_poster_and_where_the_clip_lives
     shown = frame(page)
     assert shown.startswith(' is-missing"') and "data-clip" not in shown
     assert 'src="data:image/svg+xml;base64,' in shown
-    assert 'class="demo-play"' in shown and ">1:42<" in shown
+    # The play sign is drawn, not the character office programs show as an emoji (#180).
+    assert '<span class="demo-play" role="img" aria-label="Play"><svg ' in shown
+    assert "▶" not in shown and ">1:42<" in shown
     assert '<figcaption class="demo-note">Team drive</figcaption>' in shown
     for point in POINTS:
         assert point["label"] in page and point["line"] in page

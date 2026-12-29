@@ -656,6 +656,8 @@ Copy a small one to start from, such as `src/layouts/statement/`.
    meter: the page script fills it and writes `<done> of <total>` as the slide's steps enter,
    and fills every meter before the page prints. Build it full, as the `checklist` layout does,
    so a page without the script, under reduced motion or in print shows it whole.
+   `data-panel`, without a value, marks each panel of a layout that shows one at a time, as
+   `tabs` and `cycle` do; it does not say which one is open, which the checked radio decides.
 
 **`example.yaml`** is a deck like any other, with one slide of the layout: invented content
 only (ADR-009), and in `meta` whatever the slide needs. A file the slide names, such as a

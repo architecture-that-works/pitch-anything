@@ -8,8 +8,10 @@ fields:
 {% set j = deck.meta.journey %}{% set stations = (j.stations|reverse|list) if s.mirror else j.stations %}<div class="journey journey--{{ j.picture }}{% if s.mirror %} journey--mirror{% endif %}">
 {% if s.title %}  <h2 class="journey-title">{{ s.title|emphasis }}</h2>
 {% endif %}  <div class="journey-stations">
-{% for st in stations %}    <div class="journey-station" data-station="{{ st.name }}">
-      <h3>{{ st.name }}</h3>
+{% if j.picture == "line" %}    <span class="journey-rail" aria-hidden="true"></span>
+{% endif %}{% for st in stations %}    <div class="journey-station" data-station="{{ st.name }}">
+{% if j.picture == "line" %}      <span class="journey-dot" aria-hidden="true"></span>
+{% endif %}      <h3>{{ st.name }}</h3>
 {% if s.mirror %}      <p class="journey-lesson">{{ s.lessons[st.name] }}</p>
 {% elif st.line %}      <p class="journey-line">{{ st.line }}</p>
 {% endif %}{% if j.picture == "line" %}    </div>
@@ -22,9 +24,9 @@ fields:
 .journey-line, .journey-lesson { font-size: var(--t-body); line-height: 1.4; color: var(--muted); margin: 0.3em 0 0; }
 .journey-lesson { color: var(--text); }
 .journey--line .journey-stations { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: calc(2.5 * var(--u)); position: relative; }
-.journey--line .journey-stations::before { content: ""; position: absolute; top: calc(0.69 * var(--u)); left: 0; right: 0; height: 2px; background: var(--track); }
+.journey-rail { position: absolute; top: calc(0.69 * var(--u)); left: 0; right: 0; height: 2px; background: var(--track); }
 .journey--line .journey-station { position: relative; padding-top: calc(2.5 * var(--u)); }
-.journey--line .journey-station::before { content: ""; position: absolute; top: 0; left: 0; width: calc(1.38 * var(--u)); height: calc(1.38 * var(--u)); border-radius: 50%; background: var(--bg); border: 3px solid var(--accent); }
+.journey-dot { position: absolute; top: 0; left: 0; width: calc(1.38 * var(--u)); height: calc(1.38 * var(--u)); border-radius: 50%; background: var(--bg); border: 3px solid var(--accent); }
 .journey--nested .journey-station { border: 2px solid var(--track); border-radius: calc(1 * var(--u)); padding: calc(1 * var(--u)) calc(1.5 * var(--u)); margin-top: calc(1 * var(--u)); }
 .journey--nested .journey-stations > .journey-station { margin-top: 0; }
 .journey--nested .journey-station:not(:has(.journey-station)) { border-color: var(--accent); }
