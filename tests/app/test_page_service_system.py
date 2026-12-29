@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 
 import pytest
 
-from src.browser.capture import BrowserStartError, NoAnswerError, capture
+from src.browser.capture import BrowserStartError, Machine, NoAnswerError, capture
 from src.browser.serve import PageService
 
 pytestmark = pytest.mark.system
@@ -53,7 +53,7 @@ def test_a_browser_that_says_nothing_in_time_is_no_answer() -> None:
         return nullcontext()
 
     with pytest.raises(NoAnswerError, match="did not answer within 0.05 seconds"):
-        capture(PAGE, find=lambda: Path("quiet"), start=silent, limit=0.05)
+        capture(PAGE, Machine(find=lambda: Path("quiet"), start=silent), limit=0.05)
     with pytest.raises(ConnectionRefusedError):
         ask(addresses[0], "GET", urlsplit(addresses[0]).path)
 
@@ -62,4 +62,4 @@ def test_a_browser_that_does_not_start_is_named(tmp_path: Path) -> None:
     gone = tmp_path / "gone"
 
     with pytest.raises(BrowserStartError, match="gone could not be started"):
-        capture(PAGE, find=lambda: gone)
+        capture(PAGE, Machine(find=lambda: gone))

@@ -10,8 +10,8 @@ text that does not fit its box prints one line each to stderr, writes nothing an
 
 A deck whose layouts are all drawn from the page (src/powerpoint/export.py, FROM_PAGE) goes
 through the page reader the command line hands in, after every refusal above that needs no
-drawing; a page that cannot be read (no installed browser, no answer in time, a malformed
-reading) is one more such line."""
+drawing; a page that cannot be read (no browser can be opened, the one used does not start or
+answer in time, a malformed reading) is one more such line."""
 
 import argparse
 import sys

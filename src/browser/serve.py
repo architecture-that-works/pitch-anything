@@ -4,11 +4,23 @@ a random path, until the page posts one result back or the time is up."""
 import secrets
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import Any, Self
+from typing import Any, Protocol, Self
 
 LIMIT = 30.0  # seconds a result is waited for
 _LARGEST = 16 * 1024 * 1024  # bytes a result may have
 _IDLE = 10.0  # seconds a connection may say nothing
+
+
+class Service(Protocol):
+    """A page served at ``address`` for as long as the context lasts, or until ``result``
+    returns: the one result posted, or None after ``limit`` seconds or an early ``finish``."""
+
+    @property
+    def address(self) -> str: ...
+    def __enter__(self) -> Self: ...
+    def __exit__(self, *_: object) -> None: ...
+    def result(self, limit: float) -> bytes | None: ...
+    def finish(self) -> None: ...
 
 
 class PageService:
@@ -34,8 +46,8 @@ class PageService:
         self._stop()
 
     def result(self, limit: float = LIMIT) -> bytes | None:
-        """The one result posted, or None after ``limit`` seconds without one; the service has
-        stopped either way."""
+        """The one result posted, or None after ``limit`` seconds or a ``finish`` without one;
+        the service has stopped either way."""
         self._answered.wait(limit)
         self._stop()
         with self._lock:
@@ -53,6 +65,7 @@ class PageService:
             return True
 
     def finish(self) -> None:
+        """End the wait of ``result``."""
         self._answered.set()
 
     def _stop(self) -> None:

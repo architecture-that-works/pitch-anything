@@ -1,11 +1,13 @@
-"""Starting an installed browser on one address, without a window and with a profile of its own,
-so it neither reads nor changes the user's; the process and the profile are gone afterwards."""
+"""Opening one address in a browser. An installed browser is started without a window and with a
+profile of its own, so it neither reads nor changes the user's; the process and the profile are
+gone afterwards. The default browser is the user's own: it gets a tab, which stays theirs."""
 
 import os
 import signal
 import subprocess
 import sys
 import time
+import webbrowser
 from collections.abc import Iterator
 from contextlib import AbstractContextManager, contextmanager, suppress
 from pathlib import Path
@@ -28,6 +30,21 @@ class StartBrowser(Protocol):
     cannot be started."""
 
     def __call__(self, browser: Path, address: str) -> AbstractContextManager[None]: ...
+
+
+class OpenDefault(Protocol):
+    """Open ``address`` in the default browser; False when none can be opened. It may return
+    only when the person leaves the browser."""
+
+    def __call__(self, address: str) -> bool: ...
+
+
+def open_default_browser(address: str) -> bool:
+    """The real opener."""
+    try:
+        return webbrowser.open_new_tab(address)
+    except webbrowser.Error:
+        return False
 
 
 @contextmanager

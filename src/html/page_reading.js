@@ -1,8 +1,9 @@
 // The reading script: added only to the copy of the page that `pitch pptx` serves to a browser
 // (src/html/reading_copy.py), never to a page `pitch build` writes. It lays every slide out at
 // 1600×900 in the style's Office fallback fonts, reads what the layout draws on it, and posts one
-// JSON reading, checked by src/powerpoint/reading.py, to the page's own address. It relies on
-// reduced motion, under which the page shows every slide whole at once.
+// JSON reading, checked by src/powerpoint/reading.py, to the page's own address. It needs no
+// browser flag: the window may have any size, and every slide is read whole and still, with
+// reduced motion or without.
 (() => {
   'use strict';
   const WIDTH = 1600;
@@ -11,6 +12,10 @@
   // What the page draws around the layout: left out.
   const FURNITURE = '.signature, .tracker, .owner-chip, .draft-note';
   const WHITE = /[ \t\r\n\f]+/g;
+
+  const root = document.documentElement;
+  // Set before the page's own script reads it: the first slide opens without counting numbers.
+  history.replaceState(null, '', '#slide-1');
 
   const press = (key) =>
     document.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
@@ -147,21 +152,31 @@
   }
 
   async function reading() {
-    const root = document.documentElement;
     root.style.setProperty('--u', `${WIDTH / 100}px`);
     FONTS.forEach((font) => root.style.setProperty(font, `var(${font}-fallback)`));
     await document.fonts.ready;
-    press('Home');
-    const slides = Array.from(document.querySelectorAll('#deck > .slide')).map((slide) => {
+    // Backwards, because the page shows a slide entered from behind with every step revealed.
+    // Nothing waits in between, so no number has started to count when its slide is read.
+    press('End');
+    const slides = Array.from(document.querySelectorAll('#deck > .slide')).reverse().map((slide) => {
+      root.setAttribute('data-opening', ''); // no entry motion (deck.css); each key clears it
       const what = read(slide);
-      press('ArrowRight');
+      press('ArrowLeft');
       return what;
     });
-    return { width: WIDTH, height: HEIGHT, slides };
+    return { width: WIDTH, height: HEIGHT, slides: slides.reverse() };
+  }
+
+  // Said once the command has the reading: in the default browser the tab is the person's.
+  function close() {
+    const line = document.createElement('p');
+    line.textContent = 'You can close this tab.';
+    document.body.replaceChildren(line);
   }
 
   // A failure is posted too: it is refused at once, where silence would take the whole wait.
   addEventListener('load', () => reading()
     .catch((error) => ({ error: String(error) }))
-    .then((body) => fetch(location.href, { method: 'POST', body: JSON.stringify(body) })));
+    .then((body) => fetch(location.href, { method: 'POST', body: JSON.stringify(body) }))
+    .then((response) => response.ok && close()));
 })();

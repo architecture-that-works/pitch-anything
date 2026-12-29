@@ -91,6 +91,11 @@ def parse_reading(raw: bytes, slides: int) -> PageReading:
         data = json.loads(raw)
     except (ValueError, RecursionError) as err:
         raise _malformed("it is not JSON") from err
+    # What the reading script posts when it fails (src/html/page_reading.js).
+    match data:
+        case {"error": str(reason)} if len(data) == 1:
+            shown = " ".join(reason.split())[:200]
+            raise _malformed(f"its script stopped with {shown!r}")
     page = _keys(data, "the page", {"width", "height", "slides"})
     if (page["width"], page["height"]) != (WIDTH, HEIGHT):
         raise _malformed(f"it was not read at {WIDTH}×{HEIGHT}")
