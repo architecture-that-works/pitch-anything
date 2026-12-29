@@ -37,7 +37,8 @@ class Ink:
 class InkRun:
     """One run of a block: its text and how it is set, size and letter spacing in points.
     ``caps`` shows it in capitals and keeps the text as written; a line feed in the text is a
-    line break; ``link`` makes it a hyperlink in the run's own colour."""
+    line break; ``link`` makes it a hyperlink in the run's own colour; ``gap`` is the points
+    of room after its last character, on top of the letter spacing."""
 
     text: str
     font: str
@@ -49,6 +50,7 @@ class InkRun:
     italic: bool = False
     opacity: float = 1
     link: str | None = None
+    gap: float = 0
 
 
 @dataclass(frozen=True)
@@ -97,18 +99,30 @@ def set_text(shape: object, spans: Sequence[Span], ink: Ink, link: str | None) -
 
 
 def set_block(shape: object, block: Block) -> None:
-    """The block's paragraph, one native run per run."""
+    """The block's paragraph, one native run per run, and one more for the last character
+    before a gap."""
     paragraph = _emptied_frame(shape).paragraphs[0]
     paragraph.alignment = _ALIGN[block.align]
     paragraph.line_spacing = Pt(block.line_height)
     for run in block.runs:
-        for n, part in enumerate(run.text.split("\n")):
-            if n:
-                paragraph.add_line_break()
-            if part:
-                native = _add_run(paragraph, replace(run, text=part))
-                if run.link is not None:
-                    _link(native, run.link)
+        *ended, last = run.text.split("\n")
+        for part in ended:
+            _add_part(paragraph, replace(run, text=part))
+            paragraph.add_line_break()
+        if run.gap:
+            _add_part(paragraph, replace(run, text=last[:-1]))
+            spacing = run.spacing + run.gap
+            _add_part(paragraph, replace(run, text=last[-1:], spacing=spacing))
+        else:
+            _add_part(paragraph, replace(run, text=last))
+
+
+def _add_part(paragraph: Any, run: InkRun) -> None:
+    """A part of a run without a line feed as a native run; none when it is empty."""
+    if run.text:
+        native = _add_run(paragraph, run)
+        if run.link is not None:
+            _link(native, run.link)
 
 
 def _emptied_frame(shape: Any) -> Any:
