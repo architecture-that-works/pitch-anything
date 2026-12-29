@@ -27,10 +27,10 @@ from src.powerpoint.export import DRAWINGS
 from src.powerpoint.look import look_of
 from src.powerpoint.reading import (
     PageReader,
-    PageReadError,
     PageReading,
     parse_reading,
 )
+from src.powerpoint.reading_fields import PageReadError
 from src.styles.contract import TEXT_ROLES
 from src.styles.registry import load_styles
 from src.styles.tokens import resolve_tokens
