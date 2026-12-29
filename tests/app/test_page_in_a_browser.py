@@ -32,7 +32,8 @@ RESULT = re.compile(r'<pre id="page-probe">([^<]*)</pre>')
 
 def catalog(folder: Path, *ahead: dict[str, Any]) -> str:
     """The catalog built in ``folder``: one slide per layout from its example, in layout-name
-    order, after the slides ``ahead``, with the journey example's stations and the demo's poster beside the deck."""
+    order, after the slides ``ahead``, with the journey example's stations and the demo's poster
+    beside the deck."""
     slides = [
         slide
         for name in sorted(load_layouts(FileSystem()))
@@ -139,8 +140,11 @@ def read_in_a_window(chrome: Path, page: str, *flags: str) -> tuple[Any, str]:
         )
         raw = service.result(0)
     assert raw is not None, done.stderr
-    # Rounded: another place in the window moves a sum of pixels by a floating-point hair.
-    return json.loads(raw, parse_float=lambda n: round(float(n), 6)), done.stdout
+    # Another place in the window moves a sum of pixels by a floating-point hair. Rounded to
+    # 1/1024: the browser lays out in 1/64 pixel, which then never falls between two values.
+    return json.loads(
+        raw, parse_float=lambda n: round(float(n) * 1024) / 1024
+    ), done.stdout
 
 
 def test_the_catalog_reads_the_same_in_a_small_window_with_motion_on(
