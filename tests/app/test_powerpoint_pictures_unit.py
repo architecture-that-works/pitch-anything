@@ -20,10 +20,10 @@ from src.deck.layouts import load_layouts, models
 from src.deck.loader import to_deck
 from src.deck.structure import DeckError
 from src.files import FileSystem
-from src.powerpoint.canvas import Crop
 from src.powerpoint.from_page import draw_reading
+from src.powerpoint.picture_format import Crop
 from src.powerpoint.pictures import read_stored, shown_as_stored, slide_pictures
-from src.powerpoint.reading import (
+from src.powerpoint.reading_items import (
     Item,
     MarkItem,
     PageReading,

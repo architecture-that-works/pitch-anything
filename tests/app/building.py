@@ -19,7 +19,7 @@ from src.deck.loader import read_deck
 from src.deck.structure import Deck
 from src.deck.uses import resolve_uses
 from src.files import FileSystem
-from src.powerpoint.reading import (
+from src.powerpoint.reading_items import (
     PageReading,
     Place,
     Run,

@@ -9,10 +9,10 @@ from pathlib import Path
 from src.deck.emphasis import plain
 from src.deck.structure import Deck, DeckError, SlideBase
 from src.files import Reader
-from src.powerpoint.canvas import Crop, Raster, is_picture
 from src.powerpoint.export import picture_names
-from src.powerpoint.reading import MarkItem, PageReading, PictureItem
+from src.powerpoint.picture_format import Crop, Raster, is_picture
 from src.powerpoint.reading_fields import malformed
+from src.powerpoint.reading_items import MarkItem, PageReading, PictureItem
 
 # What a mark slot shows, for a reader who cannot see it.
 _KINDS = {"primary": "logo", "secondary": "second logo", "emblem": "emblem"}

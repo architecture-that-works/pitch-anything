@@ -23,19 +23,19 @@ from src.cli import main
 from src.config import Settings
 from src.deck.structure import Deck
 from src.files import FileSystem
-from src.powerpoint.canvas import Crop
 from src.powerpoint.export import DRAWINGS, FROM_PAGE
 from src.powerpoint.look import look_of
-from src.powerpoint.reading import (
+from src.powerpoint.picture_format import Crop
+from src.powerpoint.reading import parse_reading
+from src.powerpoint.reading_fields import PageReadError
+from src.powerpoint.reading_items import (
     Item,
     MarkItem,
     PageReader,
     PageReading,
     PictureItem,
     Place,
-    parse_reading,
 )
-from src.powerpoint.reading_fields import PageReadError
 from src.styles.contract import TEXT_ROLES
 from src.styles.registry import load_styles
 from src.styles.tokens import resolve_tokens

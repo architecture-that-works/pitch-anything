@@ -1,14 +1,16 @@
-"""The general drawing: a page reading (src/powerpoint/reading.py) written as native PowerPoint
-items at the places the page has them, each over the one before it. It knows no layout, names no
-colour or font of its own and decides nothing about the look: that was read. Pure."""
+"""The general drawing: a page reading (src/powerpoint/reading_items.py) written as native
+PowerPoint items at the places the page has them, each over the one before it. It knows no
+layout, names no colour or font of its own and decides nothing about the look: that was read.
+Pure."""
 
 import math
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
 
-from src.powerpoint.canvas import SLIDE_WIDTH, Box, Canvas, Document, Form, Raster
+from src.powerpoint.canvas import SLIDE_WIDTH, Box, Canvas, Document, Form
 from src.powerpoint.export import Drawn
-from src.powerpoint.reading import (
+from src.powerpoint.picture_format import Raster
+from src.powerpoint.reading_items import (
     HEIGHT,
     SIDES,
     WIDTH,

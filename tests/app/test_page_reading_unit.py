@@ -18,10 +18,11 @@ from pptx.util import Pt
 from test_powerpoint import notes_of
 from test_powerpoint_unit import fill_of, named, png
 
-from src.powerpoint.canvas import Crop, Raster
 from src.powerpoint.from_page import draw_reading
-from src.powerpoint.reading import MarkItem, PictureItem, parse_reading
+from src.powerpoint.picture_format import Crop, Raster
+from src.powerpoint.reading import parse_reading
 from src.powerpoint.reading_fields import PageReadError
+from src.powerpoint.reading_items import MarkItem, PictureItem
 
 pytestmark = pytest.mark.unit
 

@@ -14,13 +14,13 @@ from src.browser.capture import capture
 from src.files import FileSystem
 from src.html.reading_copy import load_reading_script, reading_copy
 from src.powerpoint.from_page import draw_reading
-from src.powerpoint.reading import (
+from src.powerpoint.reading import parse_reading
+from src.powerpoint.reading_items import (
     Item,
     PageReading,
     PathItem,
     ShapeItem,
     TextBlock,
-    parse_reading,
 )
 from tests.app.building import build_deck, changed, example, installed_browser
 
