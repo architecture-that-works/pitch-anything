@@ -28,8 +28,9 @@ from src.deck.uses import resolve_and_check
 from src.files import Files
 from src.powerpoint.export import Drawn, export, reads_page
 from src.powerpoint.from_page import draw_reading
-from src.powerpoint.pictures import slide_pictures
-from src.powerpoint.reading import PageReader, PageReadError
+from src.powerpoint.pictures import read_stored, slide_pictures
+from src.powerpoint.reading import PageReader
+from src.powerpoint.reading_fields import PageReadError
 from src.styles.contract import StyleError, StyleRegistry
 from src.styles.packs import load_registry
 from src.styles.tokens import resolve_tokens
@@ -113,7 +114,8 @@ def _draw(
     if reads_page(deck):
         reading = handed.page_reader(deck, style)
         family, _ = styles.family_of(style)
-        pictures = slide_pictures(handed.files, path, deck, reading, family.source)
+        stored = read_stored(handed.files, path, deck, reading)
+        pictures = slide_pictures(path.name, deck, reading, stored, family.source)
         return draw_reading(reading, [slide.notes for slide in deck.slides], pictures)
     return export(handed.files, path, deck, resolve_tokens(styles.get(style)))
 

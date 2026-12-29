@@ -139,9 +139,9 @@ def fake_page_reader(deck: Deck, style: str) -> PageReading:
         tuple(
             SlideReading(
                 Gradient(("#ffffff",), 180),
-                (),
                 (
                     TextBlock(
+                        "Title",
                         Place(100, 100, 1000, 100),
                         "left",
                         50,

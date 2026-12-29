@@ -3,17 +3,21 @@ a text block read from the page is (``Block``). Both share one frame: no inset, 
 box, anchored at its top and never auto-fitted, so PowerPoint never shrinks a text."""
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Literal
 
 from pptx.dml.color import RGBColor
 from pptx.enum.text import MSO_ANCHOR, MSO_AUTO_SIZE, PP_ALIGN
+from pptx.oxml.ns import qn
 from pptx.util import Emu, Pt
 
 from src.deck.emphasis import Span
 
 Align = Literal["left", "center", "right"]
 _ALIGN = {"left": PP_ALIGN.LEFT, "center": PP_ALIGN.CENTER, "right": PP_ALIGN.RIGHT}
+# The Office extension that lets a link keep its run's colour instead of the theme's.
+_LINK_COLOUR_URI = "{A12FA001-AC4F-418D-AE19-62706E023703}"
+_LINK_COLOUR_NS = "http://schemas.microsoft.com/office/drawing/2018/hyperlinkcolor"
 
 
 @dataclass(frozen=True)
@@ -32,7 +36,8 @@ class Ink:
 @dataclass(frozen=True)
 class InkRun:
     """One run of a block: its text and how it is set, size and letter spacing in points.
-    ``caps`` shows it in capitals and keeps the text as written."""
+    ``caps`` shows it in capitals and keeps the text as written; a line feed in the text is a
+    line break; ``link`` makes it a hyperlink in the run's own colour."""
 
     text: str
     font: str
@@ -41,6 +46,9 @@ class InkRun:
     colour: str
     spacing: float = 0
     caps: bool = False
+    italic: bool = False
+    opacity: float = 1
+    link: str | None = None
 
 
 @dataclass(frozen=True)
@@ -54,6 +62,20 @@ class Block:
 
 def rgb(colour: str) -> RGBColor:
     return RGBColor.from_string(colour.lstrip("#").upper())
+
+
+def add_child(parent: Any, tag: str, **attributes: str) -> Any:
+    """A new last child of an XML element, for what python-pptx has no property for."""
+    child = parent.makeelement(qn(tag), attributes)
+    parent.append(child)
+    return child
+
+
+def set_colour(native: Any, colour: str, opacity: float) -> None:
+    """Set a python-pptx colour, which has no property for transparency."""
+    native.rgb = rgb(colour)
+    if opacity < 1:
+        add_child(native._color._xClr, "a:alpha", val=str(round(opacity * 100_000)))
 
 
 def set_text(shape: object, spans: Sequence[Span], ink: Ink, link: str | None) -> None:
@@ -80,7 +102,13 @@ def set_block(shape: object, block: Block) -> None:
     paragraph.alignment = _ALIGN[block.align]
     paragraph.line_spacing = Pt(block.line_height)
     for run in block.runs:
-        _add_run(paragraph, run)
+        for n, part in enumerate(run.text.split("\n")):
+            if n:
+                paragraph.add_line_break()
+            if part:
+                native = _add_run(paragraph, replace(run, text=part))
+                if run.link is not None:
+                    _link(native, run.link)
 
 
 def _emptied_frame(shape: Any) -> Any:
@@ -102,7 +130,9 @@ def _add_run(paragraph: Any, ink: InkRun) -> Any:
     font.name = ink.font
     font.size = Pt(ink.size)
     font.bold = ink.bold
-    font.color.rgb = rgb(ink.colour)
+    if ink.italic:
+        font.italic = True
+    set_colour(font.color, ink.colour, ink.opacity)
     # python-pptx has no property for these two; spc is in hundredths of a point.
     properties = run._r.get_or_add_rPr()
     if ink.spacing:
@@ -110,6 +140,15 @@ def _add_run(paragraph: Any, ink: InkRun) -> Any:
     if ink.caps:
         properties.set("cap", "all")
     return run
+
+
+def _link(run: Any, address: str) -> None:
+    run.hyperlink.address = address
+    click = run._r.rPr.find(qn("a:hlinkClick"))
+    extension = add_child(add_child(click, "a:extLst"), "a:ext", uri=_LINK_COLOUR_URI)
+    tag = f"{{{_LINK_COLOUR_NS}}}hlinkClr"
+    names = {"ahyp": _LINK_COLOUR_NS}
+    extension.append(extension.makeelement(tag, {"val": "tx"}, names))
 
 
 def _lines(spans: Sequence[Span]) -> list[list[Span]]:
