@@ -5,7 +5,7 @@
     .kinds p { margin: 0; font: 400 20px/30px var(--font-body); }
     .kinds .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
     .kinds .numbered { counter-increment: kind 7; }
-    .kinds .numbered::before { content: counter(kind, decimal-leading-zero) ". "; color: var(--accent); }
+    .kinds .numbered::before { content: counter(kind, decimal-leading-zero) ". "; color: var(--accent); margin-right: 5px; }
     .kinds .ruled::after { content: ""; position: absolute; left: 10px; top: 400px; width: 100px; border-top: 4px dashed var(--accent); }
     .kinds .box { position: absolute; left: 600px; width: 100px; height: 100px; background: var(--accent); }
     .kinds svg { position: absolute; left: 1000px; top: 100px; width: 200px; height: 200px; fill: none; stroke: var(--accent); stroke-width: 2; }
@@ -20,7 +20,9 @@
     strong</strong></p>
   <p class="kept" style="white-space: pre-wrap">One
   two</p>
-  <p class="broken">One<br>two</p>
+  <p class="broken"><em style="margin-right: 6px">One</em><br>two</p>
+  <p class="apart"><em style="margin-right: 6px">For</em> reads<i style="margin-left: 2px"><b style="margin-left: 3px">and</b></i></p>
+  <p class="parted">One<i style="margin: 0 4px 0 3px"></i><s style="display: none"><b style="margin: 0 9px">gone</b></s>two</p>
   <ul style="margin: 0"><li class="entry">Listed</li></ul>
   <p class="ruled">Ruled</p>
   <p class="linked"><a href="https://example.org/">Linked</a></p>

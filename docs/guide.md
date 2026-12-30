@@ -263,8 +263,9 @@ at 11pt`). Shorten that text; it is never shrunk further or cut off. The sizes a
   again;
 - the default browser does not answer within 30 seconds: run it again and leave the tab open, or
   install one of the three;
-- the installed browser does not start, or does not answer within 30 seconds: run it again, or
-  update or repair that browser. The default browser is not tried then;
+- the installed browser does not start, closes before it answers, or does not answer within 30
+  seconds: check that it opens and run it again, or update or repair that browser. The default
+  browser is not tried then;
 - a text lies outside its slide on the page: shorten that text.
 
 ## Check a PowerPoint file before it is sent

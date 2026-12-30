@@ -33,6 +33,10 @@ class BrowserStartError(CaptureError):
     """The browser found does not start."""
 
 
+class BrowserClosedError(CaptureError):
+    """The browser ended before the page posted anything."""
+
+
 class NoAnswerError(CaptureError):
     """The page posted nothing in time."""
 
@@ -55,8 +59,8 @@ _INSTALL = f"install {', '.join(_OTHERS)} or {_LAST}"
 def capture(page: str, machine: Machine = _REAL, limit: float = LIMIT) -> bytes:
     """What the script of ``page`` (HTML) posts to its own address, as posted. The default
     browser is opened only when none of ``BROWSERS`` is installed. CaptureError when the page
-    cannot be served, no browser can be opened, the one found does not start or nothing comes
-    within ``limit`` seconds."""
+    cannot be served, no browser can be opened, the one found does not start or closes before
+    anything comes, or nothing comes within ``limit`` seconds."""
     browser = machine.find()
     try:
         serving = machine.serve(page)
@@ -75,13 +79,19 @@ def _from_installed(
     browser: Path, service: Service, machine: Machine, limit: float
 ) -> bytes:
     try:
-        with machine.start(browser, service.address):
-            result = service.result(limit)
+        with machine.start(browser, service.address) as ended:
+            result = service.result(limit, ended)
+            # Asked here: leaving the context ends the browser.
+            closed = result is None and ended()
     except OSError as err:
         raise BrowserStartError(
             f"{browser} could not be started ({err.strerror or err}); update or repair it "
             "and run this again"
         ) from err
+    if closed:
+        raise BrowserClosedError(
+            f"{browser} closed before it answered; check that it opens, then run this again"
+        )
     if result is None:
         raise NoAnswerError(
             f"{browser} did not answer within {limit:g} seconds; run this again, or update "
@@ -96,11 +106,10 @@ def _from_default(service: Service, machine: Machine, limit: float) -> bytes:
     def open_page() -> None:
         if not machine.open_default(service.address):
             refused.set()
-            service.finish()
 
     # In a thread of its own: a text browser holds its caller until the person leaves it.
     threading.Thread(target=open_page, daemon=True).start()
-    result = service.result(limit)
+    result = service.result(limit, refused.is_set)
     if result is not None:
         return result
     if refused.is_set():
