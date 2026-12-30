@@ -35,7 +35,19 @@
     <path class="quadratic" d="m 0 0 q 30 60 60 0 t 20 0"></path>
     <path class="smooth" d="M 0 0 C 0 10 10 10 10 0 s 10 -10 10 0 h 10 v 10"></path>
     <path class="arc" d="M 0 50 A 50 50 0 0 1 100 50 Z" style="fill: var(--accent)"></path>
+    <path class="computed" d="m 10 10 h 20 v 10 l 10 -5 c 0 10 10 10 10 0 s 10 -10 10 0 q 5 10 10 0 t 10 0 a 10 5 0 0 1 10 5 z l 5 30 m 5 5 l 5 5"></path>
+    <path class="written" d="m 10 10 h 20 v 10 l 10 -5 c 0 10 10 10 10 0 s 10 -10 10 0 q 5 10 10 0 t 10 0 a 10 5 0 0 1 10 5 z l 5 30 m 5 5 l 5 5"></path>
     <line class="level" x1="0" y1="90" x2="100" y2="90" stroke-dasharray="1 3" vector-effect="non-scaling-stroke"></line>
     <circle class="round" cx="50" cy="50" r="10"></circle>
   </svg>
+  <script>
+    // Chrome computes path data absolute; Firefox keeps the author's relative commands. The path
+    // "written" gives the reading script its data as Firefox does.
+    const computed = window.getComputedStyle;
+    window.getComputedStyle = (el, pseudo) => {
+      const css = computed(el, pseudo);
+      if (!el.matches('path.written')) return css;
+      return new Proxy(css, { get: (of, name) => (name === 'd' ? `path("${el.getAttribute('d')}")` : of[name]) });
+    };
+  </script>
 </div>

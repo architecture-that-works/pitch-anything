@@ -91,10 +91,12 @@ reports, and splits them over two streams:
   brand pack or setting that does not load, an existing output file, a file that cannot be read or
   imported, a page that `pptx` cannot read in a browser, and wrong usage.
 
-`pptx` reads a deck of covers only from its rendered page, in an installed Chrome, Edge or
-Chromium. With none of them installed, a browser that closes before it answers, or no answer from
-it within 30 seconds, it writes nothing, prints one line on stderr saying what to do and exits `1`.
-Every other deck, and every other verb, needs no browser.
+`pptx` reads a deck of covers only from its rendered page, so it needs a browser: the installed
+Chrome, Edge or Chromium first, and only with none of them installed a tab in the default
+browser. When the page cannot be served on this machine, no browser can be opened, the installed
+one does not start or closes before it answers, or the one used does not answer within 30 seconds,
+it writes nothing, prints one line on stderr saying what to do and exits `1`. Every other deck, and
+every other verb, needs no browser.
 
 The exit code says how it ended:
 

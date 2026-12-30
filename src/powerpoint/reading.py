@@ -4,7 +4,6 @@ front, their places and sizes in page pixels on a slide of 1600×900. An opacity
 page's transparency of the item and of all it lies in is already in it. It comes from outside
 this process, so ``parse_reading`` takes it apart strictly. Pure."""
 
-import json
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
@@ -128,11 +127,7 @@ _SHARE = (0, 1)
 def parse_reading(raw: bytes, slides: int) -> PageReading:
     """The reading in ``raw`` of a deck of ``slides`` slides; PageReadError naming the first
     thing wrong with it."""
-    try:
-        data = json.loads(raw)
-    except (ValueError, RecursionError) as err:
-        raise read.malformed("it is not JSON") from err
-    page = read.keys(data, "the page", {"width", "height", "slides"})
+    page = read.keys(read.posted(raw), "the page", {"width", "height", "slides"})
     if (page["width"], page["height"]) != (WIDTH, HEIGHT):
         raise read.malformed(f"it was not read at {WIDTH}×{HEIGHT}")
     shown = read.items(page["slides"], "slides")

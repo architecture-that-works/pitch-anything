@@ -177,6 +177,26 @@ def test_a_reading_that_is_no_json_is_refused(raw: bytes) -> None:
         parse_reading(raw, 2)
 
 
+# What the reading script posts when it fails, and the reason the line quotes.
+FAILED = {
+    "a reason": ("Error: a background of none", "stopped with 'Error: a background of none'"),
+    "over two lines": ("Error: one\n  two", "stopped with 'Error: one two'"),
+    "a long one": ("x" * 5000, f"stopped with '{'x' * 200}'"),
+    "one that is no text": (None, "the page has missing or unknown keys"),
+}  # fmt: skip
+
+
+@pytest.mark.parametrize(("error", "quoted"), FAILED.values(), ids=FAILED)
+def test_a_reading_script_that_failed_is_refused_with_its_own_reason(
+    error: str | None, quoted: str
+) -> None:
+    with pytest.raises(PageReadError) as refused:
+        parse_reading(json.dumps({"error": error}).encode(), 2)
+
+    assert quoted in str(refused.value)
+    assert len(str(refused.value).splitlines()) == 1
+
+
 def written(reading: dict[str, Any], *notes: str | None) -> Any:
     raw = json.dumps(reading).encode()
     drawn = draw_reading(parse_reading(raw, len(notes)), notes)

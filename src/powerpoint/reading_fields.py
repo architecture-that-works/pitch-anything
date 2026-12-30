@@ -1,6 +1,7 @@
-"""The fields of a page's reading (src/powerpoint/reading.py) taken out one by one: each function
-returns the value it names, or raises PageReadError naming the field and what is wrong. Pure."""
+"""A page's reading (src/powerpoint/reading.py) decoded, and its fields taken out one by one: each
+function returns the value it names, or raises PageReadError naming the field and what is wrong. Pure."""
 
+import json
 import re
 from collections.abc import Callable, Collection
 from typing import Any
@@ -23,6 +24,20 @@ def malformed(problem: str) -> PageReadError:
         f"the page's reading cannot be used: {problem}; run this again, and report it if "
         "it happens twice"
     )
+
+
+def posted(raw: bytes) -> Any:
+    """The JSON in ``raw``; PageReadError quoting the reading script's own reason when it posts
+    that it failed (src/html/page_reading.js)."""
+    try:
+        data = json.loads(raw)
+    except (ValueError, RecursionError) as err:
+        raise malformed("it is not JSON") from err
+    match data:
+        case {"error": str(reason)} if len(data) == 1:
+            shown = " ".join(reason.split())[:200]
+            raise malformed(f"its script stopped with {shown!r}")
+    return data
 
 
 def keys(data: Any, at: str, known: set[str]) -> dict[str, Any]:
