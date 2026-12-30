@@ -21,13 +21,13 @@ fields:
 {% set v = s.visual %}<div class="split{% if s.flip %} flip{% endif %}{% if not v %} solo{% endif %}">
   <div class="split-text">
 {% set title_role = "heading" %}{% include "_heading" %}{% if s.bullets %}    <ul class="split-list">
-{% for b in s.bullets %}      <li>{{ b }}</li>
+{% for b in s.bullets %}      <li><span class="split-bullet">•</span>{{ b }}</li>
 {% endfor %}    </ul>
 {% endif %}  </div>
 {% if v %}  <div class="split-visual">
 {% if v.kind == "code" %}    <pre class="split-code term"><code>{{ v.code or "" }}</code></pre>
 {% if v.caption %}    <p class="split-caption">{{ v.caption }}</p>
-{% endif %}{% elif v.kind == "image" %}    <img class="split-image" alt="" src="{{ m.picture }}">
+{% endif %}{% elif v.kind == "image" %}    <img class="split-image" data-picture="visual.src" alt="" src="{{ m.picture }}">
 {% if v.caption %}    <p class="split-caption">{{ v.caption }}</p>
 {% endif %}{% else %}    <p class="split-stat">{{ v.value or "" }}{{ v.suffix or "" }}</p>
 {% if v.label %}    <p class="split-caption">{{ v.label }}</p>
@@ -37,8 +37,9 @@ fields:
 .split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: calc(5 * var(--u)); align-items: center; }
 .split.solo { grid-template-columns: minmax(0, 1fr); }
 .split.flip .split-text { order: 2; }
-.split-list { margin: 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: 0.5em; font-size: var(--t-body); line-height: 1.4; color: var(--muted); }
-.split-list li::marker { color: var(--accent); }
+.split-list { list-style: none; margin: 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: 0.5em; font-size: var(--t-body); line-height: 1.4; color: var(--muted); }
+.split-list li { position: relative; }
+.split-bullet { position: absolute; left: -1em; color: var(--accent); }
 .split-visual { display: flex; flex-direction: column; gap: 0.8em; }
 .split-code { background: var(--surface); color: var(--text); border: 1px solid var(--track); border-radius: 6px; padding: 1.4em 1.6em; margin: 0; font: var(--t-code)/1.55 var(--font-mono); white-space: pre-wrap; overflow: hidden; }
 .split-image { display: block; max-width: 100%; max-height: calc(33.75 * var(--u)); object-fit: contain; border-radius: 6px; }

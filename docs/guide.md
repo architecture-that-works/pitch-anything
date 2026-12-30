@@ -230,7 +230,7 @@ by hand. Where it writes is in [Retrieve](interface.md#retrieve); the `build/` f
 created if it is missing. An existing file is never overwritten, since it may hold your edits
 made in PowerPoint. Without `--style` it uses the style the build starts in (`meta.style`, then
 `start_style`, then the default; see [Switch styles](#switch-styles)), and a style of a pack in
-`brand_packs` may be named. The marks and the signature line are not drawn in the file yet. Each title sits in the slide's title placeholder, every text is a live text box, every
+`brand_packs` may be named. The signature line is not drawn in the file yet, and a brand pack's marks only in a deck of covers (below). Each title sits in the slide's title placeholder, every text is a live text box, every
 shape is a native shape, and `notes` become the speaker notes. A shape is named after its field
 (`Title`, `Kicker`, `Card 2 body`), and the names are the same in every style. The file names
 each style's Office font (`--font-display-fallback`, `--font-body-fallback`,
@@ -244,12 +244,27 @@ opens the deck's rendered page in a browser on your machine and writes what the 
 the file has the page's sizes, places and line breaks. It uses the first installed of Chrome,
 Edge and Chromium, without a window and with a temporary profile. With none of them installed it
 opens a tab in your default browser; leave that tab open until it says `You can close this tab.`
-The page is served on your own machine only. There the shapes other than `Title` are named by kind and
-order (`Text 1`, `Box 1`). A deck that uses any other layout needs no browser.
+The page is served on your own machine only. There a shape other than `Title` is named after its
+part of the layout (`Kicker`), a mark after its slot (`Primary`, `Emblem`) and a picture after its
+field (`Poster`, `Visual src`). A deck that uses any other layout needs no browser.
 
-The slide is filled from `--bg-gradient` alone, a flat colour in every built-in style. The
-backdrop the page draws behind a slide (the grid, the glow, the deeper field, the beam, the
-vignette and the grain) is not drawn in the file.
+Three things of the page are written as pictures this way, and nothing else is:
+
+- **The deck's own pictures**, at their place and with the page's crop. A PNG, JPEG, GIF or BMP
+  keeps its file; the browser turns an SVG, a WebP or a photo stored on its side into a PNG, so
+  there is no empty frame and no notice. The alternative text is the caption, or else the slide's
+  title. No layout with a picture is made this way yet, so `demo` and `split` still follow the
+  rule above.
+- **A brand pack's marks** that the page shows, the logo and the emblem, each a picture of its own
+  whose alternative text is the pack's name and the kind (`fernhollow-studio logo`).
+- **The backdrop**, when the style paints one behind the slide: the grid, the glow, the deeper
+  field, the beam, the vignette and the grain become the slide's background picture, together with
+  `--bg-gradient`. It cannot be selected on the slide. A slide without painted layers keeps a
+  native colour or gradient. Such a picture is a JPEG of 1920×1080,
+  stored once per kind of backdrop.
+
+In every other deck the slide is filled from `--bg-gradient` alone, a flat colour in every built-in
+style, without the backdrop.
 
 The command refuses, as [When it fails](interface.md#when-it-fails) describes, when the output
 exists, the style is unknown, the deck has findings, a layout has no PowerPoint drawing, or a text does not
@@ -269,6 +284,8 @@ A deck of covers only is also refused when:
 - the installed browser does not start, closes before it answers, or does not answer within 30
   seconds: check that it opens and run it again, or update or repair that browser. The default
   browser is not tried then;
+- the browser cannot decode a mark (`fernhollow-studio: marks.primary is not a picture`): replace
+  that file;
 - the page does not show a text whole, in the style you export: shorten that text.
 
 Every text the page does not show whole gets a line, and nothing is written:
@@ -668,7 +685,11 @@ Copy a small one to start from, such as `src/layouts/statement/`.
 2. The markup, a Jinja template. It reads the slide as `s`, the deck as `deck`, a demo slide's
    media as `m` and the brand mark slots as `marks`. `{% include "_heading" %}` draws the
    shared kicker and title (`src/layouts/_heading.html`; a file starting with `_` beside the
-   folders is a partial, not a layout).
+   folders is a partial, not a layout). It marks the title with `data-slide-title`; a layout
+   with its own title element puts that attribute on it, once per slide and only when the slide
+   has a title, so that a script finds the title without knowing the layout. A list's bullets
+   and numbers are elements holding their character, never a list marker, a CSS counter or
+   generated `content`. Decoration without text is an `aria-hidden` element.
 3. One `<style>` block with the layout's own CSS. Colour and type come from the style tokens
    only (`var(--accent)`), never a raw colour (ADR-005). A slide is a 16:9 box that scales with
    the window: every font size is a text role, `var(--t-<role>)` for a role of `TEXT_ROLES` in

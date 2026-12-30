@@ -23,7 +23,7 @@ fields:
         <span class="issuetree-link" aria-hidden="true"></span>
         <p class="issuetree-node">{{ b.name }}</p>
 {% if b.leaves %}        <ul class="issuetree-leaves">
-{% for leaf in b.leaves %}          <li><span class="issuetree-dash" aria-hidden="true">– </span>{{ leaf }}</li>
+{% for leaf in b.leaves %}          <li><span class="issuetree-dash">– </span>{{ leaf }}</li>
 {% endfor %}        </ul>
 {% endif %}      </li>
 {% endfor %}    </ul>

@@ -12,7 +12,8 @@ line each to stderr, writes nothing and exits 1.
 A deck whose layouts are all drawn from the page (src/powerpoint/export.py, FROM_PAGE) goes
 through the page reader the command line hands in, after every refusal above that needs no
 drawing; a page that cannot be read (no browser can be opened, the one used does not start or
-answer in time, a malformed reading) is one more such line. After the summary, one line per slide
+answer in time, a malformed reading) is one more such line, and so is a picture or brand mark
+the browser cannot decode (src/powerpoint/pictures.py). After the summary, one line per slide
 counts the closed panels that are not in the file."""
 
 import argparse
@@ -28,8 +29,9 @@ from src.deck.structure import Deck, DeckError, SlideBase
 from src.deck.uses import resolve_and_check
 from src.files import Files
 from src.powerpoint.export import Drawn, export, export_page, reads_page
-from src.powerpoint.reading import PageReader
+from src.powerpoint.pictures import read_stored, slide_pictures
 from src.powerpoint.reading_fields import PageReadError
+from src.powerpoint.reading_items import PageReader
 from src.styles.contract import StyleError, StyleRegistry
 from src.styles.packs import load_registry
 from src.styles.tokens import resolve_tokens
@@ -114,7 +116,11 @@ def _draw(
 ) -> Drawn:
     """The checked deck drawn in ``style``, from its page or by each layout's drawing."""
     if reads_page(deck):
-        return export_page(deck, handed.page_reader(deck, style))
+        reading = handed.page_reader(deck, style)
+        family, _ = styles.family_of(style)
+        stored = read_stored(handed.files, path, deck, reading)
+        pictures = slide_pictures(path.name, deck, reading, stored, family.source)
+        return export_page(deck, reading, pictures)
     return export(handed.files, path, deck, resolve_tokens(styles.get(style)))
 
 

@@ -39,8 +39,11 @@ def test_the_page_marks_emphasis_without_asterisks_and_escapes_the_rest() -> Non
     ) in closing
     assert "<b>" not in closing
     assert 'data-title="&lt;b&gt;Bold&lt;/b&gt; is text and this is not"' in closing
-    assert "<h2>A <em>new</em> part</h2>" in chapter
+    assert "<h2 data-slide-title>A <em>new</em> part</h2>" in chapter
     assert 'data-title="A new part"' in chapter
-    assert "<blockquote>It was <em>finally</em> fast.</blockquote>" in quote
+    assert (
+        "<blockquote data-slide-title>It was <em>finally</em> fast.</blockquote>"
+        in quote
+    )
     # A field the layout does not emphasise keeps its asterisks.
     assert '<span class="quote-cite">Alex *Doe*</span>' in quote

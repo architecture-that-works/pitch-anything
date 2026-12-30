@@ -1,9 +1,10 @@
 """``pitch pptx`` (src/powerpoint/command.py, ADR-003) through the command line over files in
 memory: a deck is written as one editable PowerPoint file, at ``-o`` or else at
 ``build/deck.pptx`` beside the deck, and its summary line printed, with one line per slide that
-has closed panels; a text that does not fit, a picture that is not one, a picture or clip that
-cannot be read, a page that cannot be read, an existing file (at ``-o`` or the default path, also
-one saved during the export or by a first run), an unknown style or start_style and a layout without a drawing each write nothing and
+has closed panels; a text that does not fit, a picture or brand mark that is not one, a picture
+or clip that cannot be read, a page that cannot be read, an existing file (at ``-o`` or the
+default path, also one saved during the export or by a first run), an unknown style or
+start_style and a layout without a drawing each write nothing and
 exit 1; and without ``--style`` the export follows meta.style, then the start_style setting,
 then the registry's default, a brand pack's style included. What a drawing decides is in
 ``test_powerpoint_unit.py``; a cover-only deck takes a fake page reader here, and the real one
@@ -24,16 +25,20 @@ from src.cli import main
 from src.config import Settings
 from src.deck.structure import Deck
 from src.files import FileSystem
-from src.powerpoint import export
-from src.powerpoint.export import DRAWINGS
+from src.powerpoint.export import DRAWINGS, FROM_PAGE
 from src.powerpoint.look import look_of
-from src.powerpoint.reading import (
+from src.powerpoint.picture_format import Crop
+from src.powerpoint.reading import parse_reading
+from src.powerpoint.reading_fields import PageReadError
+from src.powerpoint.reading_items import (
+    Item,
+    MarkItem,
     PageReader,
     PageReading,
+    PictureItem,
+    Place,
     UnfitText,
-    parse_reading,
 )
-from src.powerpoint.reading_fields import PageReadError
 from src.styles.contract import TEXT_ROLES
 from src.styles.registry import load_styles
 from src.styles.tokens import resolve_tokens
@@ -135,7 +140,7 @@ def test_a_deck_is_written_as_one_pptx_and_its_summary_printed(
     case: Written, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     # Until every layout is drawn from the page, no layout with panels is.
-    monkeypatch.setattr(export, "FROM_PAGE", frozenset({"cover", "tabs"}))
+    monkeypatch.setattr("src.powerpoint.export.FROM_PAGE", FROM_PAGE | {"tabs"})
     files = FakeFiles({DECK: case.deck})
     args = ["pptx", str(DECK), "--style", "neutral-light", *case.flags]
 
@@ -177,7 +182,8 @@ DRAWN = ", ".join(sorted(set(DRAWINGS) - {"statement"}))
 class Refusal:
     """A refused export: the deck, --style, the start_style setting, the -o path (None: no
     -o), whether a first identical run writes the file, the files beside the deck, the file
-    fake, a layout whose drawing is taken away, the page reader, and the lines on stderr."""
+    fake, a layout whose drawing is taken away, the page reader, the brand packs, the layouts drawn
+    from the page, and the lines on stderr."""
 
     lines: str | list[str]
     deck: str = COVER
@@ -189,6 +195,8 @@ class Refusal:
     fake: type[FakeFiles] = FakeFiles
     undrawn: str | None = None
     reader: PageReader = fake_page_reader
+    packs: tuple[Path, ...] = ()
+    from_page: frozenset[str] = FROM_PAGE
 
 
 def _failing(line: str) -> PageReader:
@@ -208,6 +216,19 @@ def _unread(deck: Deck, style: str) -> PageReading:
     raise AssertionError("the page is not read")
 
 
+def _showing(item: Item) -> PageReader:
+    """A page reader whose first slide shows ``item`` too."""
+
+    def read(deck: Deck, style: str) -> PageReading:
+        first, *rest = fake_page_reader(deck, style).slides
+        return PageReading((replace(first, items=(*first.items, item)), *rest))
+
+    return read
+
+
+SPOT = Place(100, 200, 300, 200)
+UNDECODED = PictureItem("Poster", SPOT, "poster", Crop(), 1, None, decoded=False)
+PACK = PACKS / "fernhollow"
 REFUSALS = {
     "a text outside its slide": Refusal(
         'deck.yaml: slide 1 (cover): "The title" lies outside its slide',
@@ -253,6 +274,19 @@ REFUSALS = {
         "deck.yaml: slide 1 (demo): 'poster' frame.png is not a picture",
         deck=POSTER,
         beside={"frame.png": b"not a picture"},
+    ),
+    "a poster the browser cannot decode": Refusal(
+        "deck.yaml: slide 1 (demo): 'poster' frame.svg is not a picture",
+        deck=POSTER.replace("frame.png", "frame.svg"),
+        beside={"frame.svg": b"not a picture"},
+        reader=_showing(UNDECODED),
+        from_page=frozenset({"demo"}),
+    ),
+    "a brand mark the browser cannot decode": Refusal(
+        "fernhollow-studio: marks.primary is not a picture",
+        style="fernhollow-light",
+        reader=_showing(MarkItem("Primary", SPOT, "primary", 1, None)),
+        packs=(PACK,),
     ),
     "an existing path": Refusal(
         f"{OUT}: already exists; pptx never overwrites a file",
@@ -304,11 +338,12 @@ def test_a_refused_export_writes_nothing_and_says_why(
 ) -> None:
     if case.undrawn is not None:
         monkeypatch.delitem(DRAWINGS, case.undrawn)
+    monkeypatch.setattr("src.powerpoint.export.FROM_PAGE", case.from_page)
     beside = {DECK.parent / k: v for k, v in case.beside.items()}
-    files = case.fake({DECK: case.deck, **beside})
+    files = case.fake({DECK: case.deck, **beside, **pack_files()})
     args = ["pptx", str(DECK), "--style", case.style]
     args += [] if case.out is None else ["-o", str(case.out)]
-    config = Settings(start_style=case.setting)
+    config = Settings(start_style=case.setting, brand_packs=list(case.packs))
     if case.twice:
         assert main(args, files, config, case.reader) == 0
         capsys.readouterr()
@@ -334,7 +369,6 @@ def accent(style: str) -> str:
 
 
 IN_DARK = STATEMENT.replace("{title: Tracer}", "{title: Tracer, style: neutral-dark}")
-PACK = PACKS / "fernhollow"
 # Without --style: the deck, the setting and the --accent-text the kicker is drawn in.
 STYLE_ORDER = {
     "meta.style before the setting": (

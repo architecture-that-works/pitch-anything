@@ -7,14 +7,14 @@ the speaker notes, and a picture is drawn only where the deck supplies one (a ra
 split image).
 Pure but for the reads of the pictures, which go through the Reader."""
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 from src.deck.structure import Deck, DeckError
 from src.files import Reader
-from src.powerpoint.canvas import Document, is_picture
+from src.powerpoint.canvas import Document
 from src.powerpoint.drawings import (
     beside,
     boards,
@@ -28,7 +28,8 @@ from src.powerpoint.drawings import (
 from src.powerpoint.from_page import draw_reading
 from src.powerpoint.look import Look, look_of
 from src.powerpoint.paint import Painter
-from src.powerpoint.reading import PageReading, Problem
+from src.powerpoint.picture_format import Raster, is_picture
+from src.powerpoint.reading_items import PageReading, Problem
 from src.styles.tokens import ResolvedTokens
 
 Drawing = Callable[[Any, Painter], None]
@@ -112,9 +113,12 @@ def export(files: Reader, deck_path: Path, deck: Deck, tokens: ResolvedTokens) -
     return Drawn(drawn.data, drawn.findings, notices)
 
 
-def export_page(deck: Deck, reading: PageReading) -> Drawn:
-    """The checked ``deck`` drawn from the ``reading`` of its page: refused when the page does
-    not show a text whole, one finding each; one notice per slide with closed panels."""
+def export_page(
+    deck: Deck, reading: PageReading, pictures: Sequence[Mapping[str, Raster]]
+) -> Drawn:
+    """The checked ``deck`` drawn from the ``reading`` of its page with each slide's
+    ``pictures`` (pictures.py): refused when the page does not show a text whole, one finding
+    each; one notice per slide with closed panels."""
     slides = [
         (f"slide {n} ({slide.pattern})", read)
         for n, (slide, read) in enumerate(
@@ -133,7 +137,7 @@ def export_page(deck: Deck, reading: PageReading) -> Drawn:
         for where, read in slides
         if (closed := read.closed_panels)
     ]
-    data = draw_reading(reading, [slide.notes for slide in deck.slides])
+    data = draw_reading(reading, [slide.notes for slide in deck.slides], pictures)
     return Drawn(data, [], notices)
 
 

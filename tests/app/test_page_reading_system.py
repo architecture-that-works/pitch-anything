@@ -14,12 +14,13 @@ from src.browser.capture import capture
 from src.files import FileSystem
 from src.html.reading_copy import load_reading_script, reading_copy
 from src.powerpoint.from_page import draw_reading
-from src.powerpoint.reading import (
+from src.powerpoint.reading import parse_reading
+from src.powerpoint.reading_items import (
+    Item,
     PageReading,
     PathItem,
     ShapeItem,
     TextBlock,
-    parse_reading,
 )
 from tests.app.building import build_deck, changed, example, installed_browser
 
@@ -63,7 +64,7 @@ def readings(tmp_path_factory: pytest.TempPathFactory) -> Mapping[str, PageReadi
 @pytest.fixture(scope="module")
 def kinds(
     readings: Mapping[str, PageReading],
-) -> dict[str, TextBlock | ShapeItem | PathItem]:
+) -> dict[str, Item]:
     return {item.name: item for item in readings[STYLES[0]].slides[0].items}
 
 
@@ -294,4 +295,5 @@ def test_every_name_is_the_same_in_two_styles_and_every_slide_is_drawn(
 
     assert light == dark
     for reading in readings.values():
-        assert draw_reading(reading, [None] * len(reading.slides))
+        count = len(reading.slides)
+        assert draw_reading(reading, [None] * count, [{}] * count)
