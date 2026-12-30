@@ -34,6 +34,6 @@ Chosen option: no browser install at this stage — no Playwright, no CDP client
 
 * A test that needs a browser is marked as such and skips with a visible reason when none is found
 * `tests/app/test_page_in_a_browser.py` opens the catalog at 1600×900 with reduced motion and fails on a script error, a wrong slide after `#slide-<n>`, `ArrowRight` or `End`, and a text outside its slide or cut off by its box. Without a browser it skips with its reason; on a GitHub-hosted runner (`RUNNER_ENVIRONMENT=github-hosted`), where every pull request check runs, it fails instead
-* `tests/app/test_page_export_system.py` exports the cover example through an installed browser, under the same rule: it skips with its reason without one and fails on a GitHub-hosted runner
+* `tests/app/test_page_export_system.py` exports one deck, with pictures, a brand mark and a backdrop, through an installed browser, under the same rule: it skips with its reason without one and fails on a GitHub-hosted runner
 * Pull requests touching export or Deck Studio say in Validation whether the browser tests ran locally
 * Revisit when export becomes a core flow or the template offers a browser

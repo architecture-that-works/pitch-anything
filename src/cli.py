@@ -57,12 +57,9 @@ from src.html.reading_copy import load_reading_script, reading_copy
 from src.html.render import load_assets, render
 from src.ingest import command as ingest
 from src.powerpoint import command as pptx
-from src.powerpoint.reading import (
-    PageReader,
-    PageReading,
-    parse_reading,
-)
+from src.powerpoint.reading import parse_reading
 from src.powerpoint.reading_fields import PageReadError
+from src.powerpoint.reading_items import PageReader, PageReading
 from src.preflight import command as preflight
 from src.styles.packs import load_registry
 

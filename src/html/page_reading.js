@@ -1,9 +1,9 @@
 // The reading script: added only to the copy of the page that `pitch pptx` serves to a browser
-// (src/html/reading_copy.py), never to a page `pitch build` writes. It lays every slide out at
-// 1600×900 in the style's Office fallback fonts, reads what the layout draws on it, and posts one
-// JSON reading, checked by src/powerpoint/reading.py, to the page's own address. It needs no
-// browser flag: the window may have any size, and every slide is read whole and still, with
-// reduced motion or without.
+// (src/html/reading_copy.py), after page_rasters.js, never to a page `pitch build` writes. It lays
+// every slide out at 1600×900 in the style's Office fallback fonts, reads what the layout draws on
+// it, and posts one JSON reading, checked by src/powerpoint/reading.py, to the page's own address.
+// It needs no browser flag: the window may have any size, and every slide is read whole and still,
+// with reduced motion or without.
 (() => {
   'use strict';
   const WIDTH = 1600;
@@ -89,8 +89,12 @@
     return (Math.round(degrees * 100) / 100 + 360) % 360;
   }
 
-  // Names. An element's own, from its data-name, class or tag, and those of what it may show
-  // beside its text: all are given out for every element, shown or not, in document order, so
+  // The slot of a brand pack's mark; undefined for any other element.
+  const slotOf = (el) => (el.matches('.mark')
+    ? Array.from(el.classList, (c) => /^mark-(.+)$/.exec(c)?.[1]).find(Boolean) : undefined);
+
+  // Names. An element's own, from its data-name, picture field, mark slot, class or tag,
+  // and those of what it may show beside its text: all are given out for every element, shown or not, in document order, so
   // they are the same in every style.
   function namesOf(slide) {
     const taken = new Set(['Title']);
@@ -101,7 +105,8 @@
       return name;
     };
     const wordsOf = (el) => {
-      const given = el.dataset.name || Array.from(el.classList).find((c) => !STATE.test(c));
+      const given = el.dataset.name || el.dataset.picture?.replace('.', ' ') || slotOf(el) ||
+        Array.from(el.classList).find((c) => !STATE.test(c));
       const text = (given || '').replace(/[-_\s]+/g, ' ').trim() || el.localName;
       return text[0].toUpperCase() + text.slice(1);
     };
@@ -275,6 +280,71 @@
       });
     }
     return shapes;
+  }
+
+  // Pictures. The deck's own, which a layout marks with the field that names them, and the brand
+  // pack's marks: each element with its picture decoded, or null when the browser cannot.
+  async function decodedIn(deck) {
+    const held = new Map();
+    for (const el of deck.querySelectorAll('img[data-picture], .mark')) {
+      const src = el.matches('img') ? el.src
+        : /^url\("(.*)"\)$/.exec(getComputedStyle(el).backgroundImage)?.[1];
+      if (src) held.set(el, await pageRasters.decode(src));
+    }
+    return held;
+  }
+
+  // Where a picture `image` is painted in `box` with the CSS `fit` and `position`: the place of
+  // the part seen, that part as the share cut off each edge, and the size of the whole.
+  function fitted(box, image, fit, position) {
+    const ratios = [box.w / image.naturalWidth, box.h / image.naturalHeight];
+    const scales = {
+      contain: Array(2).fill(Math.min(...ratios)), cover: Array(2).fill(Math.max(...ratios)), fill: ratios,
+    }[fit];
+    if (!scales) throw new Error(`a picture fitted by ${fit}`);
+    const width = image.naturalWidth * scales[0];
+    const height = image.naturalHeight * scales[1];
+    // A percentage is of the room the picture leaves, which is negative when it is cut off.
+    const [left, top] = position.split(' ').map((at, axis) => {
+      const room = axis ? box.h - height : box.w - width;
+      return at.endsWith('%') ? (room * parseFloat(at)) / 100 : parseFloat(at);
+    });
+    const cut = (past, whole) => Math.max(0, past) / whole;
+    const crop = {
+      left: cut(-left, width),
+      top: cut(-top, height),
+      right: cut(left + width - box.w, width),
+      bottom: cut(top + height - box.h, height),
+    };
+    const place = {
+      ...box,
+      x: box.x + left + crop.left * width,
+      y: box.y + top + crop.top * height,
+      w: width * (1 - crop.left - crop.right),
+      h: height * (1 - crop.top - crop.bottom),
+    };
+    return { place, crop, width, height };
+  }
+
+  // One that cannot be decoded has no image; a deck picture is then told with or without a size.
+  function pictureOf(el, name, held, frame) {
+    const css = getComputedStyle(el);
+    const box = boxPlace(el, css, frame);
+    const what = { name, place: box, opacity: opacityOf(el), image: null };
+    const { picture: field } = el.dataset;
+    if (field && !held) {
+      const none = { left: 0, top: 0, right: 0, bottom: 0 };
+      return [{ kind: 'picture', ...what, field, crop: none, decoded: false }];
+    }
+    if (!box.w || !box.h || !painted(el)) return [];
+    if (!held) return [{ kind: 'mark', ...what, slot: slotOf(el) }];
+    const { place, crop, width, height } = field
+      ? fitted(box, held.image, css.objectFit, css.objectPosition)
+      : fitted(box, held.image, css.backgroundSize, css.backgroundPosition);
+    const drawn = () => pageRasters.draw(held.src, held.image, width, height);
+    if (!field) return [{ kind: 'mark', ...what, place, slot: slotOf(el), image: drawn() }];
+    const image = held.stored ? null : drawn();
+    return [{ kind: 'picture', ...what, place, field, crop, decoded: true, image }];
   }
 
   // Lines and curves. An arc as cubic curves, each of a quarter turn at most, from the centre
@@ -594,7 +664,7 @@
     return positioned || context ? { z: ranked ? Number(css.zIndex) : 0, context } : null;
   }
 
-  function itemsOf(slide, frame) {
+  function itemsOf(slide, held, frame) {
     const names = namesOf(slide);
     makeReal(slide, names);
     let titled = false;
@@ -615,7 +685,10 @@
         if (getComputedStyle(el).display === 'none' || el.matches(FURNITURE)) return;
         const flows = isInline(getComputedStyle(el)) || el.matches('svg') ? [] : flowsIn(el);
         const { own: name, box } = names.of(el);
-        (el === root ? own : boxes).push(...shapesOf(el, flows.length ? box : name, names, frame));
+        const behind = el === root ? own : boxes;
+        behind.push(...shapesOf(el, flows.length || held.has(el) ? box : name, names, frame));
+        // A mark is its element's background, a deck picture its content.
+        if (held.has(el)) (el.matches('img') ? content : behind).push(...pictureOf(el, name, held.get(el), frame));
         flows.forEach((flow, n) => content.push(...textOf(el, flow, nameOf(el, n), frame)));
         if (el.matches('svg')) {
           el.querySelectorAll(DRAWN).forEach((drawn) => content.push(...pathOf(drawn, names, frame)));
@@ -643,9 +716,24 @@
     return paint(slide, true, []);
   }
 
-  function read(slide) {
+  const LAYER = ['color', 'image', 'size', 'position', 'repeat'].map((name) => `background-${name}`);
+  // Whether CSS names a colour that is not fully transparent.
+  const inked = (value) => Array.from(value.matchAll(/(?:rgba?|color)\(([^()]*)\)/g))
+    .some(([, parts]) => Number(parts.split(/[,/]/)[parts.includes('/') ? 1 : 3] ?? 1) > 0);
+
+  // The styles of the slide's background and of the backdrop layers the stylesheet paints over it,
+  // to be painted as one image; null when it paints none.
+  function backdrop(slide) {
+    const layers = ['::before', '::after'].map((name) => getComputedStyle(slide, name))
+      .filter((css) => css.content !== 'none' && inked(`${css.backgroundColor} ${css.backgroundImage}`));
+    if (!layers.length) return null;
+    return [getComputedStyle(slide), ...layers].map((css) =>
+      Object.fromEntries([...LAYER, 'opacity'].map((name) => [name, css.getPropertyValue(name)])));
+  }
+
+  function read(slide, held) {
     const frame = slide.getBoundingClientRect();
-    return { background: background(slide), items: itemsOf(slide, frame) };
+    return { background: background(slide), backdrop: backdrop(slide), items: itemsOf(slide, held, frame) };
   }
 
   async function reading() {
@@ -656,16 +744,22 @@
       .map((which) => `[data-made-real~="${which}"]::${which} { content: none !important; }`).join(' ');
     document.head.append(real);
     await document.fonts.ready;
+    const deck = document.getElementById('deck');
+    const held = await decodedIn(deck);
     // Backwards, because the page shows a slide entered from behind with every step revealed.
-    // Nothing waits in between, so no number has started to count when its slide is read.
+    // Nothing waits in between, so no number has started to count when its slide is read: pictures
+    // are decoded before and backdrops painted after.
     press('End');
-    const slides = Array.from(document.querySelectorAll('#deck > .slide')).reverse().map((slide) => {
+    const slides = Array.from(deck.querySelectorAll(':scope > .slide')).reverse().map((slide) => {
       root.setAttribute('data-opening', ''); // no entry motion (deck.css); each key clears it
-      const what = read(slide);
+      const what = read(slide, held);
       press('ArrowLeft');
       return what;
-    });
-    return { width: WIDTH, height: HEIGHT, slides: slides.reverse() };
+    }).reverse();
+    for (const slide of slides) {
+      slide.backdrop &&= await pageRasters.paint(slide.backdrop, WIDTH, HEIGHT);
+    }
+    return { width: WIDTH, height: HEIGHT, images: pageRasters.images, slides };
   }
 
   // Said once the command has the reading: in the default browser the tab is the person's.

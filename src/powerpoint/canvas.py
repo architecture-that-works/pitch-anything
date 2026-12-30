@@ -12,13 +12,13 @@ from pptx import Presentation
 from pptx.enum.dml import MSO_LINE_DASH_STYLE
 from pptx.enum.shapes import MSO_CONNECTOR, MSO_SHAPE
 from pptx.oxml.ns import qn
-from pptx.parts.image import Image
 from pptx.shapes.autoshape import Shape
 from pptx.shapes.connector import Connector
 from pptx.slide import Slide
 from pptx.util import Emu, Pt
 
 from src.deck.emphasis import Span
+from src.powerpoint.picture_format import Raster, set_background_picture, set_raster
 from src.powerpoint.shape_format import (
     Fill,
     Line,
@@ -86,6 +86,11 @@ class Canvas:
     def background(self, gradient: Gradient) -> None:
         """The slide's background: one colour, or a linear gradient of every stop."""
         set_fill(self._slide.background.fill, evenly_spaced(gradient))
+
+    def background_picture(self, data: bytes) -> None:
+        """The slide's background: the raster picture ``data``, stretched over the slide. It is
+        no shape on it."""
+        set_background_picture(self._slide, data)
 
     def title(self, spans: Sequence[Span], box: Box, ink: Ink) -> None:
         """The slide's title placeholder, named ``Title``, holding ``spans``."""
@@ -230,20 +235,21 @@ class Canvas:
         picture.left = Emu(box.x + (box.w - picture.width) // 2)
         picture.top = Emu(box.y + (box.h - picture.height) // 2)
 
+    def placed_picture(self, raster: Raster, box: Box) -> None:
+        """A picture with its alternative text; what its crop leaves fills ``box`` exactly."""
+        picture = self._slide.shapes.add_picture(
+            io.BytesIO(raster.data), Emu(0), Emu(0)
+        )
+        picture.name = raster.name
+        _place(picture, box)
+        picture.rotation = box.rotation
+        set_raster(picture, raster)
+
     def notes(self, text: str) -> None:
         """The slide's speaker notes."""
         frame = self._slide.notes_slide.notes_text_frame
         if frame is not None:
             frame.text = text
-
-
-def is_picture(data: bytes) -> bool:
-    """Whether ``data`` is a raster picture a slide can hold."""
-    try:
-        Image.from_blob(data).size  # noqa: B018 - decoding the header is the check
-    except OSError, SyntaxError, ValueError:
-        return False
-    return True
 
 
 class Document:

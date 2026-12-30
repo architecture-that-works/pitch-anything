@@ -1,15 +1,30 @@
-"""What the rendered page looks like, slide by slide, as its reading script posts it
-(src/html/page_reading.js): one list of items per slide, in the page's paint order from back to
-front, their places and sizes in page pixels on a slide of 1600×900. An opacity is final: the
-page's transparency of the item and of all it lies in is already in it. It comes from outside
-this process, so ``parse_reading`` takes it apart strictly. Pure."""
+"""The check of a page's reading as its script posts it (src/html/page_reading.js). It comes from
+outside this process, so ``parse_reading`` takes it apart strictly, into the items of
+src/powerpoint/reading_items.py. Pure."""
 
+import base64
 from collections.abc import Callable
-from dataclasses import dataclass
+from functools import partial
 from typing import Any
 
-from src.deck.structure import Deck
 from src.powerpoint import reading_fields as read
+from src.powerpoint.picture_format import Crop, is_picture
+from src.powerpoint.reading_items import (
+    HEIGHT,
+    SIDES,
+    TITLE,
+    WIDTH,
+    Item,
+    MarkItem,
+    PageReading,
+    PathItem,
+    PictureItem,
+    Place,
+    Run,
+    ShapeItem,
+    SlideReading,
+    TextBlock,
+)
 from src.powerpoint.shape_format import (
     COMMANDS,
     LINE_STYLES,
@@ -20,101 +35,7 @@ from src.powerpoint.shape_format import (
     Stop,
 )
 from src.powerpoint.text_frame import Align
-from src.styles.contract import Gradient
-
-WIDTH, HEIGHT = 1600, 900
-TITLE = "Title"  # the name of a slide's title, and of nothing else
-
-
-@dataclass(frozen=True)
-class Place:
-    """Where an item is on its slide: its box before it is turned, and the degrees it is
-    turned clockwise about the box's centre."""
-
-    x: float
-    y: float
-    w: float
-    h: float
-    rotation: float = 0
-
-
-@dataclass(frozen=True)
-class Run:
-    """A run of text as the deck writes it; ``caps`` when the page shows it in capitals. A line
-    feed is a break the author wrote and the page keeps, never one the browser made.
-    ``gap`` is the page pixels that CSS margins add between this run and the next on its line."""
-
-    text: str
-    font: str
-    size: float
-    bold: bool
-    colour: str
-    spacing: float
-    caps: bool
-    italic: bool = False
-    opacity: float = 1
-    link: str | None = None
-    gap: float = 0
-
-
-@dataclass(frozen=True)
-class TextBlock:
-    """One paragraph; ``title`` when the layout marks it as the slide's title."""
-
-    name: str
-    place: Place
-    align: Align
-    line_height: float
-    title: bool
-    runs: tuple[Run, ...]
-
-
-# The sides of a border, in the order CSS and ``ShapeItem.border`` have them.
-SIDES = ("top", "right", "bottom", "left")
-
-
-@dataclass(frozen=True)
-class ShapeItem:
-    """A box or an oval; a side without a border is None."""
-
-    name: str
-    place: Place
-    fill: Fill | None
-    border: tuple[Line | None, ...]
-    radius: float
-    oval: bool
-
-
-@dataclass(frozen=True)
-class PathItem:
-    """A line or a curve, its points on the slide; its place is the box around them."""
-
-    name: str
-    place: Place
-    steps: tuple[Step, ...]
-    fill: Fill | None
-    stroke: Line | None
-
-
-Item = TextBlock | ShapeItem | PathItem
-
-
-@dataclass(frozen=True)
-class SlideReading:
-    """What a layout draws on one slide, back to front. A background of one colour has a
-    single stop."""
-
-    background: Gradient
-    items: tuple[Item, ...]
-
-
-@dataclass(frozen=True)
-class PageReading:
-    slides: tuple[SlideReading, ...]
-
-
-# A checked deck and the name of its style, read from its rendered page; or PageReadError.
-PageReader = Callable[[Deck, str], PageReading]
+from src.styles.contract import MARK_SLOTS, Gradient
 
 # The least and most a number may be: past them it is no slide, and PowerPoint has limits too.
 _ANYWHERE = (-100_000, 100_000)
@@ -122,25 +43,32 @@ _SIZE = (0, 100_000)
 _TYPE = (2, 2_000)
 _SPACING = (-1_000, 1_000)
 _SHARE = (0, 1)
+# How the images start: a PNG keeps transparency, a JPEG makes a backdrop small.
+_PNG, _JPEG = b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff"
+_FORMATS = {_PNG: "a PNG", _JPEG: "a JPEG"}
 
 
 def parse_reading(raw: bytes, slides: int) -> PageReading:
     """The reading in ``raw`` of a deck of ``slides`` slides; PageReadError naming the first
     thing wrong with it."""
-    page = read.keys(read.posted(raw), "the page", {"width", "height", "slides"})
+    page = read.keys(
+        read.posted(raw), "the page", {"width", "height", "images", "slides"}
+    )
     if (page["width"], page["height"]) != (WIDTH, HEIGHT):
         raise read.malformed(f"it was not read at {WIDTH}×{HEIGHT}")
     shown = read.items(page["slides"], "slides")
     if len(shown) != slides:
         raise read.malformed(f"it has {len(shown)} of {slides} slides")
-    return PageReading(read.each(_slide, shown, "slide"))
+    images = read.each(_raster, read.items(page["images"], "images"), "image")
+    return PageReading(read.each(partial(_slide, images=images), shown, "slide"))
 
 
-def _slide(data: Any, at: str) -> SlideReading:
-    slide = read.keys(data, at, {"background", "items"})
+def _slide(data: Any, at: str, images: tuple[bytes, ...]) -> SlideReading:
+    slide = read.keys(data, at, {"background", "backdrop", "items"})
     background = read.keys(slide["background"], f"{at} background", {"angle", "stops"})
     stops = read.filled(background["stops"], f"{at} background stops")
-    drawn = read.each(_item, read.items(slide["items"], f"{at} items"), f"{at} item")
+    item_of = partial(_item, images=images)
+    drawn = read.each(item_of, read.items(slide["items"], f"{at} items"), f"{at} item")
     taken: set[str] = set()
     for n, item in enumerate(drawn, 1):
         if item.name in taken:
@@ -154,12 +82,14 @@ def _slide(data: Any, at: str) -> SlideReading:
             read.number(background["angle"], f"{at} background angle", _ANYWHERE),
         ),
         drawn,
+        _image(slide["backdrop"], f"{at} backdrop", images, _JPEG),
     )
 
 
-def _item(data: Any, at: str) -> Item:
+def _item(data: Any, at: str, images: tuple[bytes, ...]) -> Item:
     kind = data.get("kind") if isinstance(data, dict) else None
-    return _KINDS[read.one_of(kind, f"{at} kind", _KINDS)](data, at)
+    kinds = _kinds(images)
+    return kinds[read.one_of(kind, f"{at} kind", kinds)](data, at)
 
 
 def _place(data: Any, at: str) -> Place:
@@ -237,6 +167,64 @@ def _path(data: Any, at: str) -> PathItem:
     )
 
 
+def _picture(data: Any, at: str, images: tuple[bytes, ...]) -> PictureItem:
+    known = _COMMON | {"field", "crop", "opacity", "image", "decoded"}
+    picture = read.keys(data, at, known)
+    edges = read.keys(picture["crop"], f"{at} crop", {"left", "top", "right", "bottom"})
+    crop = Crop(
+        **{k: read.number(v, f"{at} crop {k}", _SHARE) for k, v in edges.items()}
+    )
+    if crop.left + crop.right >= 1 or crop.top + crop.bottom >= 1:
+        raise read.malformed(f"{at} crop leaves nothing")
+    return PictureItem(
+        read.words(picture["name"], f"{at} name"),
+        _place(picture["place"], f"{at} place"),
+        read.words(picture["field"], f"{at} field"),
+        crop,
+        read.number(picture["opacity"], f"{at} opacity", _SHARE),
+        _image(picture["image"], f"{at} image", images),
+        read.flag(picture["decoded"], f"{at} decoded"),
+    )
+
+
+def _mark(data: Any, at: str, images: tuple[bytes, ...]) -> MarkItem:
+    mark = read.keys(data, at, _COMMON | {"slot", "opacity", "image"})
+    return MarkItem(
+        read.words(mark["name"], f"{at} name"),
+        _place(mark["place"], f"{at} place"),
+        read.one_of(mark["slot"], f"{at} slot", MARK_SLOTS),
+        read.number(mark["opacity"], f"{at} opacity", _SHARE),
+        _image(mark["image"], f"{at} image", images),
+    )
+
+
+def _image(
+    data: Any, at: str, images: tuple[bytes, ...], start: bytes = _PNG
+) -> bytes | None:
+    """The one of ``images`` whose position ``data`` is, in the format that begins with
+    ``start``, or None for no image."""
+    if data is None:
+        return None
+    if isinstance(data, bool) or not isinstance(data, int):
+        raise read.malformed(f"{at} is not a position")
+    if not 0 <= data < len(images):
+        raise read.malformed(f"{at} is not one of the {len(images)} images")
+    if not images[data].startswith(start):
+        raise read.malformed(f"{at} is not {_FORMATS[start]}")
+    return images[data]
+
+
+def _raster(data: Any, at: str) -> bytes:
+    """A PNG or a JPEG written in base64."""
+    try:
+        raster = base64.b64decode(read.words(data, at), validate=True)
+    except ValueError as err:
+        raise read.malformed(f"{at} is not base64") from err
+    if not raster.startswith(tuple(_FORMATS)) or not is_picture(raster):
+        raise read.malformed(f"{at} is not {' or '.join(_FORMATS.values())}")
+    return raster
+
+
 def _step(data: Any, at: str) -> Step:
     step = read.keys(data, at, {"command", "points"})
     command: Command = read.one_of(step["command"], f"{at} command", COMMANDS)
@@ -287,9 +275,14 @@ def _line(data: Any, at: str) -> Line | None:
 
 _COMMON = {"kind", "name", "place"}
 _ALIGNS: tuple[Align, ...] = ("left", "center", "right")
-# The one list of item kinds, each with what reads it.
-_KINDS: dict[str, Callable[[Any, str], Item]] = {
-    "text": _text,
-    "shape": _shape,
-    "path": _path,
-}
+
+
+def _kinds(images: tuple[bytes, ...]) -> dict[str, Callable[[Any, str], Item]]:
+    """The one list of item kinds, each with what reads it; ``images`` are the reading's."""
+    return {
+        "text": _text,
+        "shape": _shape,
+        "path": _path,
+        "picture": partial(_picture, images=images),
+        "mark": partial(_mark, images=images),
+    }

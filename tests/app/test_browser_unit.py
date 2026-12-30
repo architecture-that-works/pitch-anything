@@ -78,7 +78,8 @@ COVER = """meta: {title: Tracer, style: neutral-light}
 slides:
   - {pattern: cover, title: The title}
 """
-ANSWER = json.dumps({**READING, "slides": READING["slides"][:1]}).encode()
+# The reading of one slide without pictures, as the cover has none.
+ANSWER = json.dumps({**READING, "slides": READING["slides"][1:]}).encode()
 CHROME = Path("/usr/bin/google-chrome")
 SOON, LATE = 0.01, 5.0  # seconds: a limit that is waited for, and one that never is
 

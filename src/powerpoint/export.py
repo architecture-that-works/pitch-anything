@@ -13,7 +13,7 @@ from typing import Any
 
 from src.deck.structure import Deck, DeckError
 from src.files import Reader
-from src.powerpoint.canvas import Document, is_picture
+from src.powerpoint.canvas import Document
 from src.powerpoint.drawings import (
     beside,
     boards,
@@ -26,6 +26,7 @@ from src.powerpoint.drawings import (
 )
 from src.powerpoint.look import Look, look_of
 from src.powerpoint.paint import Painter
+from src.powerpoint.picture_format import is_picture
 from src.styles.tokens import ResolvedTokens
 
 Drawing = Callable[[Any, Painter], None]

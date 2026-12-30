@@ -2,6 +2,7 @@
 each malformed reading is refused naming what is wrong, and a reading is written as native items,
 read back with python-pptx, or is one finding per text outside its slide."""
 
+import base64
 import copy
 import io
 import json
@@ -9,17 +10,20 @@ from typing import Any
 
 import pytest
 from building import changed
+from PIL import Image
 from pptx import Presentation
 from pptx.dml.color import RGBColor
 from pptx.enum.dml import MSO_LINE_DASH_STYLE
 from pptx.enum.shapes import MSO_SHAPE, MSO_SHAPE_TYPE
 from pptx.util import Pt
 from test_powerpoint import notes_of
-from test_powerpoint_unit import fill_of, named
+from test_powerpoint_unit import fill_of, named, png
 
 from src.powerpoint.from_page import draw_reading
+from src.powerpoint.picture_format import Crop, Raster
 from src.powerpoint.reading import parse_reading
 from src.powerpoint.reading_fields import PageReadError
+from src.powerpoint.reading_items import MarkItem, PictureItem
 
 pytestmark = pytest.mark.unit
 
@@ -80,15 +84,31 @@ def path(*steps: tuple[str, *tuple[float, ...]], **keys: Any) -> dict[str, Any]:
 def slide(*items: dict[str, Any]) -> dict[str, Any]:
     return {
         "background": {"angle": 180, "stops": ["#ffffff"]},
+        "backdrop": None,
         "items": list(items),
     }
 
 
+def _jpeg() -> bytes:
+    out = io.BytesIO()
+    Image.new("RGB", (160, 90), "#336699").save(out, format="JPEG")
+    return out.getvalue()
+
+
+JPEG = _jpeg()
+
+
 def page(*slides: dict[str, Any]) -> dict[str, Any]:
-    return {"width": 1600, "height": 900, "slides": list(slides)}
+    images = [base64.b64encode(data).decode() for data in (png(), JPEG)]
+    return {"width": 1600, "height": 900, "images": images, "slides": list(slides)}
 
 
 KICKER = run("A guide", font="Courier New", size=20, bold=False, spacing=2.5, caps=True)
+AT = {"place": place(10, 20, 300, 200), "opacity": 1, "image": 0}
+MARK = {"kind": "mark", "name": "Primary", **AT, "slot": "primary"}
+EDGES = {"left": 0, "top": 0.25, "right": 0, "bottom": 0.25}
+PICTURE = {"kind": "picture", "name": "Poster", **AT, "field": "poster"}
+PICTURE |= {"crop": EDGES, "decoded": True}
 READING = page(
     {
         "background": {"angle": 90, "stops": ["#ffffff", "#c0c0c0", "#000000"]},
@@ -98,7 +118,10 @@ READING = page(
             block("Title", 200, run("Every "), run("layout", colour="#ff0000")),
             block("Byline", 400, run("The team", bold=False), align="right"),
             path(("move", 100, 200), ("line", 300, 300)),
+            MARK,
+            PICTURE,
         ],
+        "backdrop": None,
     },
     slide(block("Statement", 100, run("No title here"))),
 )
@@ -107,6 +130,10 @@ TEXT = f"{FIRST}0."
 RUN = f"{TEXT}runs.0."
 SHAPE = f"{FIRST}1."
 PATH = f"{FIRST}4."
+LOGO = f"{FIRST}5."
+SHOWN = f"{FIRST}6."
+GIF = base64.b64encode(b"GIF89a").decode()
+NO_HEADER = base64.b64encode(b"\x89PNG\r\n\x1a\n").decode()
 
 # The key changed, its value (None leaves it out) and what the line names.
 MALFORMED: dict[str, tuple[str, Any, str]] = {
@@ -117,8 +144,8 @@ MALFORMED: dict[str, tuple[str, Any, str]] = {
     "a slide that is no map": ("slides.0", "x", "slide 1 is not a map"),
     "items that are no list": ("slides.0.items", {}, "slide 1 items is not a list"),
     "an item that is no map": (f"{FIRST}1", "x", "slide 1 item 2 kind is not text, shape"),
-    "an unknown kind": (f"{SHAPE}kind", "table", "item 2 kind is not text, shape, path"),
-    "no kind": (f"{SHAPE}kind", None, "slide 1 item 2 kind is not text, shape, path"),
+    "an unknown kind": (f"{SHAPE}kind", "table", "item 2 kind is not text, shape, path, picture"),
+    "no kind": (f"{SHAPE}kind", None, "slide 1 item 2 kind is not text, shape, path, picture"),
     "a missing place": (f"{SHAPE}place", None, "slide 1 item 2 has missing or unknown keys"),
     "an incomplete place": (f"{SHAPE}place.w", None, "item 2 place has missing or unknown"),
     "a place that is a text": (f"{TEXT}place.x", "1", "item 1 place x is not a number"),
@@ -153,6 +180,20 @@ MALFORMED: dict[str, tuple[str, Any, str]] = {
     "a command short of a point": (f"{PATH}steps.1.points", [], "the number of points a line"),
     "a path that starts nowhere": (f"{PATH}steps.0.command", "line", "start with a move"),
     "a background without a stop": ("slides.0.background.stops", [], "stops is empty"),
+    "an image that is no base64": ("images.0", "*", "image 1 is not base64"),
+    "an image of another format": ("images.0", GIF, "image 1 is not a PNG or a JPEG"),
+    "a PNG without a header": ("images.0", NO_HEADER, "image 1 is not a PNG or a JPEG"),
+    "a backdrop that is no image": ("slides.0.backdrop", 2, "not one of the 2 images"),
+    "a backdrop that is a PNG": ("slides.0.backdrop", 0, "slide 1 backdrop is not a JPEG"),
+    "a mark that is a JPEG": (f"{LOGO}image", 1, "item 6 image is not a PNG"),
+    "a picture that is a JPEG": (f"{SHOWN}image", 1, "item 7 image is not a PNG"),
+    "an image before the first": (f"{SHOWN}image", -1, "not one of the 2 images"),
+    "an image that is a bool": (f"{SHOWN}image", True, "image is not a position"),
+    "an unknown mark slot": (f"{LOGO}slot", "logo", "item 6 slot is not primary"),
+    "a mark's opacity past 1": (f"{LOGO}opacity", 1.5, "item 6 opacity is not between"),
+    "a crop past the picture": (f"{SHOWN}crop.left", -0.1, "crop left is not between"),
+    "a crop of all": (f"{SHOWN}crop.top", 0.75, "item 7 crop leaves nothing"),
+    "a decoded that is no flag": (f"{SHOWN}decoded", 1, "decoded is not true or false"),
 }  # fmt: skip
 
 
@@ -197,9 +238,26 @@ def test_a_reading_script_that_failed_is_refused_with_its_own_reason(
     assert len(str(refused.value).splitlines()) == 1
 
 
+def test_a_reading_s_images_are_those_its_entries_name() -> None:
+    reading = changed(READING, "slides.0.backdrop", 1)
+    first, second = parse_reading(json.dumps(reading).encode(), 2).slides
+
+    mark, picture = first.items[-2:]
+    assert isinstance(mark, MarkItem) and isinstance(picture, PictureItem)
+    assert mark.png == picture.png == png()
+    assert (picture.crop.top, picture.crop.bottom, picture.place.w) == (0.25, 0.25, 300)
+    assert (first.backdrop, second.backdrop) == (JPEG, None)
+
+
+# What pictures.py makes of the reading's mark and picture.
+RASTERS = {
+    n: Raster(n, "What it shows", png(), Crop(), 1) for n in ("Primary", "Poster")
+}
+
+
 def written(reading: dict[str, Any], *notes: str | None) -> Any:
     raw = json.dumps(reading).encode()
-    drawn = draw_reading(parse_reading(raw, len(notes)), notes)
+    drawn = draw_reading(parse_reading(raw, len(notes)), notes, [RASTERS] * len(notes))
     assert drawn.findings == [] and drawn.data is not None
     return Presentation(io.BytesIO(drawn.data))
 
@@ -214,7 +272,7 @@ def test_a_reading_is_drawn_in_paint_order_under_the_names_it_has(
 ) -> None:
     # The page's paint order: the title's placeholder has its place in it too.
     assert [s.name for s in slides[0].shapes] == [
-        "Kicker", "Panel", "Title", "Byline", "Curve",
+        "Kicker", "Panel", "Title", "Byline", "Curve", "Primary", "Poster",
     ]  # fmt: skip
     assert fill_of(named(slides[0])["Panel"]) == "ABCDEF"
     assert slides[0].shapes.title.name == "Title"
@@ -555,7 +613,7 @@ def test_a_text_outside_its_slide_is_one_finding_quoting_it(
     reading["slides"][1]["items"][0]["place"].update(at)
     raw = json.dumps(reading).encode()
 
-    drawn = draw_reading(parse_reading(raw, 2), [None, None])
+    drawn = draw_reading(parse_reading(raw, 2), [None, None], [RASTERS] * 2)
 
     line = (
         'slide 2: the text "No title here" lies outside its slide; '

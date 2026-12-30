@@ -1,20 +1,23 @@
-"""The general drawing: a page reading (src/powerpoint/reading.py) written as native PowerPoint
-items at the places the page has them, each over the one before it. It knows no layout, names no
-colour or font of its own and decides nothing about the look: that was read. Pure."""
+"""The general drawing: a page reading (src/powerpoint/reading_items.py) written as native
+PowerPoint items at the places the page has them, each over the one before it. It knows no
+layout, names no colour or font of its own and decides nothing about the look: that was read.
+Pure."""
 
 import math
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import replace
 
 from src.powerpoint.canvas import SLIDE_WIDTH, Box, Canvas, Document, Form
 from src.powerpoint.export import Drawn
-from src.powerpoint.reading import (
+from src.powerpoint.picture_format import Raster
+from src.powerpoint.reading_items import (
     HEIGHT,
     SIDES,
     WIDTH,
-    Item,
+    MarkItem,
     PageReading,
     PathItem,
+    PictureItem,
     Place,
     Run,
     ShapeItem,
@@ -29,21 +32,33 @@ _EDGE = 1  # a pixel of rounding is no finding
 _QUOTED = 60  # characters of a text a finding quotes
 
 
-def draw_reading(reading: PageReading, notes: Sequence[str | None]) -> Drawn:
-    """Every slide of ``reading`` with its speaker notes: the background, then every item in
-    the order read, the marked title in the title placeholder. The bytes are None when any text
-    lies outside its slide, one finding each."""
+def draw_reading(
+    reading: PageReading,
+    notes: Sequence[str | None],
+    pictures: Sequence[Mapping[str, Raster]],
+) -> Drawn:
+    """Every slide of ``reading`` with its speaker notes and, by item name, the ``pictures`` of
+    its marks and deck pictures (pictures.py): the background, a picture where the page paints
+    backdrop layers, then every item in the order read, the marked title in the title
+    placeholder. The bytes are None when any text lies outside its slide, one finding each."""
     document = Document()
     findings: list[str] = []
-    for n, (slide, note) in enumerate(zip(reading.slides, notes, strict=True), 1):
+    slides = zip(reading.slides, notes, pictures, strict=True)
+    for n, (slide, note, shown) in enumerate(slides, 1):
         canvas = document.add_slide()
-        canvas.background(slide.background)
+        if slide.backdrop is None:
+            canvas.background(slide.background)
+        else:
+            canvas.background_picture(slide.backdrop)
         blocks = [item for item in slide.items if isinstance(item, TextBlock)]
         if not any(block.title for block in blocks):
             canvas.no_title()
         names = {item.name for item in slide.items}
         for item in slide.items:
-            _draw(canvas, item, names)
+            if isinstance(item, MarkItem | PictureItem):
+                canvas.placed_picture(shown[item.name], _emu(item.place))
+            else:
+                _draw(canvas, item, names)
         findings += [
             f'slide {n}: the text "{_quote(block)}" lies outside its slide; '
             "shorten the slide's text"
@@ -55,8 +70,10 @@ def draw_reading(reading: PageReading, notes: Sequence[str | None]) -> Drawn:
     return Drawn(None if findings else document.to_bytes(), findings)
 
 
-def _draw(canvas: Canvas, item: Item, names: set[str]) -> None:
-    """One item; ``names`` are those the slide's items have."""
+def _draw(
+    canvas: Canvas, item: TextBlock | ShapeItem | PathItem, names: set[str]
+) -> None:
+    """One native item; ``names`` are those the slide's items have."""
     if isinstance(item, TextBlock):
         canvas.block(None if item.title else item.name, _native(item), _emu(item.place))
     elif isinstance(item, ShapeItem):
