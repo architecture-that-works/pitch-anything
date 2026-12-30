@@ -7,13 +7,25 @@ import threading
 import time
 from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import Any, Self
+from typing import Any, Protocol, Self
 
 LIMIT = 30.0  # seconds a result is waited for
 # Bytes a result may have: it holds the page's images, a PNG of a large one some megabytes.
 _LARGEST = 256 * 1024 * 1024
 _IDLE = 10.0  # seconds a connection may say nothing
 _POLL = 0.05  # seconds between two questions whether the browser has ended
+
+
+class Service(Protocol):
+    """A page served at ``address`` for as long as the context lasts, or until ``result``
+    returns: the one result posted, or None after ``limit`` seconds or once ``ended`` says that
+    no more can come."""
+
+    @property
+    def address(self) -> str: ...
+    def __enter__(self) -> Self: ...
+    def __exit__(self, *_: object) -> None: ...
+    def result(self, limit: float, ended: Callable[[], bool]) -> bytes | None: ...
 
 
 class PageService:
@@ -65,6 +77,7 @@ class PageService:
             return True
 
     def finish(self) -> None:
+        """End the wait of ``result``."""
         self._answered.set()
 
     def _stop(self) -> None:

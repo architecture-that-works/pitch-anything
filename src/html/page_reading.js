@@ -1,8 +1,9 @@
 // The reading script: added only to the copy of the page that `pitch pptx` serves to a browser
-// (src/html/reading_copy.py), after page_rasters.js, never to a page `pitch build` writes.
-// It lays every slide out at 1600×900 in the style's Office fallback fonts, reads what the layout draws on it, and posts one
-// JSON reading, checked by src/powerpoint/reading.py, to the page's own address. It relies on
-// reduced motion, under which the page shows every slide whole at once.
+// (src/html/reading_copy.py), after page_rasters.js, never to a page `pitch build` writes. It lays
+// every slide out at 1600×900 in the style's Office fallback fonts, reads what the layout draws on
+// it, and posts one JSON reading, checked by src/powerpoint/reading.py, to the page's own address.
+// It needs no browser flag: the window may have any size, and every slide is read whole and still,
+// with reduced motion or without.
 (() => {
   'use strict';
   const WIDTH = 1600;
@@ -13,6 +14,10 @@
   // Classes the page's script sets while it runs: no part of an element's name.
   const STATE = /^is-/;
   const DRAWN = 'path, line, polyline, polygon, rect, circle, ellipse';
+
+  const root = document.documentElement;
+  // Set before the page's own script reads it: the first slide opens without counting numbers.
+  history.replaceState(null, '', '#slide-1');
 
   const press = (key) =>
     document.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
@@ -279,9 +284,9 @@
 
   // Pictures. The deck's own, which a layout marks with the field that names them, and the brand
   // pack's marks: each element with its picture decoded, or null when the browser cannot.
-  async function decodedIn(slide) {
+  async function decodedIn(deck) {
     const held = new Map();
-    for (const el of slide.querySelectorAll('img[data-picture], .mark')) {
+    for (const el of deck.querySelectorAll('img[data-picture], .mark')) {
       const src = el.matches('img') ? el.src
         : /^url\("(.*)"\)$/.exec(getComputedStyle(el).backgroundImage)?.[1];
       if (src) held.set(el, await pageRasters.decode(src));
@@ -377,7 +382,8 @@
     });
   }
 
-  // Path data, absolute as the browser computes it, as move, line, cubic and close.
+  // Path data as move, line, cubic and close. Chrome computes it absolute; Firefox keeps the
+  // author's relative commands, in lower case, whose values count from the current point.
   function stepsOf(d) {
     const steps = [];
     let [x, y, startX, startY, before] = [0, 0, 0, 0, ''];
@@ -410,9 +416,17 @@
       A: (v) => arc([x, y], v).forEach((piece) => add('cubic', ...piece)),
       Z: () => { add('close'); [x, y] = [startX, startY]; },
     };
-    for (const [, letter, rest] of d.matchAll(/([MLHVCSQTAZ])([^MLHVCSQTAZ]*)/g)) {
-      act[letter]((rest.match(/[-+.\de]+/g) || []).map(Number));
-      before = letter;
+    const origin = {
+      H: () => x,
+      V: () => y,
+      A: (i) => [0, 0, 0, 0, 0, x, y][i], // radii, tilt and flags are no places
+    };
+    const pairs = (i) => (i % 2 ? y : x);
+    for (const [, letter, rest] of d.matchAll(/([MLHVCSQTAZ])([^MLHVCSQTAZ]*)/gi)) {
+      const command = letter.toUpperCase();
+      const from = letter === command ? () => 0 : origin[command] || pairs;
+      act[command]((rest.match(/[-+.\de]+/g) || []).map((n, i) => Number(n) + from(i)));
+      before = command;
     }
     return steps;
   }
@@ -707,26 +721,22 @@
   const inked = (value) => Array.from(value.matchAll(/(?:rgba?|color)\(([^()]*)\)/g))
     .some(([, parts]) => Number(parts.split(/[,/]/)[parts.includes('/') ? 1 : 3] ?? 1) > 0);
 
-  // The slide's background with the backdrop layers the stylesheet paints over it, as one
-  // image; null when it paints none.
-  async function backdrop(slide) {
+  // The styles of the slide's background and of the backdrop layers the stylesheet paints over it,
+  // to be painted as one image; null when it paints none.
+  function backdrop(slide) {
     const layers = ['::before', '::after'].map((name) => getComputedStyle(slide, name))
       .filter((css) => css.content !== 'none' && inked(`${css.backgroundColor} ${css.backgroundImage}`));
     if (!layers.length) return null;
-    const styles = [getComputedStyle(slide), ...layers].map((css) =>
+    return [getComputedStyle(slide), ...layers].map((css) =>
       Object.fromEntries([...LAYER, 'opacity'].map((name) => [name, css.getPropertyValue(name)])));
-    return pageRasters.paint(styles, WIDTH, HEIGHT);
   }
 
-  async function read(slide) {
+  function read(slide, held) {
     const frame = slide.getBoundingClientRect();
-    const layers = await backdrop(slide);
-    const held = await decodedIn(slide); // decoding waits, and the items are read in one go
-    return { background: background(slide), backdrop: layers, items: itemsOf(slide, held, frame) };
+    return { background: background(slide), backdrop: backdrop(slide), items: itemsOf(slide, held, frame) };
   }
 
   async function reading() {
-    const root = document.documentElement;
     root.style.setProperty('--u', `${WIDTH / 100}px`);
     FONTS.forEach((font) => root.style.setProperty(font, `var(${font}-fallback)`));
     const real = document.createElement('style');
@@ -734,17 +744,34 @@
       .map((which) => `[data-made-real~="${which}"]::${which} { content: none !important; }`).join(' ');
     document.head.append(real);
     await document.fonts.ready;
-    press('Home');
-    const slides = [];
-    for (const slide of document.querySelectorAll('#deck > .slide')) {
-      slides.push(await read(slide)); // only the slide shown has a size, so one at a time
-      press('ArrowRight');
+    const deck = document.getElementById('deck');
+    const held = await decodedIn(deck);
+    // Backwards, because the page shows a slide entered from behind with every step revealed.
+    // Nothing waits in between, so no number has started to count when its slide is read: pictures
+    // are decoded before and backdrops painted after.
+    press('End');
+    const slides = Array.from(deck.querySelectorAll(':scope > .slide')).reverse().map((slide) => {
+      root.setAttribute('data-opening', ''); // no entry motion (deck.css); each key clears it
+      const what = read(slide, held);
+      press('ArrowLeft');
+      return what;
+    }).reverse();
+    for (const slide of slides) {
+      slide.backdrop &&= await pageRasters.paint(slide.backdrop, WIDTH, HEIGHT);
     }
     return { width: WIDTH, height: HEIGHT, images: pageRasters.images, slides };
+  }
+
+  // Said once the command has the reading: in the default browser the tab is the person's.
+  function close() {
+    const line = document.createElement('p');
+    line.textContent = 'You can close this tab.';
+    document.body.replaceChildren(line);
   }
 
   // A failure is posted too: it is refused at once, where silence would take the whole wait.
   addEventListener('load', () => reading()
     .catch((error) => ({ error: String(error) }))
-    .then((body) => fetch(location.href, { method: 'POST', body: JSON.stringify(body) })));
+    .then((body) => fetch(location.href, { method: 'POST', body: JSON.stringify(body) }))
+    .then((response) => response.ok && close()));
 })();

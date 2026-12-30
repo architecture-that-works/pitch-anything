@@ -3,7 +3,6 @@ outside this process, so ``parse_reading`` takes it apart strictly, into the ite
 src/powerpoint/reading_items.py. Pure."""
 
 import base64
-import json
 from collections.abc import Callable
 from functools import partial
 from typing import Any
@@ -52,11 +51,9 @@ _FORMATS = {_PNG: "a PNG", _JPEG: "a JPEG"}
 def parse_reading(raw: bytes, slides: int) -> PageReading:
     """The reading in ``raw`` of a deck of ``slides`` slides; PageReadError naming the first
     thing wrong with it."""
-    try:
-        data = json.loads(raw)
-    except (ValueError, RecursionError) as err:
-        raise read.malformed("it is not JSON") from err
-    page = read.keys(data, "the page", {"width", "height", "images", "slides"})
+    page = read.keys(
+        read.posted(raw), "the page", {"width", "height", "images", "slides"}
+    )
     if (page["width"], page["height"]) != (WIDTH, HEIGHT):
         raise read.malformed(f"it was not read at {WIDTH}×{HEIGHT}")
     shown = read.items(page["slides"], "slides")

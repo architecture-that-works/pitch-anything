@@ -97,6 +97,7 @@ fields:
     </div>
 {% endfor %}{% if s.axis %}    <div class="layers-axis along-{{ s.axis.along }}" data-name="axis"{% if by_rows %} style="grid-row: 2 / span {{ s.rows|length + bars|length }}"{% endif %}>
       <span class="layers-axis-label">{{ s.axis.label }}</span>
+      <span class="layers-axis-line" aria-hidden="true"></span>
     </div>
 {% endif %}  </div>
 {% if kinds %}  <ul class="layers-legend">
@@ -128,10 +129,9 @@ fields:
 .layers-zone { position: relative; z-index: 1; margin: -0.3em; border: 2px dashed var(--muted); border-radius: 0.6em; pointer-events: none; }
 .layers-zone-label { position: absolute; top: -0.75em; right: 0.8em; padding: 0 0.4em; background: var(--bg); color: var(--muted); font: 500 var(--t-label)/1.4 var(--font-mono); }
 .layers-axis { display: flex; align-items: center; gap: 0.6em; color: var(--muted); font: 500 var(--t-label)/1.2 var(--font-mono); }
-.layers-axis::after { content: ""; flex: 1; border-top: 2px solid var(--muted); }
+.layers-axis-line { flex: 1; block-size: 2px; background: var(--muted); }
 .layers-axis.along-columns { grid-column: 3 / -1; }
 .layers-axis.along-rows { grid-column: 1; writing-mode: vertical-rl; transform: rotate(180deg); }
-.layers-axis.along-rows::after { border-top: 0; border-left: 2px solid var(--muted); }
 .layers-axis-label { white-space: nowrap; }
 .layers-legend { list-style: none; display: flex; flex-wrap: wrap; gap: 1.4em; margin: 1em 0 0; padding: 0; color: var(--muted); font-size: var(--t-label); }
 .layers-legend li { display: flex; align-items: center; gap: 0.45em; }

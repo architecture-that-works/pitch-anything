@@ -155,7 +155,7 @@ class Canvas:
         )
         shape.name = name
         shape.rotation = box.rotation
-        shape.shadow.inherit = False
+        _no_shadow(shape)
         if form.radius:
             shape.adjustments[0] = min(0.5, form.radius / max(1, min(box.w, box.h)))
         set_fill(shape.fill, form.fill)
@@ -196,11 +196,13 @@ class Canvas:
     def segment(
         self, name: str, start: tuple[int, int], end: tuple[int, int], line: Line
     ) -> Connector:
-        """A straight native line named ``name`` between two points, in EMU."""
+        """A straight native line named ``name`` between two points, in EMU, without the
+        theme's shadow."""
         connector = self._slide.shapes.add_connector(
             MSO_CONNECTOR.STRAIGHT, *(Emu(v) for v in (*start, *end))
         )
         connector.name = name
+        _no_shadow(connector)
         set_line(connector, line)
         return connector
 
@@ -213,7 +215,7 @@ class Canvas:
         builder.add_line_segments(points[1:], close=False)
         line = cast(Shape, builder.convert_to_shape())
         line.name = name
-        line.shadow.inherit = False
+        _no_shadow(line)
         line.fill.background()
         line.line.color.rgb = rgb(colour)
         line.line.width = Pt(width)
@@ -266,6 +268,14 @@ class Document:
         out = io.BytesIO()
         self._presentation.save(out)
         return out.getvalue()
+
+
+def _no_shadow(shape: Shape | Connector) -> None:
+    """No theme shadow on ``shape``: an empty effect list, and no effect referenced by its
+    style, because LibreOffice draws the referenced shadow despite the list."""
+    shape.shadow.inherit = False
+    for reference in shape.element.xpath("./p:style/a:effectRef"):
+        reference.set("idx", "0")
 
 
 def _place(shape: Shape | object, box: Box) -> None:

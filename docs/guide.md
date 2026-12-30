@@ -240,12 +240,13 @@ style's own fonts; the fonts a family carries for the page (see
 format (SVG, WebP) is drawn as a frame in its place and named in a notice.
 
 **A deck of covers only** is made another way, which the other layouts will follow: the command
-opens the deck's rendered page in a browser on your machine, without a window, and writes what
-the page shows, so the file has the page's sizes, places and line breaks. It needs Chrome, Edge
-or Chromium installed; the first one found is used, with a temporary profile, and the page is
-served to it on your own machine only. There a shape other than `Title` is named after its part
-of the layout (`Kicker`), a mark after its slot (`Primary`, `Emblem`) and a picture after its field
-(`Poster`, `Visual src`). A deck that uses any other layout needs no browser.
+opens the deck's rendered page in a browser on your machine and writes what the page shows, so
+the file has the page's sizes, places and line breaks. It uses the first installed of Chrome,
+Edge and Chromium, without a window and with a temporary profile. With none of them installed it
+opens a tab in your default browser; leave that tab open until it says `You can close this tab.`
+The page is served on your own machine only. There a shape other than `Title` is named after its
+part of the layout (`Kicker`), a mark after its slot (`Primary`, `Emblem`) and a picture after its
+field (`Poster`, `Visual src`). A deck that uses any other layout needs no browser.
 
 Three things of the page are written as pictures this way, and nothing else is:
 
@@ -269,11 +270,20 @@ The command refuses, as [When it fails](interface.md#when-it-fails) describes, w
 exists, the style is unknown, the deck has findings, a layout has no PowerPoint drawing, or a text does not
 fit its box at its smallest size (`slide 3 (cards): field 'cards[2].body' does not fit its box
 at 11pt`). Shorten that text; it is never shrunk further or cut off. The sizes are set in
-`TEXT_ROLES` in `src/styles/contract.py`. A deck of covers only is also refused when no browser is
-installed (install Chrome, Edge or Chromium and run it again), when the browser closes before it
-answers or does not answer within 30 seconds, when a text lies outside its slide on the page
-(shorten that text), and when the browser cannot decode a mark
-(`fernhollow-studio: marks.primary is not a picture`); replace that file.
+`TEXT_ROLES` in `src/styles/contract.py`. A deck of covers only is also refused when:
+
+- the page cannot be served on your machine, as in a sandbox that allows no local connection: let
+  the command listen on `127.0.0.1` and run it again;
+- no browser can be opened: install Chrome, Edge or Chromium, or set a default browser, and run it
+  again;
+- the default browser does not answer within 30 seconds: run it again and leave the tab open, or
+  install one of the three;
+- the installed browser does not start, closes before it answers, or does not answer within 30
+  seconds: check that it opens and run it again, or update or repair that browser. The default
+  browser is not tried then;
+- a text lies outside its slide on the page: shorten that text;
+- the browser cannot decode a mark (`fernhollow-studio: marks.primary is not a picture`): replace
+  that file.
 
 ## Check a PowerPoint file before it is sent
 
@@ -673,6 +683,8 @@ Copy a small one to start from, such as `src/layouts/statement/`.
    meter: the page script fills it and writes `<done> of <total>` as the slide's steps enter,
    and fills every meter before the page prints. Build it full, as the `checklist` layout does,
    so a page without the script, under reduced motion or in print shows it whole.
+   `data-panel`, without a value, marks each panel of a layout that shows one at a time, as
+   `tabs` and `cycle` do; it does not say which one is open, which the checked radio decides.
 
 **`example.yaml`** is a deck like any other, with one slide of the layout: invented content
 only (ADR-009), and in `meta` whatever the slide needs. A file the slide names, such as a

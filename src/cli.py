@@ -1,6 +1,6 @@
 """The one command line: ``uv run pitch <verb>`` (``[project.scripts]`` in pyproject.toml). It is
 the only module that joins the deck (src/deck/), the styles (src/styles/), the HTML output
-(src/html/), the PowerPoint output (src/powerpoint/) and the installed browser (src/browser/).
+(src/html/), the PowerPoint output (src/powerpoint/) and the browser (src/browser/).
 
 The settings (src/config.py: pitch.yaml, then the user's own pitch.local.yaml) name the brand
 packs every command loads and the style a deck starts in; build, check, pptx and preflight read
@@ -29,15 +29,15 @@ writes the deck's JSON Schema, built from the same definition, to FILE or to std
 ``pitch pptx <deck.yaml> [--style <name>] [-o <out.pptx>]`` draws the checked deck as an
 editable PowerPoint file (src/powerpoint/command.py), by default ``build/deck.pptx`` beside the
 deck next to the build's ``deck.html``; it never overwrites a file. A deck of covers only is
-read from its rendered page in an installed browser (``_page_reader``). ``pitch preflight
-<file.pptx>`` checks a PowerPoint file before it is sent and writes nothing
-(src/preflight/command.py).
+read from its rendered page in an installed browser, or else in the default one
+(``rendered_page_reader``). ``pitch preflight <file.pptx>`` checks a PowerPoint file before it
+is sent and writes nothing (src/preflight/command.py).
 """
 
 import argparse
 import json
 import sys
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -75,8 +75,8 @@ def main(
     config: Settings | None = None,
     page_reader: PageReader | None = None,
 ) -> int:
-    """Run one verb. ``page_reader`` reads a deck's rendered page for ``pptx``; by default in an
-    installed browser."""
+    """Run one verb. ``page_reader`` reads a deck's rendered page for ``pptx``; by default in a
+    browser."""
     args = parser().parse_args(argv)
     files = files or FileSystem()
     if args.command == "import":
@@ -106,7 +106,7 @@ def main(
     if args.command == "pptx":
         args.out = args.out or build_output(args.deck, "deck.pptx")
         config = _settings(config)
-        page_reader = page_reader or _page_reader(args, files, config, found)
+        page_reader = page_reader or rendered_page_reader(args, files, config, found)
         return pptx.run(args, pptx.Handed(files, config, layouts, library, page_reader))
     return _schema(files, args.out, layouts, library)
 
@@ -126,21 +126,22 @@ def _settings(config: Settings | None) -> Settings:
     return settings
 
 
-def _page_reader(
+def rendered_page_reader(
     args: argparse.Namespace,
     files: Files,
     config: Settings,
     found: Mapping[str, Layout],
+    read_page: Callable[[str], bytes] = capture,
 ) -> PageReader:
-    """The real page reader: the deck rendered as a build does, opened in an installed browser
-    and read there. It does nothing until it is called."""
+    """The real page reader: the deck rendered as a build does, opened in a browser and read
+    there (``read_page``). It does nothing until it is called."""
 
     def read(deck: Deck, style: str) -> PageReading:
         styles = load_registry(files, config.brand_packs)
         media = resolve_media(files, args.deck, args.out, deck)
         page = render(deck, load_assets(files, found), styles, style, media)
         try:
-            raw = capture(reading_copy(page, load_reading_script(files)))
+            raw = read_page(reading_copy(page, load_reading_script(files)))
         except CaptureError as err:
             raise PageReadError(str(err)) from err
         return parse_reading(raw, len(deck.slides))

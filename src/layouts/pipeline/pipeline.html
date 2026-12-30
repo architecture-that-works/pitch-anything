@@ -16,17 +16,21 @@ fields:
   - {name: focus, type: int, within: stages, use: "the stage in focus, counted from 1: lit, the others dimmed; 1 when left out"}
 -->
 <div class="pipeline">
-{% include "_heading" %}  <ol class="pipeline-stages">
+{% include "_heading" %}  <div class="pipeline-track">
+    <span class="pipeline-rail" aria-hidden="true"></span>
+    <ol class="pipeline-stages">
 {% for st in s.stages %}    <li class="pipeline-stage{% if loop.index == (s.focus or 1) %} pipeline-stage--focus{% endif %}" data-step>
       <span class="pipeline-dot" aria-hidden="true">{{ loop.index }}</span>
       <p class="pipeline-name">{{ st.name }}</p>
       <p class="pipeline-detail">{{ st.detail }}</p>
     </li>
-{% endfor %}  </ol>
+{% endfor %}    </ol>
+  </div>
 </div>
 <style>
-.pipeline-stages { position: relative; list-style: none; padding: 0; margin: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: calc(1.6 * var(--u)); }
-.pipeline-stages::before { content: ""; position: absolute; top: 1em; left: 1em; right: 1em; border-top: 2px solid var(--accent); }
+.pipeline-track { position: relative; }
+.pipeline-stages { list-style: none; padding: 0; margin: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: calc(1.6 * var(--u)); }
+.pipeline-rail { position: absolute; top: 1em; left: 1em; right: 1em; height: 2px; background: var(--accent); }
 .pipeline-stage { position: relative; display: flex; flex-direction: column; gap: 0.5em; }
 /* Every stage dimmed in the muted token; the stage in focus lit: its dot filled with the
    accent, its number in the paper colour, its name in the text colour. */

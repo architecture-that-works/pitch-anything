@@ -15,18 +15,22 @@ fields:
       body: {type: str, use: "one line about it"}
 -->
 <div class="timeline">
-{% set title_role = "heading" %}{% include "_heading" %}  <ol class="timeline-list">
+{% set title_role = "heading" %}{% include "_heading" %}  <div class="timeline-track">
+    <span class="timeline-rail" aria-hidden="true"></span>
+    <ol class="timeline-list">
 {% for e in s.events %}    <li data-step>
       <span class="timeline-dot" aria-hidden="true"></span>
       <p class="timeline-when">{{ e.when }}</p>
       <h3>{{ e.title }}</h3>
 {% if e.body %}      <p class="timeline-body">{{ e.body }}</p>
 {% endif %}    </li>
-{% endfor %}  </ol>
+{% endfor %}    </ol>
+  </div>
 </div>
 <style>
-.timeline-list { list-style: none; margin: 0; padding: 0; position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: calc(2.5 * var(--u)); }
-.timeline-list::before { content: ""; position: absolute; top: calc(0.69 * var(--u)); left: 0; right: 0; height: 2px; background: var(--muted); }
+.timeline-track { position: relative; }
+.timeline-list { list-style: none; margin: 0; padding: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: calc(2.5 * var(--u)); }
+.timeline-rail { position: absolute; top: calc(0.69 * var(--u)); left: 0; right: 0; height: 2px; background: var(--muted); }
 .timeline-list li { position: relative; display: flex; flex-direction: column; gap: 0.4em; }
 .timeline-dot { width: calc(1.38 * var(--u)); height: calc(1.38 * var(--u)); border-radius: 50%; background: var(--bg); border: 3px solid var(--accent); margin-bottom: 0.6em; }
 .timeline-when { font: 500 var(--t-label) var(--font-mono); color: var(--accent-text); margin: 0; }

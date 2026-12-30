@@ -12,6 +12,7 @@ import pytest
 from building import changed
 from PIL import Image
 from pptx import Presentation
+from pptx.dml.color import RGBColor
 from pptx.enum.dml import MSO_LINE_DASH_STYLE
 from pptx.enum.shapes import MSO_SHAPE, MSO_SHAPE_TYPE
 from pptx.util import Pt
@@ -217,6 +218,26 @@ def test_a_reading_that_is_no_json_is_refused(raw: bytes) -> None:
         parse_reading(raw, 2)
 
 
+# What the reading script posts when it fails, and the reason the line quotes.
+FAILED = {
+    "a reason": ("Error: a background of none", "stopped with 'Error: a background of none'"),
+    "over two lines": ("Error: one\n  two", "stopped with 'Error: one two'"),
+    "a long one": ("x" * 5000, f"stopped with '{'x' * 200}'"),
+    "one that is no text": (None, "the page has missing or unknown keys"),
+}  # fmt: skip
+
+
+@pytest.mark.parametrize(("error", "quoted"), FAILED.values(), ids=FAILED)
+def test_a_reading_script_that_failed_is_refused_with_its_own_reason(
+    error: str | None, quoted: str
+) -> None:
+    with pytest.raises(PageReadError) as refused:
+        parse_reading(json.dumps({"error": error}).encode(), 2)
+
+    assert quoted in str(refused.value)
+    assert len(str(refused.value).splitlines()) == 1
+
+
 def test_a_reading_s_images_are_those_its_entries_name() -> None:
     reading = changed(READING, "slides.0.backdrop", 1)
     first, second = parse_reading(json.dumps(reading).encode(), 2).slides
@@ -345,6 +366,24 @@ GAPS = {
     "negative": (run("For", gap=-5), [("Fo", None), ("r", "-300")]),
     "after one character": (run("F", gap=10), [("F", "600")]),
     "after a break": (run("a\nFor", gap=10), [("a", None), ("Fo", None), ("r", "600")]),
+    "after a letter with its accent": (
+        run("Cafe\u0301", gap=10), [("Caf", None), ("e\u0301", "600")],
+    ),
+    "after a joined emoji": (
+        run("Hi \U0001F469\U0001F3FD\u200D\U0001F4BB", gap=10),
+        [("Hi ", None), ("\U0001F469\U0001F3FD\u200D\U0001F4BB", "600")],
+    ),
+    "after an emoji joined to an arrow": (
+        run("Hi \U0001F642\u200D\u2194\uFE0F", gap=10),
+        [("Hi ", None), ("\U0001F642\u200D\u2194\uFE0F", "600")],
+    ),
+    "after a letter behind a joiner": (
+        run("a\u200Db", gap=10), [("a\u200D", None), ("b", "600")],
+    ),
+    "after two flags": (
+        run("\U0001F1E9\U0001F1EA\U0001F1EB\U0001F1F7", gap=10),
+        [("\U0001F1E9\U0001F1EA", None), ("\U0001F1EB\U0001F1F7", "600")],
+    ),
 }  # fmt: skip
 
 
@@ -426,6 +465,12 @@ def test_a_one_sided_border_is_one_native_line_over_the_fill() -> None:
     assert side.shape_type == MSO_SHAPE_TYPE.LINE
     assert (side.begin_x, side.begin_y) == (102 * PX, 200 * PX)
     assert (side.end_x, side.end_y) == (102 * PX, 300 * PX)
+    assert (side.line.color.rgb, side.line.width) == (RGBColor(255, 0, 0), 4 * PX)
+    # No theme shadow on the line or the fill. PowerPoint takes the empty effect list;
+    # LibreOffice needs the style to reference no effect.
+    for element in (card.element, side.element):
+        assert element.xpath("./p:spPr/a:effectLst[not(*)]")
+        assert element.xpath("./p:style/a:effectRef[@idx='0']")
 
 
 def test_the_sides_of_a_turned_shape_without_a_fill_turn_with_it() -> None:
