@@ -17,7 +17,7 @@ from typing import Self
 
 import pytest
 from building import DECK, FakeFiles
-from test_page_reading_unit import READING
+from test_page_reading_unit import READING, WHOLE
 
 from src.browser.capture import Machine, capture
 from src.browser.find import find_browser
@@ -78,7 +78,7 @@ COVER = """meta: {title: Tracer, style: neutral-light}
 slides:
   - {pattern: cover, title: The title}
 """
-ANSWER = json.dumps({**READING, "slides": READING["slides"][:1]}).encode()
+ANSWER = json.dumps({**READING, "slides": [READING["slides"][0] | WHOLE]}).encode()
 CHROME = Path("/usr/bin/google-chrome")
 SOON, LATE = 0.01, 5.0  # seconds: a limit that is waited for, and one that never is
 
@@ -154,8 +154,8 @@ class Desk:
         found = load_layouts(files)
         args = argparse.Namespace(deck=DECK, out=OUT, style=None)
         read = partial(capture, machine=machine, limit=limit)
-        reader = rendered_page_reader(args, files, config, found, read)
-        handed = pptx.Handed(files, config, models(found), {}, reader)
+        check_media, reader = rendered_page_reader(args, files, config, found, read)
+        handed = pptx.Handed(files, config, models(found), {}, check_media, reader)
         try:
             return pptx.run(args, handed), files
         finally:
