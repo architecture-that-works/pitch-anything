@@ -31,7 +31,8 @@ class Place:
 @dataclass(frozen=True)
 class Run:
     """A run of text as the deck writes it; ``caps`` when the page shows it in capitals. A line
-    feed is a break the author wrote and the page keeps, never one the browser made."""
+    feed is a break the author wrote and the page keeps, never one the browser made.
+    ``gap`` is the page pixels that CSS margins add between this run and the next on its line."""
 
     text: str
     font: str
@@ -43,6 +44,7 @@ class Run:
     italic: bool = False
     opacity: float = 1
     link: str | None = None
+    gap: float = 0
 
 
 @dataclass(frozen=True)
