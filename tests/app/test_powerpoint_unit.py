@@ -620,6 +620,7 @@ def test_an_arrow_exports_as_a_native_connector_with_a_triangle_head() -> None:
     assert findings == []
     assert line.shape_type == MSO_SHAPE_TYPE.LINE
     assert 'tailEnd type="triangle"' in line._element.xml
+    assert line._element.xpath("./p:spPr/a:effectLst[not(*)]")
     assert (line.begin_x < line.end_x, line.begin_y == line.end_y) == (True, True)
 
 

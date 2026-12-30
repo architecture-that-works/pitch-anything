@@ -191,11 +191,13 @@ class Canvas:
     def segment(
         self, name: str, start: tuple[int, int], end: tuple[int, int], line: Line
     ) -> Connector:
-        """A straight native line named ``name`` between two points, in EMU."""
+        """A straight native line named ``name`` between two points, in EMU, without the
+        theme's shadow."""
         connector = self._slide.shapes.add_connector(
             MSO_CONNECTOR.STRAIGHT, *(Emu(v) for v in (*start, *end))
         )
         connector.name = name
+        connector.shadow.inherit = False
         set_line(connector, line)
         return connector
 
