@@ -8,15 +8,15 @@ fields:
 -->
 <div class="agenda">
 {% set title_role = "heading" %}{% include "_heading" %}  <ol class="agenda-list">
-{% for p in s.points %}    <li data-enter="{{ loop.index0 }}"{% if s.current == loop.index %} class="now" aria-current="step"{% elif s.current and loop.index < s.current %} class="done"{% endif %}>{{ p }}{% if s.current == loop.index %}<span class="agenda-bar" aria-hidden="true"></span>{% endif %}</li>
+{% for p in s.points %}    <li data-enter="{{ loop.index0 }}"{% if s.current == loop.index %} class="now" aria-current="step"{% elif s.current and loop.index < s.current %} class="done"{% endif %}><span class="agenda-number">{{ "%02d"|format(loop.index) }}</span>{{ p }}{% if s.current == loop.index %}<span class="agenda-bar" aria-hidden="true"></span>{% endif %}</li>
 {% endfor %}  </ol>
 </div>
 <style>
 /* The rail down the left of the list; the current part lit on it, the parts before it done. */
-.agenda-list { list-style: none; counter-reset: part; margin: 0; padding: 0 0 0 calc(2 * var(--u)); border-left: 2px solid var(--track); display: flex; flex-direction: column; gap: 0.5em; }
-.agenda-list li { position: relative; counter-increment: part; display: flex; gap: 1em; align-items: baseline; font: 600 var(--t-heading)/1.2 var(--font-display); color: var(--text); }
-.agenda-list li::before { content: counter(part, decimal-leading-zero); font: 500 var(--t-kicker) var(--font-mono); color: var(--muted); }
+.agenda-list { list-style: none; margin: 0; padding: 0 0 0 calc(2 * var(--u)); border-left: 2px solid var(--track); display: flex; flex-direction: column; gap: 0.5em; }
+.agenda-list li { position: relative; display: flex; gap: 1em; align-items: baseline; font: 600 var(--t-heading)/1.2 var(--font-display); color: var(--text); }
+.agenda-list .agenda-number { font: 500 var(--t-kicker) var(--font-mono); color: var(--muted); }
 .agenda-list li.done { color: var(--muted); }
-.agenda-list li.now, .agenda-list li.now::before { color: var(--accent-text); }
+.agenda-list li.now, .agenda-list li.now .agenda-number { color: var(--accent-text); }
 .agenda-bar { position: absolute; top: 0; bottom: 0; left: calc(-2 * var(--u) - 4px); width: 6px; border-radius: 3px; background: var(--accent); }
 </style>

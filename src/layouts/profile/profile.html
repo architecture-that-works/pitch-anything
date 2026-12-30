@@ -19,7 +19,7 @@ fields:
 {% if marks.primary %}  <span class="mark mark-primary" aria-hidden="true"></span>
 {% endif %}  <div class="profile-text">
 {% if s.kicker %}    <p class="kicker">{{ s.kicker }}</p>
-{% endif %}    <h2 class="profile-name">{{ s.name }}</h2>
+{% endif %}    <h2 class="profile-name" data-slide-title>{{ s.name }}</h2>
     <p class="profile-role">{{ s.role }}</p>
 {% if s.line %}    <p class="lead">{{ s.line }}</p>
 {% endif %}{% if s.proof %}    <ul class="profile-proof">

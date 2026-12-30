@@ -34,7 +34,7 @@ fields:
 {% if variant == "full-bleed" and marks.primary %}  <span class="mark mark-primary" aria-hidden="true"></span>
 {% endif %}  <div class="hook-text">
 {% if s.kicker %}    <p class="kicker">{{ s.kicker }}</p>
-{% endif %}    <h1 class="hook-headline">{{ s.headline }}</h1>
+{% endif %}    <h1 class="hook-headline" data-slide-title>{{ s.headline }}</h1>
 {% if s.sub %}    <p class="lead">{{ s.sub }}</p>
 {% endif %}{% if s.byline %}    <p class="byline">{{ s.byline }}</p>
 {% endif %}  </div>

@@ -670,7 +670,11 @@ Copy a small one to start from, such as `src/layouts/statement/`.
 2. The markup, a Jinja template. It reads the slide as `s`, the deck as `deck`, a demo slide's
    media as `m` and the brand mark slots as `marks`. `{% include "_heading" %}` draws the
    shared kicker and title (`src/layouts/_heading.html`; a file starting with `_` beside the
-   folders is a partial, not a layout).
+   folders is a partial, not a layout). It marks the title with `data-slide-title`; a layout
+   with its own title element puts that attribute on it, once per slide and only when the slide
+   has a title, so that a script finds the title without knowing the layout. A list's bullets
+   and numbers are elements holding their character, never a list marker, a CSS counter or
+   generated `content`. Decoration without text is an `aria-hidden` element.
 3. One `<style>` block with the layout's own CSS. Colour and type come from the style tokens
    only (`var(--accent)`), never a raw colour (ADR-005). A slide is a 16:9 box that scales with
    the window: every font size is a text role, `var(--t-<role>)` for a role of `TEXT_ROLES` in
