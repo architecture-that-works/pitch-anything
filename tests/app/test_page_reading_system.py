@@ -258,6 +258,18 @@ def test_the_panels_the_page_keeps_closed_are_counted_on_their_slide(
     assert closed == [0, 0, 0, 0, tabs - 1]
 
 
+def test_path_data_with_relative_commands_is_read_as_the_same_path(
+    kinds: Mapping[str, object],
+) -> None:
+    """One path twice: made absolute by Chrome, and as written, which is what Firefox gives."""
+    read = steps(kinds["Written"])
+
+    assert read == steps(kinds["Computed"])
+    assert read[-3:] == [
+        ("line", [1030, 180]), ("move", [1040, 190]), ("line", [1050, 200]),
+    ]  # fmt: skip
+
+
 def test_text_that_runs_up_the_slide_is_turned_with_its_own_box(
     readings: Mapping[str, PageReading],
 ) -> None:

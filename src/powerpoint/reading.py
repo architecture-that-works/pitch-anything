@@ -5,7 +5,6 @@ page's transparency of the item and of all it lies in is already in it. Beside t
 texts that do not fit, as the page judges them (src/html/text_fit.js), and the number of panels
 the page keeps closed. It comes from outside this process, so ``parse_reading`` takes it apart strictly. Pure."""
 
-import json
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Literal
@@ -141,11 +140,7 @@ _SPACING = (-1_000, 1_000)
 def parse_reading(raw: bytes, slides: int) -> PageReading:
     """The reading in ``raw`` of a deck of ``slides`` slides; PageReadError naming the first
     thing wrong with it."""
-    try:
-        data = json.loads(raw)
-    except (ValueError, RecursionError) as err:
-        raise read.malformed("it is not JSON") from err
-    page = read.keys(data, "the page", {"width", "height", "slides"})
+    page = read.keys(read.posted(raw), "the page", {"width", "height", "slides"})
     if (page["width"], page["height"]) != (WIDTH, HEIGHT):
         raise read.malformed(f"it was not read at {WIDTH}×{HEIGHT}")
     shown = read.items(page["slides"], "slides")

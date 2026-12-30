@@ -2,8 +2,8 @@
 // (src/html/reading_copy.py), never to a page `pitch build` writes. It lays every slide out at
 // 1600×900 in the style's Office fallback fonts, reads what the layout draws on it, which texts
 // do not fit (text_fit.js) and how many panels are closed, and posts one JSON reading, checked
-// by src/powerpoint/reading.py, to the page's own address. It relies on
-// reduced motion, under which the page shows every slide whole at once.
+// by src/powerpoint/reading.py, to the page's own address. It needs no browser flag: the window
+// may have any size, and every slide is read whole and still, with reduced motion or without.
 (() => {
   'use strict';
   const WIDTH = 1600;
@@ -14,6 +14,10 @@
   // Classes the page's script sets while it runs: no part of an element's name.
   const STATE = /^is-/;
   const DRAWN = 'path, line, polyline, polygon, rect, circle, ellipse';
+
+  const root = document.documentElement;
+  // Set before the page's own script reads it: the first slide opens without counting numbers.
+  history.replaceState(null, '', '#slide-1');
 
   const press = (key) =>
     document.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
@@ -308,7 +312,8 @@
     });
   }
 
-  // Path data, absolute as the browser computes it, as move, line, cubic and close.
+  // Path data as move, line, cubic and close. Chrome computes it absolute; Firefox keeps the
+  // author's relative commands, in lower case, whose values count from the current point.
   function stepsOf(d) {
     const steps = [];
     let [x, y, startX, startY, before] = [0, 0, 0, 0, ''];
@@ -341,9 +346,17 @@
       A: (v) => arc([x, y], v).forEach((piece) => add('cubic', ...piece)),
       Z: () => { add('close'); [x, y] = [startX, startY]; },
     };
-    for (const [, letter, rest] of d.matchAll(/([MLHVCSQTAZ])([^MLHVCSQTAZ]*)/g)) {
-      act[letter]((rest.match(/[-+.\de]+/g) || []).map(Number));
-      before = letter;
+    const origin = {
+      H: () => x,
+      V: () => y,
+      A: (i) => [0, 0, 0, 0, 0, x, y][i], // radii, tilt and flags are no places
+    };
+    const pairs = (i) => (i % 2 ? y : x);
+    for (const [, letter, rest] of d.matchAll(/([MLHVCSQTAZ])([^MLHVCSQTAZ]*)/gi)) {
+      const command = letter.toUpperCase();
+      const from = letter === command ? () => 0 : origin[command] || pairs;
+      act[command]((rest.match(/[-+.\de]+/g) || []).map((n, i) => Number(n) + from(i)));
+      before = command;
     }
     return steps;
   }
@@ -644,7 +657,6 @@
   }
 
   async function reading() {
-    const root = document.documentElement;
     root.style.setProperty('--u', `${WIDTH / 100}px`);
     FONTS.forEach((font) => root.style.setProperty(font, `var(${font}-fallback)`));
     const real = document.createElement('style');
@@ -652,17 +664,28 @@
       .map((which) => `[data-made-real~="${which}"]::${which} { content: none !important; }`).join(' ');
     document.head.append(real);
     await document.fonts.ready;
-    press('Home');
-    const slides = Array.from(document.querySelectorAll('#deck > .slide')).map((slide) => {
+    // Backwards, because the page shows a slide entered from behind with every step revealed.
+    // Nothing waits in between, so no number has started to count when its slide is read.
+    press('End');
+    const slides = Array.from(document.querySelectorAll('#deck > .slide')).reverse().map((slide) => {
+      root.setAttribute('data-opening', ''); // no entry motion (deck.css); each key clears it
       const what = read(slide);
-      press('ArrowRight');
+      press('ArrowLeft');
       return what;
     });
-    return { width: WIDTH, height: HEIGHT, slides };
+    return { width: WIDTH, height: HEIGHT, slides: slides.reverse() };
+  }
+
+  // Said once the command has the reading: in the default browser the tab is the person's.
+  function close() {
+    const line = document.createElement('p');
+    line.textContent = 'You can close this tab.';
+    document.body.replaceChildren(line);
   }
 
   // A failure is posted too: it is refused at once, where silence would take the whole wait.
   addEventListener('load', () => reading()
     .catch((error) => ({ error: String(error) }))
-    .then((body) => fetch(location.href, { method: 'POST', body: JSON.stringify(body) })));
+    .then((body) => fetch(location.href, { method: 'POST', body: JSON.stringify(body) }))
+    .then((response) => response.ok && close()));
 })();

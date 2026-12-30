@@ -15,6 +15,7 @@ import pytest
 from src.browser.capture import (
     BrowserClosedError,
     BrowserStartError,
+    Machine,
     NoAnswerError,
     capture,
 )
@@ -61,7 +62,7 @@ def test_a_browser_that_says_nothing_in_time_is_no_answer() -> None:
         return nullcontext(lambda: False)
 
     with pytest.raises(NoAnswerError, match="did not answer within 0.05 seconds"):
-        capture(PAGE, find=lambda: Path("quiet"), start=silent, limit=0.05)
+        capture(PAGE, Machine(find=lambda: Path("quiet"), start=silent), limit=0.05)
     with pytest.raises(ConnectionRefusedError):
         ask(addresses[0], "GET", urlsplit(addresses[0]).path)
 
@@ -70,7 +71,7 @@ def test_a_browser_that_closes_before_it_answers_is_named_at_once() -> None:
     # Python refuses the browser's flags and exits by itself, on every system.
     started = time.monotonic()
     with pytest.raises(BrowserClosedError, match="closed before it answered"):
-        capture(PAGE, find=lambda: Path(sys.executable))
+        capture(PAGE, Machine(find=lambda: Path(sys.executable)))
     # The same error would come at the limit; far inside it, so a slow machine passes.
     assert time.monotonic() - started < LIMIT / 2
 
@@ -79,4 +80,4 @@ def test_a_browser_that_does_not_start_is_named(tmp_path: Path) -> None:
     gone = tmp_path / "gone"
 
     with pytest.raises(BrowserStartError, match="gone could not be started"):
-        capture(PAGE, find=lambda: gone)
+        capture(PAGE, Machine(find=lambda: gone))

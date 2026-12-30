@@ -11,9 +11,9 @@ line each to stderr, writes nothing and exits 1.
 
 A deck whose layouts are all drawn from the page (src/powerpoint/export.py, FROM_PAGE) goes
 through the page reader the command line hands in, after every refusal above that needs no
-drawing; a page that cannot be read (no installed browser, no answer in time, a malformed
-reading) is one more such line. After the summary, one line per slide counts the closed panels
-that are not in the file."""
+drawing; a page that cannot be read (no browser can be opened, the one used does not start or
+answer in time, a malformed reading) is one more such line. After the summary, one line per slide
+counts the closed panels that are not in the file."""
 
 import argparse
 import sys
