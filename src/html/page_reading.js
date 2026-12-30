@@ -1,9 +1,10 @@
 // The reading script: added only to the copy of the page that `pitch pptx` serves to a browser
 // (src/html/reading_copy.py), never to a page `pitch build` writes. It lays every slide out at
 // 1600×900 in the style's Office fallback fonts, reads what the layout draws on it, which texts
-// do not fit (text_fit.js) and how many panels are closed, and posts one JSON reading, checked
-// by src/powerpoint/reading.py, to the page's own address. It needs no browser flag: the window
-// may have any size, and every slide is read whole and still, with reduced motion or without.
+// are hidden or do not fit (text_fit.js) and how many panels are closed, and posts one JSON
+// reading, checked by src/powerpoint/reading.py, to the page's own address. It needs no browser
+// flag: the window may have any size, and every slide is read whole and still, with reduced
+// motion or without.
 (() => {
   'use strict';
   const WIDTH = 1600;
@@ -51,25 +52,12 @@
     return chain;
   };
 
-  // Clipped down to nothing, as text for screen readers only is: a box of a pixel under hidden
-  // overflow, or a clip that leaves no area.
-  function clippedAway(el) {
-    const css = getComputedStyle(el);
-    const box = el.getBoundingClientRect();
-    if (css.overflow !== 'visible' && box.width <= 1 && box.height <= 1) return true;
-    if (/^inset\((5\d|[6-9]\d|100)(\.\d+)?%/.test(css.clipPath)) return true;
-    const clip = /^rect\((.*)\)$/.exec(css.clip);
-    if (!clip) return false;
-    const [top, right, bottom, left] = clip[1].split(', ').map(parseFloat);
-    return right - left <= 1 || bottom - top <= 1;
-  }
-
   // Whether the page paints an element, whatever it tells a screen reader (aria-hidden).
   function painted(el) {
     const [box] = upTo(el).filter((a) => getComputedStyle(a).display !== 'contents');
     return box !== undefined &&
       box.checkVisibility({ visibilityProperty: true, opacityProperty: true }) &&
-      !upTo(box).some(clippedAway);
+      !visuallyHidden(box);
   }
 
   // The opacity of an element with that of everything it lies in.

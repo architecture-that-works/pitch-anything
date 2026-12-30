@@ -7,7 +7,7 @@ the page keeps closed. It comes from outside this process, so ``parse_reading`` 
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import Any, Literal, get_args
 
 from src.deck.structure import Deck
 from src.powerpoint import reading_fields as read
@@ -100,7 +100,7 @@ Item = TextBlock | ShapeItem | PathItem
 
 
 Problem = Literal["outside its slide", "cut off by its box"]
-PROBLEMS: tuple[Problem, ...] = ("outside its slide", "cut off by its box")
+PROBLEMS: tuple[Problem, ...] = get_args(Problem)
 
 
 @dataclass(frozen=True)

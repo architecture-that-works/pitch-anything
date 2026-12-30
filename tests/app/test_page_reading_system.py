@@ -75,7 +75,8 @@ def words(item: object) -> list[str]:
 def test_only_what_the_page_paints_is_read(kinds: Mapping[str, object]) -> None:
     """Budget 3 seconds (tests/README.md § Time): the first case waits for the browser."""
     assert words(kinds["Seen"]) == ["Only seen"]  # aria-hidden, and painted
-    assert not {"Unseen", "Gone"} & kinds.keys()
+    assert words(kinds["Half"]) == ["Half in sight"]  # a clip that leaves some of it
+    assert not {"Unseen", "Wiped", "Gone"} & kinds.keys()
 
 
 # The element's name and the text of its runs.
@@ -242,6 +243,7 @@ def test_a_text_the_page_does_not_show_whole_is_read_with_its_problem(
 
     assert [(u.text, u.problem) for u in kinds.unfit_texts] == [
         ("Past the edge", "outside its slide"),
+        ("Past it in a clip", "outside its slide"),  # drawn, so judged
         ("Incomprehensibilities", "outside its slide"),  # its box is not
         ("Generated", "outside its slide"),
         ("Too long for its box", "cut off by its box"),
