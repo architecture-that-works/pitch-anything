@@ -1,7 +1,8 @@
 // The reading script: added only to the copy of the page that `pitch pptx` serves to a browser
 // (src/html/reading_copy.py), never to a page `pitch build` writes. It lays every slide out at
-// 1600×900 in the style's Office fallback fonts, reads what the layout draws on it, and posts one
-// JSON reading, checked by src/powerpoint/reading.py, to the page's own address. It relies on
+// 1600×900 in the style's Office fallback fonts, reads what the layout draws on it, which texts
+// do not fit (text_fit.js) and how many panels are closed, and posts one JSON reading, checked
+// by src/powerpoint/reading.py, to the page's own address. It relies on
 // reduced motion, under which the page shows every slide whole at once.
 (() => {
   'use strict';
@@ -631,7 +632,15 @@
 
   function read(slide) {
     const frame = slide.getBoundingClientRect();
-    return { background: background(slide), items: itemsOf(slide, frame) };
+    const closed = Array.from(slide.querySelectorAll('[data-panel]'))
+      .filter((panel) => !panel.getClientRects().length);
+    return {
+      background: background(slide),
+      items: itemsOf(slide, frame),
+      // After the items: generated text is then an element of its own and judged too.
+      unfit_texts: unfitTexts(slide),
+      closed_panels: closed.length,
+    };
   }
 
   async function reading() {

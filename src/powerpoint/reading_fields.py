@@ -14,6 +14,10 @@ class PageReadError(Exception):
     """The page could not be read; the message is one line for the user."""
 
 
+# The least and most a number may be: past them it is no slide, and a share is 0 to 1.
+ANYWHERE = (-100_000, 100_000)
+SHARE = (0, 1)
+
 _COLOUR = re.compile(r"#[0-9a-f]{6}")
 _URL = TypeAdapter(Url)
 
@@ -58,6 +62,12 @@ def number(data: Any, at: str, limits: tuple[float, float]) -> float:
     if not low <= data <= high:  # NaN and the infinities are in no range
         raise malformed(f"{at} is not between {low} and {high}")
     return float(data)
+
+
+def count(data: Any, at: str) -> int:
+    if isinstance(data, bool) or not isinstance(data, int) or data < 0:
+        raise malformed(f"{at} is not a whole number of 0 or more")
+    return data
 
 
 def flag(data: Any, at: str) -> bool:

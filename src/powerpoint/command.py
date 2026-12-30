@@ -5,17 +5,19 @@ style of a ``brand_packs`` pack may be named (src/styles/packs.py, load_registry
 line with the path, the slide count and the file size, and exits 0. The command line hands in the
 output path: ``-o``, else ``build/deck.pptx`` beside the deck (src/cli.py, build_output); its
 folder is created if missing. An existing output file, an unknown style or ``start_style``
-setting, a deck that cannot be read or has findings, a layout without a PowerPoint drawing or a
-text that does not fit its box prints one line each to stderr, writes nothing and exits 1.
+setting, a deck that cannot be read or has findings, a picture or clip that cannot be read (in
+the build's words), a layout without a PowerPoint drawing or a text that does not fit prints one
+line each to stderr, writes nothing and exits 1.
 
 A deck whose layouts are all drawn from the page (src/powerpoint/export.py, FROM_PAGE) goes
 through the page reader the command line hands in, after every refusal above that needs no
 drawing; a page that cannot be read (no installed browser, no answer in time, a malformed
-reading) is one more such line."""
+reading) is one more such line. After the summary, one line per slide counts the closed panels
+that are not in the file."""
 
 import argparse
 import sys
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -25,8 +27,7 @@ from src.deck.loader import check_setting, read_deck, start_style, to_deck
 from src.deck.structure import Deck, DeckError, SlideBase
 from src.deck.uses import resolve_and_check
 from src.files import Files
-from src.powerpoint.export import Drawn, export, reads_page
-from src.powerpoint.from_page import draw_reading
+from src.powerpoint.export import Drawn, export, export_page, reads_page
 from src.powerpoint.reading import PageReader
 from src.powerpoint.reading_fields import PageReadError
 from src.styles.contract import StyleError, StyleRegistry
@@ -42,12 +43,14 @@ _EXISTS = "{}: already exists; pptx never overwrites a file"
 @dataclass(frozen=True)
 class Handed:
     """What the command line hands the export: the files, the settings, the layouts' models,
-    the slide library and the reader of a rendered page."""
+    the slide library, the build's check of a deck's pictures and clips (a DeckError with one
+    line per file that cannot be read) and the reader of a rendered page."""
 
     files: Files
     config: Settings
     layouts: Mapping[str, type[SlideBase]]
     library: Library
+    check_media: Callable[[Deck], None]
     page_reader: PageReader
 
 
@@ -91,6 +94,7 @@ def run(args: argparse.Namespace, handed: Handed) -> int:
             style = args.style or start_style(
                 deck, styles, args.deck, config.start_style
             )
+            handed.check_media(deck)
             drawn = _draw(handed, args.deck, deck, styles, style)
         except (DeckError, PageReadError) as err:
             return _fail([str(err)])
@@ -110,8 +114,7 @@ def _draw(
 ) -> Drawn:
     """The checked deck drawn in ``style``, from its page or by each layout's drawing."""
     if reads_page(deck):
-        reading = handed.page_reader(deck, style)
-        return draw_reading(reading, [slide.notes for slide in deck.slides])
+        return export_page(deck, handed.page_reader(deck, style))
     return export(handed.files, path, deck, resolve_tokens(styles.get(style)))
 
 

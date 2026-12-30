@@ -1,24 +1,24 @@
 """What the rendered page looks like, slide by slide, as its reading script posts it
 (src/html/page_reading.js): one list of items per slide, in the page's paint order from back to
 front, their places and sizes in page pixels on a slide of 1600×900. An opacity is final: the
-page's transparency of the item and of all it lies in is already in it. It comes from outside
-this process, so ``parse_reading`` takes it apart strictly. Pure."""
+page's transparency of the item and of all it lies in is already in it. Beside them are the
+texts that do not fit, as the page judges them (src/html/text_fit.js), and the number of panels
+the page keeps closed. It comes from outside this process, so ``parse_reading`` takes it apart strictly. Pure."""
 
 import json
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal
 
 from src.deck.structure import Deck
 from src.powerpoint import reading_fields as read
+from src.powerpoint import reading_paint as paint
 from src.powerpoint.shape_format import (
     COMMANDS,
-    LINE_STYLES,
     Command,
     Fill,
     Line,
     Step,
-    Stop,
 )
 from src.powerpoint.text_frame import Align
 from src.styles.contract import Gradient
@@ -100,13 +100,28 @@ class PathItem:
 Item = TextBlock | ShapeItem | PathItem
 
 
+Problem = Literal["outside its slide", "cut off by its box"]
+PROBLEMS: tuple[Problem, ...] = ("outside its slide", "cut off by its box")
+
+
+@dataclass(frozen=True)
+class UnfitText:
+    """A text the page does not show whole, its start as the page has it, and why."""
+
+    text: str
+    problem: Problem
+
+
 @dataclass(frozen=True)
 class SlideReading:
     """What a layout draws on one slide, back to front. A background of one colour has a
-    single stop."""
+    single stop. ``closed_panels`` counts the panels the page does not show, which are not
+    among the items."""
 
     background: Gradient
     items: tuple[Item, ...]
+    unfit_texts: tuple[UnfitText, ...] = ()
+    closed_panels: int = 0
 
 
 @dataclass(frozen=True)
@@ -117,12 +132,10 @@ class PageReading:
 # A checked deck and the name of its style, read from its rendered page; or PageReadError.
 PageReader = Callable[[Deck, str], PageReading]
 
-# The least and most a number may be: past them it is no slide, and PowerPoint has limits too.
-_ANYWHERE = (-100_000, 100_000)
+# More of the least and most a number may be (reading_fields.py); PowerPoint has limits too.
 _SIZE = (0, 100_000)
 _TYPE = (2, 2_000)
 _SPACING = (-1_000, 1_000)
-_SHARE = (0, 1)
 
 
 def parse_reading(raw: bytes, slides: int) -> PageReading:
@@ -142,7 +155,7 @@ def parse_reading(raw: bytes, slides: int) -> PageReading:
 
 
 def _slide(data: Any, at: str) -> SlideReading:
-    slide = read.keys(data, at, {"background", "items"})
+    slide = read.keys(data, at, set(SlideReading.__dataclass_fields__))
     background = read.keys(slide["background"], f"{at} background", {"angle", "stops"})
     stops = read.filled(background["stops"], f"{at} background stops")
     drawn = read.each(_item, read.items(slide["items"], f"{at} items"), f"{at} item")
@@ -156,9 +169,23 @@ def _slide(data: Any, at: str) -> SlideReading:
     return SlideReading(
         Gradient(
             tuple(read.colour(stop, f"{at} background stop") for stop in stops),
-            read.number(background["angle"], f"{at} background angle", _ANYWHERE),
+            read.number(background["angle"], f"{at} background angle", read.ANYWHERE),
         ),
         drawn,
+        read.each(
+            _unfit,
+            read.items(slide["unfit_texts"], f"{at} unfit_texts"),
+            f"{at} unfit text",
+        ),
+        read.count(slide["closed_panels"], f"{at} closed_panels"),
+    )
+
+
+def _unfit(data: Any, at: str) -> UnfitText:
+    unfit = read.keys(data, at, {"text", "problem"})
+    return UnfitText(
+        read.words(unfit["text"], f"{at} text"),
+        read.one_of(unfit["problem"], f"{at} problem", PROBLEMS),
     )
 
 
@@ -170,8 +197,8 @@ def _item(data: Any, at: str) -> Item:
 def _place(data: Any, at: str) -> Place:
     place = read.keys(data, at, {"x", "y", "w", "h", "rotation"})
     return Place(
-        read.number(place["x"], f"{at} x", _ANYWHERE),
-        read.number(place["y"], f"{at} y", _ANYWHERE),
+        read.number(place["x"], f"{at} x", read.ANYWHERE),
+        read.number(place["y"], f"{at} y", read.ANYWHERE),
         read.number(place["w"], f"{at} w", _SIZE),
         read.number(place["h"], f"{at} h", _SIZE),
         read.number(place["rotation"], f"{at} rotation", (-360, 360)),
@@ -209,7 +236,7 @@ def _run(data: Any, at: str) -> Run:
         read.number(run["spacing"], f"{at} spacing", _SPACING),
         read.flag(run["caps"], f"{at} caps"),
         read.flag(run["italic"], f"{at} italic"),
-        read.number(run["opacity"], f"{at} opacity", _SHARE),
+        read.number(run["opacity"], f"{at} opacity", read.SHARE),
         None if run["link"] is None else read.link(run["link"], f"{at} link"),
         read.number(run["gap"], f"{at} gap", _SPACING),
     )
@@ -221,8 +248,8 @@ def _shape(data: Any, at: str) -> ShapeItem:
     return ShapeItem(
         read.words(shape["name"], f"{at} name"),
         _place(shape["place"], f"{at} place"),
-        _fill(shape["fill"], f"{at} fill"),
-        tuple(_line(border[side], f"{at} border {side}") for side in SIDES),
+        paint.fill(shape["fill"], f"{at} fill"),
+        tuple(paint.line(border[side], f"{at} border {side}") for side in SIDES),
         read.number(shape["radius"], f"{at} radius", _SIZE),
         read.flag(shape["oval"], f"{at} oval"),
     )
@@ -237,8 +264,8 @@ def _path(data: Any, at: str) -> PathItem:
         read.words(path["name"], f"{at} name"),
         _place(path["place"], f"{at} place"),
         steps,
-        _fill(path["fill"], f"{at} fill"),
-        _line(path["stroke"], f"{at} stroke"),
+        paint.fill(path["fill"], f"{at} fill"),
+        paint.line(path["stroke"], f"{at} stroke"),
     )
 
 
@@ -254,39 +281,8 @@ def _step(data: Any, at: str) -> Step:
 def _point(data: Any, at: str) -> tuple[float, float]:
     point = read.keys(data, at, {"x", "y"})
     return (
-        read.number(point["x"], f"{at} x", _ANYWHERE),
-        read.number(point["y"], f"{at} y", _ANYWHERE),
-    )
-
-
-def _fill(data: Any, at: str) -> Fill | None:
-    if data is None:
-        return None
-    fill = read.keys(data, at, {"angle", "stops"})
-    return Fill(
-        read.each(_stop, read.filled(fill["stops"], f"{at} stops"), f"{at} stop"),
-        read.number(fill["angle"], f"{at} angle", _ANYWHERE),
-    )
-
-
-def _stop(data: Any, at: str) -> Stop:
-    stop = read.keys(data, at, {"colour", "at", "opacity"})
-    return Stop(
-        read.colour(stop["colour"], f"{at} colour"),
-        read.number(stop["at"], f"{at} at", _SHARE),
-        read.number(stop["opacity"], f"{at} opacity", _SHARE),
-    )
-
-
-def _line(data: Any, at: str) -> Line | None:
-    if data is None:
-        return None
-    line = read.keys(data, at, {"width", "colour", "opacity", "style"})
-    return Line(
-        read.number(line["width"], f"{at} width", (0, 2_000)),
-        read.colour(line["colour"], f"{at} colour"),
-        read.number(line["opacity"], f"{at} opacity", _SHARE),
-        read.one_of(line["style"], f"{at} style", LINE_STYLES),
+        read.number(point["x"], f"{at} x", read.ANYWHERE),
+        read.number(point["y"], f"{at} y", read.ANYWHERE),
     )
 
 

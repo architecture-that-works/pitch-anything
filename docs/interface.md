@@ -83,11 +83,13 @@ A command either does all of its work or writes nothing. It prints one line per 
 reports, and splits them over two streams:
 
 - **stdout** carries what you asked for: the `wrote …` line of `build` and `pptx` and their
-  notices about linked clips or pictures, the import report, the owner list, the library
+  notices about linked clips, pictures or closed panels that are not in the PowerPoint file, the
+  import report, the owner list, the library
   listing, the schema without `-o`, the findings of `check` on the deck, and the findings and
   report of `preflight`.
 - **stderr** carries why a command stopped: a deck that cannot be read, the findings of
-  `build`, `pptx` and `library add` (prefixed with the deck file) and of `owners`, a style,
+  `build`, `pptx` and `library add` (prefixed with the deck file) and of `owners`, a text that
+  does not fit in the file of `pptx`, a picture or clip that `build` or `pptx` cannot read, a style,
   brand pack or setting that does not load, an existing output file, a file that cannot be read or
   imported, a page that `pptx` cannot read in a browser, and wrong usage.
 

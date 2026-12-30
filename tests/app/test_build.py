@@ -76,6 +76,7 @@ def test_a_built_page_does_not_contain_the_reading_script() -> None:
 
     assert script not in page
     assert "method: 'POST'" in script and "method: 'POST'" not in page
+    assert "unfitTexts" in script and "unfitTexts" not in page
     assert script in reading_copy(page, script)
 
 

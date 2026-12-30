@@ -7,9 +7,7 @@ from collections.abc import Sequence
 from dataclasses import replace
 
 from src.powerpoint.canvas import SLIDE_WIDTH, Box, Canvas, Document, Form
-from src.powerpoint.export import Drawn
 from src.powerpoint.reading import (
-    HEIGHT,
     SIDES,
     WIDTH,
     Item,
@@ -25,34 +23,23 @@ from src.powerpoint.text_frame import Block, InkRun
 
 _EMU = SLIDE_WIDTH / WIDTH  # of a page pixel
 _POINTS = _EMU / 12_700  # of a page pixel
-_EDGE = 1  # a pixel of rounding is no finding
-_QUOTED = 60  # characters of a text a finding quotes
 
 
-def draw_reading(reading: PageReading, notes: Sequence[str | None]) -> Drawn:
-    """Every slide of ``reading`` with its speaker notes: the background, then every item in
-    the order read, the marked title in the title placeholder. The bytes are None when any text
-    lies outside its slide, one finding each."""
+def draw_reading(reading: PageReading, notes: Sequence[str | None]) -> bytes:
+    """The file of every slide of ``reading`` with its speaker notes: the background, then every
+    item in the order read, the marked title in the title placeholder."""
     document = Document()
-    findings: list[str] = []
-    for n, (slide, note) in enumerate(zip(reading.slides, notes, strict=True), 1):
+    for slide, note in zip(reading.slides, notes, strict=True):
         canvas = document.add_slide()
         canvas.background(slide.background)
-        blocks = [item for item in slide.items if isinstance(item, TextBlock)]
-        if not any(block.title for block in blocks):
+        if not any(isinstance(i, TextBlock) and i.title for i in slide.items):
             canvas.no_title()
         names = {item.name for item in slide.items}
         for item in slide.items:
             _draw(canvas, item, names)
-        findings += [
-            f'slide {n}: the text "{_quote(block)}" lies outside its slide; '
-            "shorten the slide's text"
-            for block in blocks
-            if _outside(block.place)
-        ]
         if note:
             canvas.notes(note)
-    return Drawn(None if findings else document.to_bytes(), findings)
+    return document.to_bytes()
 
 
 def _draw(canvas: Canvas, item: Item, names: set[str]) -> None:
@@ -177,23 +164,3 @@ def _native_run(run: Run) -> InkRun:
         run.link,
         run.gap * _POINTS,
     )
-
-
-def _outside(place: Place) -> bool:
-    """Whether the box, as it is turned, passes an edge of the slide."""
-    angle = math.radians(place.rotation)
-    cos, sin = abs(math.cos(angle)), abs(math.sin(angle))
-    half_w = (place.w * cos + place.h * sin) / 2
-    half_h = (place.w * sin + place.h * cos) / 2
-    x, y = place.x + place.w / 2, place.y + place.h / 2
-    return (
-        min(x - half_w, y - half_h) < -_EDGE
-        or x + half_w > WIDTH + _EDGE
-        or y + half_h > HEIGHT + _EDGE
-    )
-
-
-def _quote(block: TextBlock) -> str:
-    text = "".join(run.text for run in block.runs)
-    text = " ".join(text.split())
-    return text if len(text) <= _QUOTED else f"{text[:_QUOTED].rstrip()}…"

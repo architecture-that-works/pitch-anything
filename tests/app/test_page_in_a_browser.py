@@ -1,8 +1,9 @@
 """The built page in a real browser: the catalog, every layout's example in one deck, is opened
 once in an installed browser, headless, at presenting size with reduced motion. It loads without a
 script error, ``#slide-<n>``, ``ArrowRight`` and ``End`` show the right slide, and no text lies
-outside its slide or is cut off by its box (ADR-012). The probe that measures it is
-``fixtures/page_probe.js``, added to a copy of the page and never part of a build."""
+outside its slide or is cut off by its box (ADR-012). The judgement of a text is the
+application's own, ``src/html/text_fit.js``; the probe that walks the deck and reports is
+``fixtures/page_probe.js``. Both are added to a copy of the page and never part of a build."""
 
 import html
 import json
@@ -16,7 +17,7 @@ import pytest
 
 from src.deck.layouts import LAYOUTS_DIR, load_layouts
 from src.files import FileSystem
-from src.html.reading_copy import reading_copy
+from src.html.reading_copy import load_fit_script, reading_copy
 from tests.app.building import build_deck, example, installed_browser
 
 pytestmark = pytest.mark.system
@@ -45,11 +46,10 @@ def catalog(folder: Path) -> str:
 
 
 def probed(folder: Path, page: str) -> Path:
-    """A copy of ``page`` with the probe ahead of the page's own script."""
+    """A copy of ``page`` with the fit script and the probe ahead of the page's own script."""
+    script = load_fit_script(FileSystem()) + PROBE.read_text(encoding="utf-8")
     copy = folder / "probed.html"
-    copy.write_text(
-        reading_copy(page, PROBE.read_text(encoding="utf-8")), encoding="utf-8"
-    )
+    copy.write_text(reading_copy(page, script), encoding="utf-8")
     return copy
 
 
