@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 from building import changed
 from pptx import Presentation
+from pptx.dml.color import RGBColor
 from pptx.enum.dml import MSO_LINE_DASH_STYLE
 from pptx.enum.shapes import MSO_SHAPE, MSO_SHAPE_TYPE
 from pptx.util import Pt
@@ -386,6 +387,12 @@ def test_a_one_sided_border_is_one_native_line_over_the_fill() -> None:
     assert side.shape_type == MSO_SHAPE_TYPE.LINE
     assert (side.begin_x, side.begin_y) == (102 * PX, 200 * PX)
     assert (side.end_x, side.end_y) == (102 * PX, 300 * PX)
+    assert (side.line.color.rgb, side.line.width) == (RGBColor(255, 0, 0), 4 * PX)
+    # No theme shadow on the line or the fill. PowerPoint takes the empty effect list;
+    # LibreOffice needs the style to reference no effect.
+    for element in (card.element, side.element):
+        assert element.xpath("./p:spPr/a:effectLst[not(*)]")
+        assert element.xpath("./p:style/a:effectRef[@idx='0']")
 
 
 def test_the_sides_of_a_turned_shape_without_a_fill_turn_with_it() -> None:
