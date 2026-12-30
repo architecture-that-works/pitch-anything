@@ -194,7 +194,8 @@ with a picture's name (it never replaces a file), or when the file is not a Powe
 archive (a part that fails its checksum or cannot be unpacked) and a file with a part it
 cannot parse. A target folder that cannot be written is named on one line. The written
 deck passes `pitch check`. `pitch build` inlines its pictures, so the page stays one offline
-file, and `pitch pptx` draws a `split` image visual as a picture with its caption under it.
+file, and `pitch pptx` writes a `split` image visual as a picture at its place on the page, with
+its caption as live text and as the picture's alternative text.
 
 ## Switch styles
 
@@ -230,31 +231,32 @@ by hand. Where it writes is in [Retrieve](interface.md#retrieve); the `build/` f
 created if it is missing. An existing file is never overwritten, since it may hold your edits
 made in PowerPoint. Without `--style` it uses the style the build starts in (`meta.style`, then
 `start_style`, then the default; see [Switch styles](#switch-styles)), and a style of a pack in
-`brand_packs` may be named. The signature line is not drawn in the file yet, and a brand pack's marks only in a deck of covers (below). Each title sits in the slide's title placeholder, every text is a live text box, every
-shape is a native shape, and `notes` become the speaker notes. A shape is named after its field
-(`Title`, `Kicker`, `Card 2 body`), and the names are the same in every style. The file names
-each style's Office font (`--font-display-fallback`, `--font-body-fallback`,
-`--font-mono-fallback`; Arial and Courier New by default), so it looks the same without the
-style's own fonts; the fonts a family carries for the page (see
-[Fonts](#fonts)) are never embedded in the file (ADR-003). A raster poster or `split` image (PNG, JPEG, GIF) becomes a picture. Any other
-format (SVG, WebP) is drawn as a frame in its place and named in a notice.
+`brand_packs` may be named.
 
-**A deck of covers only** is made another way, which the other layouts will follow: the command
-opens the deck's rendered page in a browser on your machine and writes what the page shows, so
-the file has the page's sizes, places and line breaks. It uses the first installed of Chrome,
-Edge and Chromium, without a window and with a temporary profile. With none of them installed it
-opens a tab in your default browser; leave that tab open until it says `You can close this tab.`
-The page is served on your own machine only. There a shape other than `Title` is named after its
-part of the layout (`Kicker`), a mark after its slot (`Primary`, `Emblem`) and a picture after its
-field (`Poster`, `Visual src`). A deck that uses any other layout needs no browser.
+**It is made from the page.** The command opens the deck's rendered page in a browser on your
+machine and writes what the page shows, whatever layouts the deck uses, so the file has the page's
+sizes, places and line breaks. It uses the first installed of Chrome, Edge and Chromium, without a
+window and with a temporary profile. With none of them installed it opens a tab in your default
+browser; leave that tab open until it says `You can close this tab.` The page is served on your
+own machine only.
 
-Three things of the page are written as pictures this way, and nothing else is:
+Each title sits in the slide's title placeholder, every text is a live text box, every line and
+box is a native shape, and `notes` become the speaker notes. A shape other than `Title` is named
+after its part of the layout (`Kicker`), a mark after its slot (`Primary`, `Emblem`) and a picture
+after its field (`Poster`, `Visual src`); the names are the same in every style. The page is read
+in each style's Office fonts (`--font-display-fallback`, `--font-body-fallback`,
+`--font-mono-fallback`; Arial and Courier New by default) and the file names those, so it looks
+the same without the style's own fonts. A line can therefore break elsewhere than on the page you
+present. The fonts a family carries for the page (see [Fonts](#fonts)) are never embedded in the
+file (ADR-003). What the page draws around a layout is not in the file: the signature line, the
+journey tracker, the working marks of a draft and the slide number.
+
+Three things of the page are written as pictures, and nothing else is:
 
 - **The deck's own pictures**, at their place and with the page's crop. A PNG, JPEG, GIF or BMP
   keeps its file; the browser turns an SVG, a WebP or a photo stored on its side into a PNG, so
   there is no empty frame and no notice. The alternative text is the caption, or else the slide's
-  title. No layout with a picture is made this way yet, so `demo` and `split` still follow the
-  rule above.
+  title.
 - **A brand pack's marks** that the page shows, the logo and the emblem, each a picture of its own
   whose alternative text is the pack's name and the kind (`fernhollow-studio logo`).
 - **The backdrop**, when the style paints one behind the slide: the grid, the glow, the deeper
@@ -263,17 +265,14 @@ Three things of the page are written as pictures this way, and nothing else is:
   native colour or gradient. Such a picture is a JPEG of 1920×1080,
   stored once per kind of backdrop.
 
-In every other deck the slide is filled from `--bg-gradient` alone, a flat colour in every built-in
-style, without the backdrop.
+**Closed panels.** The file holds what the page shows, so of a `tabs` or `cycle` slide it holds
+only the open panel. The command then prints one line for that slide after its summary, such as
+`slide 4 (tabs): 2 closed panels are not in the file`. To have every panel in the file, write them
+as slides of their own.
 
 The command refuses, as [When it fails](interface.md#when-it-fails) describes, when the output
-exists, the style is unknown, the deck has findings, a layout has no PowerPoint drawing, or a text does not
-fit its box at its smallest size (`slide 3 (cards): field 'cards[2].body' does not fit its box
-at 11pt`). Shorten that text; it is never shrunk further or cut off. The sizes are set in
-`TEXT_ROLES` in `src/styles/contract.py`. A picture or clip that cannot be read is refused too, one
-line each, in the same words as `pitch build`.
-
-A deck of covers only is also refused when:
+exists, the style is unknown or the deck has findings. A picture or clip that cannot be read is
+refused too, one line each, in the same words as `pitch build`. It is also refused when:
 
 - the page cannot be served on your machine, as in a sandbox that allows no local connection: let
   the command listen on `127.0.0.1` and run it again;
@@ -284,9 +283,10 @@ A deck of covers only is also refused when:
 - the installed browser does not start, closes before it answers, or does not answer within 30
   seconds: check that it opens and run it again, or update or repair that browser. The default
   browser is not tried then;
-- the browser cannot decode a mark (`fernhollow-studio: marks.primary is not a picture`): replace
-  that file;
-- the page does not show a text whole, in the style you export: shorten that text.
+- the browser cannot decode a picture (`slide 3 (demo): 'poster' frame.svg is not a picture`) or a
+  mark (`fernhollow-studio: marks.primary is not a picture`): replace that file;
+- the page does not show a text whole, in the style you export: shorten that text. It is never
+  shrunk or cut off.
 
 Every text the page does not show whole gets a line, and nothing is written:
 
@@ -294,11 +294,6 @@ Every text the page does not show whole gets a line, and nothing is written:
 deck.yaml: slide 1 (cover): "A title that is far too long" lies outside its slide
 deck.yaml: slide 2 (cover): "A long signature line" is cut off by its box
 ```
-
-**Closed panels.** A file made from the page holds what the page shows, so of a slide that shows
-one panel at a time it holds only the open one. The command then prints one line for that slide
-after its summary, such as `slide 4 (tabs): 2 closed panels are not in the file`. No layout with
-panels is made from the page yet: `tabs` and `cycle` are still drawn with every panel.
 
 ## Check a PowerPoint file before it is sent
 
@@ -714,8 +709,9 @@ uv run pitch build src/layouts/<name>/example.yaml -o build/<name>.html
 ```
 
 **The tests** live in `tests/app/`, never in the folder. `tests/app/test_examples.py` builds
-every example once as a page and once as a PowerPoint file, and looks for its text in each
-without naming the layout, and
+every example as a page and looks for its text without naming the layout,
+`tests/app/test_powerpoint_catalog_system.py` exports all of them as one PowerPoint file and looks
+for every text of their pages in it, and
 `tests/app/test_layout_rules.py` runs every example through the strict check without a build.
 Two tables hold what only your layout needs:
 
@@ -732,11 +728,11 @@ deck `src/library/deck.yaml` uses it. `tests/app/test_library.py` fails, naming 
 while no default slide shows it, and `test_examples.py` builds the default deck in every
 built-in style with the same slide markup.
 
-**The PowerPoint drawing.** Because the default deck uses the layout, it also needs a
-PowerPoint drawing: a function in `src/powerpoint/drawings/` and an entry in `DRAWINGS` in
-`src/powerpoint/export.py`. `tests/app/test_powerpoint.py` exports the whole default deck in
-every style, and fails, naming the layout, while it has no drawing. A drawing places each field
-through the `Painter`, by text role and colour token, never a colour or a font of its own.
+**PowerPoint needs nothing.** A new layout has no PowerPoint drawing of its own: the file is made
+from the page ([Export to PowerPoint](#export-to-powerpoint)), and the catalog export finds the
+layout by its folder. When that test names a text of your layout, or a line or mark is missing in
+the file, the page draws it in a way the reading (`src/html/page_reading.js`) does not follow. Use a
+plain element or an SVG shape for it instead, as the markup rules above ask.
 
 What this layout draws that no other does is a case in `tests/app/test_layout_rendering.py`,
 the file named for that behaviour; no test file is named after one layout. Code
@@ -748,11 +744,12 @@ event)` does the same for a trend's named lines and adds its value axis (three t
 ticks the scale widens to) and where each line's end label sits, with whether they fit; and the `number`
 filter writes a number as written or with a set number of decimals.
 
-Then run the layout tests. They build the example, look for its text on the page, run each
+Then run the layout tests. They build the example, look for its text on the page and in the
+PowerPoint file (which needs a browser; without one that test is skipped), run each
 `RULES` row and check that the CSS reads tokens only and sizes text by role only:
 
 ```bash
-uv run pytest tests/app/test_examples.py tests/app/test_layout_rules.py tests/app/test_layouts_unit.py tests/app/test_type_scale.py tests/app/test_library.py tests/app/test_repo_shape.py
+uv run pytest tests/app/test_examples.py tests/app/test_powerpoint_catalog_system.py tests/app/test_layout_rules.py tests/app/test_layouts_unit.py tests/app/test_type_scale.py tests/app/test_library.py tests/app/test_repo_shape.py
 ```
 
 ## Add a style

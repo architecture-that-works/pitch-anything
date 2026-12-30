@@ -1,6 +1,7 @@
 """A deck exported through ``pitch pptx`` with the real page reader: rendered, served on
 127.0.0.1, read in an installed browser and written as native items, its pictures, brand mark
-and backdrop as pictures. The refusals and the general drawing's rules need no browser and are
+and backdrop as pictures. Every layout's texts are in
+``test_powerpoint_catalog_system.py``. The refusals and the general drawing's rules need no browser and are
 in ``test_powerpoint.py``, ``test_page_reading_unit.py`` and ``test_powerpoint_pictures_unit.py``."""
 
 import io
@@ -35,13 +36,11 @@ WEBP = {"kind": "image", "src": "pier.webp", "caption": "The pier"}
 
 
 def test_a_deck_is_exported_from_its_page_in_a_browser(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Budget 3 seconds (tests/README.md § Time): the one browser start of the export."""
     installed_browser()
-    # Until their layouts are on the list (ADR-003), a deck with pictures is put on it here.
     layouts = ("cover", "demo", "split", "execsummary")
-    monkeypatch.setattr("src.powerpoint.export.FROM_PAGE", frozenset(layouts))
     slides = [example(name)["slides"][0] for name in layouts]
     deck = {"meta": {"title": "Pictures"}, "slides": slides}
     deck = changed(deck, "slides.0.notes", "Welcome everyone.")

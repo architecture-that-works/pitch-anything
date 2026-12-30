@@ -1,9 +1,10 @@
 """What the application's tests share: a deck built through the command line, held in memory (at
 its own path or a made-up one) or written into a temporary folder, the library's default deck,
-the slides of the page it builds, the installed browser and a page reader that needs none."""
+the slides of the page it builds, the catalog, the installed browser and a page reader that needs none."""
 
 import copy
 import os
+import shutil
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
@@ -13,7 +14,7 @@ import yaml
 
 from src.browser.find import BROWSERS, find_browser
 from src.cli import main
-from src.deck.layouts import LAYOUTS_DIR
+from src.deck.layouts import LAYOUTS_DIR, load_layouts
 from src.deck.library import DEFAULT_DECK, load_library
 from src.deck.loader import read_deck
 from src.deck.structure import Deck
@@ -168,6 +169,23 @@ def fake_page_reader(deck: Deck, style: str) -> PageReading:
 def example(name: str) -> dict[str, Any]:
     """The example of layout ``name``: a deck of one slide."""
     return read_deck(FileSystem(), LAYOUTS_DIR / name / "example.yaml")
+
+
+def catalog(folder: Path, *ahead: dict[str, Any]) -> str:
+    """The catalog built in ``folder``: one slide per layout from its example, in layout-name
+    order, after the slides ``ahead``, with the journey example's stations and the demo's poster
+    beside the deck (deck.yaml)."""
+    slides = [
+        slide
+        for name in sorted(load_layouts(FileSystem()))
+        for slide in example(name)["slides"]
+    ]
+    shutil.copy(LAYOUTS_DIR / "demo" / "poster.svg", folder / "poster.svg")
+    code, page = build_deck(
+        folder, {"meta": example("journey")["meta"], "slides": [*ahead, *slides]}
+    )
+    assert code == 0
+    return page
 
 
 def example_text(name: str) -> str:

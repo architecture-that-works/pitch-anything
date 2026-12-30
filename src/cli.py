@@ -26,12 +26,12 @@ writes the deck's JSON Schema, built from the same definition, to FILE or to std
 ``pitch library`` lists the library and ``pitch library add`` lifts a deck's slide into it
 (src/deck/library_command.py).
 
-``pitch pptx <deck.yaml> [--style <name>] [-o <out.pptx>]`` draws the checked deck as an
+``pitch pptx <deck.yaml> [--style <name>] [-o <out.pptx>]`` writes the checked deck as an
 editable PowerPoint file (src/powerpoint/command.py), by default ``build/deck.pptx`` beside the
 deck next to the build's ``deck.html``; it never overwrites a file. Its pictures and clips are
-resolved as a build does (src/html/media.py). A deck of covers only is read from its rendered
-page in an installed browser, or else in the default one (``rendered_page_reader``). ``pitch
-preflight <file.pptx>`` checks a PowerPoint file before it is sent and writes nothing
+resolved as a build does (src/html/media.py), and every deck is read from its rendered page in an
+installed browser, or else in the default one (``rendered_page_reader``). ``pitch preflight
+<file.pptx>`` checks a PowerPoint file before it is sent and writes nothing
 (src/preflight/command.py).
 """
 

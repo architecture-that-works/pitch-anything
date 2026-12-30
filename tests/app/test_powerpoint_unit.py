@@ -1,4 +1,5 @@
-"""The PowerPoint export decided in memory (src/powerpoint/, ADR-003), each file read back with
+"""The drawings the export from the page replaced (``draw_deck`` in src/powerpoint/export.py), which
+no command calls and the next issue of #174 removes, decided in memory, each file read back with
 python-pptx (ADR-012): a text set at its role's size, stepped down to fit and else one fit
 finding; text measured as Office sets it; each built-in style's look; colours and fonts from the
 look only; each layout's drawing over a deck of one slide; the pictures a deck supplies; the
@@ -261,15 +262,6 @@ def shown(value: Any, key: str = "") -> Iterator[str]:
     elif isinstance(value, list):
         for v in value:
             yield from shown(v, key)
-
-
-def outline(presentation: Pres) -> list[list[tuple[str, str, int, int]]]:
-    """The markup of a PowerPoint file every style shares (ADR-005): per slide, each shape's
-    name, text and place."""
-    return [
-        [(s.name, text_of(s), s.left, s.top) for s in slide.shapes]
-        for slide in presentation.slides
-    ]
 
 
 @pytest.fixture(scope="module")

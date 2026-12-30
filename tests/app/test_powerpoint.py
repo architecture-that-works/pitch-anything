@@ -1,15 +1,14 @@
 """``pitch pptx`` (src/powerpoint/command.py, ADR-003) through the command line over files in
-memory: a deck is written as one editable PowerPoint file, at ``-o`` or else at
-``build/deck.pptx`` beside the deck, and its summary line printed, with one line per slide that
-has closed panels; a text that does not fit, a picture or brand mark that is not one, a picture
-or clip that cannot be read, a page that cannot be read, an existing file (at ``-o`` or the
-default path, also one saved during the export or by a first run), an unknown style or
-start_style and a layout without a drawing each write nothing and
-exit 1; and without ``--style`` the export follows meta.style, then the start_style setting,
-then the registry's default, a brand pack's style included. What a drawing decides is in
-``test_powerpoint_unit.py``; a cover-only deck takes a fake page reader here, and the real one
-in ``test_page_export_system.py``. No browser and no PowerPoint: the file is read back with
-python-pptx (ADR-012)."""
+memory, with a fake page reader: a deck is written as one editable PowerPoint file, at ``-o`` or
+else at ``build/deck.pptx`` beside the deck, and its summary line printed, with one line per
+slide that has closed panels; a text the page does not show whole, a picture or brand mark that
+is not one, a picture or clip that cannot be read, a page that cannot be read, an existing file
+(at ``-o`` or the default path, also one saved during the export or by a first run) and an
+unknown style or start_style each write nothing and exit 1; and without ``--style`` the page is
+read in meta.style, then the start_style setting, then the registry's default, a brand pack's
+style included. How a reading is drawn is in ``test_page_reading_unit.py``; the real page reader
+is in ``test_page_export_system.py`` and ``test_powerpoint_catalog_system.py``. No browser and no
+PowerPoint: the file is read back with python-pptx (ADR-012)."""
 
 import io
 from collections.abc import Mapping
@@ -18,15 +17,13 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from building import DARK, DECK, PACKS, FakeFiles, fake_page_reader, pack_files
+from building import DECK, PACKS, FakeFiles, fake_page_reader, pack_files
 from pptx import Presentation
 
 from src.cli import main
 from src.config import Settings
 from src.deck.structure import Deck
 from src.files import FileSystem
-from src.powerpoint.export import DRAWINGS, FROM_PAGE
-from src.powerpoint.look import look_of
 from src.powerpoint.picture_format import Crop
 from src.powerpoint.reading import parse_reading
 from src.powerpoint.reading_fields import PageReadError
@@ -39,9 +36,7 @@ from src.powerpoint.reading_items import (
     Place,
     UnfitText,
 )
-from src.styles.contract import TEXT_ROLES
 from src.styles.registry import load_styles
-from src.styles.tokens import resolve_tokens
 
 pytestmark = pytest.mark.integration
 
@@ -69,12 +64,6 @@ slides:
     kicker: The kicker
     title: The title
     notes: Say this first.
-"""
-STATEMENT = """meta: {title: Tracer}
-slides:
-  - pattern: statement
-    kicker: The kicker
-    text: The one line.
 """
 
 
@@ -137,10 +126,8 @@ WRITTEN = {
 
 @pytest.mark.parametrize("case", WRITTEN.values(), ids=WRITTEN)
 def test_a_deck_is_written_as_one_pptx_and_its_summary_printed(
-    case: Written, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    case: Written, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    # Until every layout is drawn from the page, no layout with panels is.
-    monkeypatch.setattr("src.powerpoint.export.FROM_PAGE", FROM_PAGE | {"tabs"})
     files = FakeFiles({DECK: case.deck})
     args = ["pptx", str(DECK), "--style", "neutral-light", *case.flags]
 
@@ -167,23 +154,18 @@ class _SavedMeanwhile(FakeFiles):
         raise FileExistsError(path)
 
 
-LONG = " ".join(["Overflowing"] * 120)
-OVERFLOW = COVER + "  - pattern: cards\n    title: Fine\n    cards:\n"
-OVERFLOW += f"      - {{title: One}}\n      - {{title: Two, body: {LONG}}}\n"
 POSTER = "meta: {title: Demo}\nslides:\n  - pattern: demo\n    title: Watch\n"
 POSTER += "    poster: frame.png\n"
 TWO_COVERS = COVER + COVER.partition("slides:\n")[2]
 NO_FILE = "cannot be read (No such file or directory)"
 KNOWN = ", ".join(STYLES.names())
-DRAWN = ", ".join(sorted(set(DRAWINGS) - {"statement"}))
 
 
 @dataclass(frozen=True)
 class Refusal:
     """A refused export: the deck, --style, the start_style setting, the -o path (None: no
     -o), whether a first identical run writes the file, the files beside the deck, the file
-    fake, a layout whose drawing is taken away, the page reader, the brand packs, the layouts drawn
-    from the page, and the lines on stderr."""
+    fake, the page reader, the brand packs, and the lines on stderr."""
 
     lines: str | list[str]
     deck: str = COVER
@@ -193,10 +175,8 @@ class Refusal:
     twice: bool = False
     beside: Mapping[str, bytes] = field(default_factory=dict)
     fake: type[FakeFiles] = FakeFiles
-    undrawn: str | None = None
     reader: PageReader = fake_page_reader
     packs: tuple[Path, ...] = ()
-    from_page: frozenset[str] = FROM_PAGE
 
 
 def _failing(line: str) -> PageReader:
@@ -227,7 +207,8 @@ def _showing(item: Item) -> PageReader:
 
 
 SPOT = Place(100, 200, 300, 200)
-UNDECODED = PictureItem("Poster", SPOT, "poster", Crop(), 1, None, decoded=False)
+AS_STORED = PictureItem("Poster", SPOT, "poster", Crop(), 1, None)
+UNDECODED = replace(AS_STORED, decoded=False)
 PACK = PACKS / "fernhollow"
 REFUSALS = {
     "a text outside its slide": Refusal(
@@ -264,23 +245,17 @@ REFUSALS = {
         ],
         deck=f"{POSTER.replace('.png', '.svg')}    clip: demo.mp4\n",
     ),
-    "a text that fits nowhere": Refusal(
-        "deck.yaml: slide 2 (cards): field 'cards[2].body' does not fit its box at "
-        f"{TEXT_ROLES['body'].min:g}pt",
-        deck=OVERFLOW,
-        reader=_unread,
-    ),
     "a poster that is not a picture": Refusal(
         "deck.yaml: slide 1 (demo): 'poster' frame.png is not a picture",
         deck=POSTER,
         beside={"frame.png": b"not a picture"},
+        reader=_showing(AS_STORED),
     ),
     "a poster the browser cannot decode": Refusal(
         "deck.yaml: slide 1 (demo): 'poster' frame.svg is not a picture",
         deck=POSTER.replace("frame.png", "frame.svg"),
         beside={"frame.svg": b"not a picture"},
         reader=_showing(UNDECODED),
-        from_page=frozenset({"demo"}),
     ),
     "a brand mark the browser cannot decode": Refusal(
         "fernhollow-studio: marks.primary is not a picture",
@@ -314,12 +289,6 @@ REFUSALS = {
     "an unknown start_style, even with a style": Refusal(
         f"start_style 'nope' is unknown; known styles: {KNOWN}", setting="nope"
     ),
-    "a layout without a drawing": Refusal(
-        "deck.yaml: slide 1 (statement): layout 'statement' has no PowerPoint drawing; "
-        f"layouts with one: {DRAWN}",
-        deck=STATEMENT,
-        undrawn="statement",
-    ),
     "no installed browser": Refusal("no browser", reader=_failing("no browser")),
     "no answer in time": Refusal("no answer", reader=_failing("no answer")),
     "a malformed reading": Refusal(
@@ -332,13 +301,8 @@ REFUSALS = {
 
 @pytest.mark.parametrize("case", REFUSALS.values(), ids=REFUSALS)
 def test_a_refused_export_writes_nothing_and_says_why(
-    case: Refusal,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
+    case: Refusal, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    if case.undrawn is not None:
-        monkeypatch.delitem(DRAWINGS, case.undrawn)
-    monkeypatch.setattr("src.powerpoint.export.FROM_PAGE", case.from_page)
     beside = {DECK.parent / k: v for k, v in case.beside.items()}
     files = case.fake({DECK: case.deck, **beside, **pack_files()})
     args = ["pptx", str(DECK), "--style", case.style]
@@ -357,41 +321,36 @@ def test_a_refused_export_writes_nothing_and_says_why(
     assert printed.err.splitlines() == lines
 
 
-def accent_of(data: bytes) -> str:
-    """The colour of the statement's kicker: the style's --accent-text."""
-    (slide,) = Presentation(io.BytesIO(data)).slides
-    kicker: Any = next(s for s in slide.shapes if s.name == "Kicker")
-    return f"#{kicker.text_frame.paragraphs[0].runs[0].font.color.rgb}"
-
-
-def accent(style: str) -> str:
-    return look_of(resolve_tokens(STYLES.get(style))).colour("--accent-text").upper()
-
-
-IN_DARK = STATEMENT.replace("{title: Tracer}", "{title: Tracer, style: neutral-dark}")
-# Without --style: the deck, the setting and the --accent-text the kicker is drawn in.
+IN_DARK = COVER.replace("{title: Tracer}", "{title: Tracer, style: neutral-dark}")
+# Without --style: the deck, the settings and the style the page is read in.
 STYLE_ORDER = {
     "meta.style before the setting": (
-        IN_DARK, Settings(start_style="atw-chart-room"), accent("neutral-dark"),
+        IN_DARK, Settings(start_style="atw-chart-room"), "neutral-dark",
     ),
     "the start_style setting": (
-        STATEMENT, Settings(start_style="atw-chart-room"), accent("atw-chart-room"),
+        COVER, Settings(start_style="atw-chart-room"), "atw-chart-room",
     ),
-    "the registry default": (STATEMENT, Settings(), accent(STYLES.default)),
+    "the registry default": (COVER, Settings(), STYLES.default),
     "a brand pack's style named by the setting": (
-        STATEMENT, Settings(brand_packs=[PACK], start_style="fernhollow-dark"),
-        DARK["--accent-text"].upper(),
+        COVER, Settings(brand_packs=[PACK], start_style="fernhollow-dark"),
+        "fernhollow-dark",
     ),
 }  # fmt: skip
 
 
 @pytest.mark.parametrize(
-    ("deck", "config", "colour"), STYLE_ORDER.values(), ids=STYLE_ORDER
+    ("deck", "config", "style"), STYLE_ORDER.values(), ids=STYLE_ORDER
 )
 def test_without_style_the_export_follows_meta_then_the_setting_then_the_default(
-    deck: str, config: Settings, colour: str
+    deck: str, config: Settings, style: str
 ) -> None:
     files = FakeFiles({DECK: deck, **pack_files()})
+    asked: list[str] = []
 
-    assert main(["pptx", str(DECK), "-o", str(OUT)], files, config) == 0
-    assert accent_of(files.binary[OUT]) == colour
+    def read(deck: Deck, style: str) -> PageReading:
+        asked.append(style)
+        return fake_page_reader(deck, style)
+
+    assert main(["pptx", str(DECK), "-o", str(OUT)], files, config, read) == 0
+    assert asked == [style]
+    assert list(files.binary) == [OUT]

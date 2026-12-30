@@ -51,7 +51,7 @@ you run it in.
 |---|---|---|
 | `import <file.pptx> <folder>` | drafts a deck from a PowerPoint file | `<folder>/deck.yaml` and its pictures beside it; refuses a folder that already holds a `deck.yaml` |
 | `build <deck.yaml> [-o FILE] [--final] [--brand-pack PATH]... [--packs-only]` | builds the deck into one HTML page carrying every style; `--final` refuses a deck with open slides | `build/deck.html` beside the deck, or `-o FILE` |
-| `pptx <deck.yaml> [--style NAME] [-o FILE]` | draws the deck as an editable 16:9 PowerPoint file in one style | `build/deck.pptx` beside the deck, or `-o FILE`; never overwrites a file |
+| `pptx <deck.yaml> [--style NAME] [-o FILE]` | writes the deck as an editable 16:9 PowerPoint file in one style, made from its page in a browser on your machine | `build/deck.pptx` beside the deck, or `-o FILE`; never overwrites a file |
 | `check <deck.yaml> [--brand-pack PATH]... [--packs-only]` | refuses exactly what `build` without `--final` refuses | nothing |
 | `owners <deck.yaml>` | lists the open slides per owner | nothing |
 | `schema [-o FILE]` | writes the deck's JSON Schema, for an editor that checks YAML | stdout, or `-o FILE` |
@@ -88,17 +88,25 @@ reports, and splits them over two streams:
   listing, the schema without `-o`, the findings of `check` on the deck, and the findings and
   report of `preflight`.
 - **stderr** carries why a command stopped: a deck that cannot be read, the findings of
-  `build`, `pptx` and `library add` (prefixed with the deck file) and of `owners`, a text that
-  does not fit in the file of `pptx`, a picture or clip that `build` or `pptx` cannot read, a style,
-  brand pack or setting that does not load, an existing output file, a file that cannot be read or
-  imported, a page that `pptx` cannot read in a browser, and wrong usage.
+  `build`, `pptx` and `library add` (prefixed with the deck file) and of `owners`, a picture or
+  clip that `build` or `pptx` cannot read, a style, brand pack or setting that does not load, an existing output file, a file that cannot be read or
+  imported, what else stops `pptx` (below), and wrong usage.
 
-`pptx` reads a deck of covers only from its rendered page, so it needs a browser: the installed
-Chrome, Edge or Chromium first, and only with none of them installed a tab in the default
-browser. When the page cannot be served on this machine, no browser can be opened, the installed
-one does not start or closes before it answers, or the one used does not answer within 30 seconds,
-it writes nothing, prints one line on stderr saying what to do and exits `1`. Every other deck, and
-every other verb, needs no browser.
+`pptx` makes every deck's file from its rendered page, whatever layouts it uses, so it needs a
+browser on your machine: the installed Chrome, Edge or Chromium first, without a window, and only
+with none of them installed a tab in your default browser. No other verb needs one. Beside what
+stops a `build`, it writes nothing, says why on stderr and exits `1` when:
+
+- the output file exists, or `--style` names an unknown style;
+- the page cannot be served on this machine, no browser can be opened, the installed one does not
+  start or closes before it answers, or the one used does not answer within 30 seconds: one line
+  says what to do;
+- the page does not show a text whole: one line per text, naming the slide;
+- the browser cannot decode a picture of the deck or a mark of the brand pack: one line names it.
+
+A slide that shows one panel at a time (`tabs`, `cycle`) has only its open panel in the file. After
+the `wrote …` line, `pptx` prints one line on stdout per such slide:
+`slide 4 (tabs): 2 closed panels are not in the file`.
 
 The exit code says how it ended:
 
@@ -161,7 +169,8 @@ A release is named for the largest change it holds:
 A layout, a style or a default slide added to this repository adds to the surface, so it is a
 minor change. A brand pack stays outside the repository and changes no release.
 
-- **A layout** is one folder in `src/layouts/`, found by the build and never listed:
+- **A layout** is one folder in `src/layouts/`, found by the build and never listed. It needs no
+  PowerPoint drawing of its own, because that file is made from the page:
   [Add a layout](guide.md#add-a-layout).
 - **A style** is a light and a dark style added to `src/styles/styles.yaml`:
   [Add a style](guide.md#add-a-style).
