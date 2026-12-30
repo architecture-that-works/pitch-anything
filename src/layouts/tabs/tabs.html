@@ -21,7 +21,7 @@ fields:
 {% for t in s.tabs %}      <label class="tabs-label" for="slide-{{ n }}-choice-{{ loop.index }}">{{ t.label }}</label>
 {% endfor %}    </div>
     <div class="tabs-panels">
-{% for t in s.tabs %}      <div class="tabs-panel">
+{% for t in s.tabs %}      <div class="tabs-panel" data-panel>
         <h3>{{ t.title }}</h3>
 {% if t.body %}        <p class="tabs-body">{{ t.body }}</p>
 {% endif %}      </div>

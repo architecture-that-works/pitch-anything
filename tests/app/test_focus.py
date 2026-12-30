@@ -8,12 +8,13 @@ stage. Built in memory and checked on the HTML text (ADR-012); the contrast of w
 draws is in ``test_focus_unit.py``."""
 
 import functools
+import math
 import re
 from typing import Any
 
 import pytest
 import yaml
-from building import OUT, build_text, example, sections
+from building import OUT, build_text, changed, example, sections
 
 from src.deck.layouts import LAYOUTS_DIR
 
@@ -107,6 +108,25 @@ def test_the_cycle_sets_its_text_in_one_half_and_the_ring_in_the_other() -> None
     assert f'style="--n: {len(nodes)}"' in section
     for column in ("cycle-text", "cycle-stage"):
         assert re.search(rf"\.{column} \{{ flex: 1 1 0;", CYCLE), column
+
+
+@pytest.mark.parametrize("count", [3, 4, 5, 6])
+def test_the_arc_runs_from_the_top_of_the_ring_one_step_clockwise(count: int) -> None:
+    nodes = [{"name": f"Step {i}", "detail": "One line."} for i in range(count)]
+    deck = changed(example("cycle"), "slides.0.nodes", nodes)
+    code, files = build_text(yaml.safe_dump(changed(deck, "slides.0.focus", 1)))
+    assert code == 0
+
+    (path,) = re.findall(
+        r'<path class="cycle-arc" d="([^"]*)"', sections(files.writes[OUT])[0]
+    )
+
+    x, y, rx, ry, *flags, end_x, end_y = map(float, re.findall(r"[\d.]+", path))
+    assert (x, y) == (50, pytest.approx(50 - rx)) and rx == ry
+    assert flags == [0, 0, 1]  # upright, the short way round, clockwise
+    turn = 2 * math.pi / count
+    assert end_x == pytest.approx(50 + rx * math.sin(turn), abs=0.001)
+    assert end_y == pytest.approx(50 - rx * math.cos(turn), abs=0.001)
 
 
 def test_the_pipeline_lights_the_focus_stage_and_dims_the_others() -> None:
