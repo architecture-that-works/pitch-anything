@@ -1,10 +1,13 @@
 """What a reading of the rendered page is made of: one list of items per slide, in the page's
 paint order from back to front, their places and sizes in page pixels on a slide of 1600×900. An
 opacity is final: the page's transparency of the item and of all it lies in is already in it.
+Beside them are the texts that do not fit, as the page judges them (src/html/text_fit.js), and
+the number of panels the page keeps closed.
 ``parse_reading`` (src/powerpoint/reading.py) makes them. Pure."""
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Literal, get_args
 
 from src.deck.structure import Deck
 from src.powerpoint.picture_format import Crop
@@ -113,17 +116,30 @@ class MarkItem:
 
 
 Item = TextBlock | ShapeItem | PathItem | PictureItem | MarkItem
+Problem = Literal["outside its slide", "cut off by its box"]
+PROBLEMS: tuple[Problem, ...] = get_args(Problem)
+
+
+@dataclass(frozen=True)
+class UnfitText:
+    """A text the page does not show whole, its start as the page has it, and why."""
+
+    text: str
+    problem: Problem
 
 
 @dataclass(frozen=True)
 class SlideReading:
     """What a layout draws on one slide, back to front. A background of one colour has a
     single stop; ``backdrop`` is a JPEG of it with the layers the page paints over it, None
-    without any."""
+    without any. ``closed_panels`` counts the panels the page does not show, which are not among
+    the items."""
 
     background: Gradient
     items: tuple[Item, ...]
     backdrop: bytes | None = None
+    unfit_texts: tuple[UnfitText, ...] = ()
+    closed_panels: int = 0
 
 
 @dataclass(frozen=True)

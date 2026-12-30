@@ -71,9 +71,7 @@ def export(deck: dict[str, Any], *slides: SlideReading) -> bytes:
     reading = PageReading(slides)
     stored = {"pier.png": STORED}
     pictures = slide_pictures(DECK.name, typed, reading, stored, "fernhollow-studio")
-    data = draw_reading(reading, [None] * len(slides), pictures).data
-    assert data is not None
-    return data
+    return draw_reading(reading, [None] * len(slides), pictures)
 
 
 def slides_of(data: bytes) -> list[Any]:
