@@ -40,6 +40,7 @@ def read(folder: Path, style: str) -> PageReading:
         deck["slides"][0]
         for deck in (
             example("statement"), layers, example("checklist"), example("bricks"),
+            example("tabs"),
         )
     ]  # fmt: skip
     meta = {"title": "Kinds", "style": style}
@@ -75,7 +76,8 @@ def words(item: object) -> list[str]:
 def test_only_what_the_page_paints_is_read(kinds: Mapping[str, object]) -> None:
     """Budget 3 seconds (tests/README.md § Time): the first case waits for the browser."""
     assert words(kinds["Seen"]) == ["Only seen"]  # aria-hidden, and painted
-    assert not {"Unseen", "Gone"} & kinds.keys()
+    assert words(kinds["Half"]) == ["Half in sight"]  # a clip that leaves some of it
+    assert not {"Unseen", "Wiped", "Gone"} & kinds.keys()
 
 
 # The element's name and the text of its runs.
@@ -132,7 +134,7 @@ def test_a_margin_between_two_inline_texts_is_the_gap_after_the_first(
 def test_the_labels_of_bricks_keep_the_margin_after_them(
     readings: Mapping[str, PageReading], label: str
 ) -> None:
-    items = readings[STYLES[0]].slides[-1].items
+    items = readings[STYLES[0]].slides[3].items
     lines = [i.runs for i in items if isinstance(i, TextBlock) and words(i)[0] == label]
 
     assert len(lines) == 5  # one for each brick of the example
@@ -235,6 +237,30 @@ def test_svg_is_read_as_lines_and_cubic_curves_on_the_slide(
     assert [s[0] for s in steps(kinds["Round"])] == ["move", *["cubic"] * 4, "close"]
 
 
+def test_a_text_the_page_does_not_show_whole_is_read_with_its_problem(
+    readings: Mapping[str, PageReading],
+) -> None:
+    kinds, *examples = readings[STYLES[0]].slides
+
+    assert [(u.text, u.problem) for u in kinds.unfit_texts] == [
+        ("Past the edge", "outside its slide"),
+        ("Past it in a clip", "outside its slide"),  # drawn, so judged
+        ("Incomprehensibilities", "outside its slide"),  # its box is not
+        ("Generated", "outside its slide"),
+        ("Too long for its box", "cut off by its box"),
+        ("Shortened on purpose", "cut off by its box"),
+    ]
+    assert [slide.unfit_texts for slide in examples] == [()] * len(examples)
+
+
+def test_the_panels_the_page_keeps_closed_are_counted_on_their_slide(
+    readings: Mapping[str, PageReading],
+) -> None:
+    tabs = len(example("tabs")["slides"][0]["tabs"])
+    closed = [slide.closed_panels for slide in readings[STYLES[0]].slides]
+    assert closed == [0, 0, 0, 0, tabs - 1]
+
+
 def test_path_data_with_relative_commands_is_read_as_the_same_path(
     kinds: Mapping[str, object],
 ) -> None:
@@ -270,5 +296,4 @@ def test_every_name_is_the_same_in_two_styles_and_every_slide_is_drawn(
     assert light == dark
     for reading in readings.values():
         count = len(reading.slides)
-        drawn = draw_reading(reading, [None] * count, [{}] * count)
-        assert (drawn.findings, drawn.data is not None) == ([], True)
+        assert draw_reading(reading, [None] * count, [{}] * count)

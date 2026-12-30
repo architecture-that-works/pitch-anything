@@ -1,12 +1,13 @@
 """A checked deck drawn as an editable PowerPoint file (ADR-003): one 16:9 slide per deck slide,
 drawn natively from the same typed slides and style tokens the HTML page is built from. A deck
-whose layouts are all in ``FROM_PAGE`` is drawn from the page instead (from_page.py). Each layout's drawing is registered here by layout name; a layout without
+whose layouts are all in ``FROM_PAGE`` is drawn from the page instead (``export_page``), which
+judges there whether a text fits. Each layout's drawing is registered here by layout name; a layout without
 one fails the export. The title field goes in the slide's title placeholder, ``notes`` become
 the speaker notes, and a picture is drawn only where the deck supplies one (a raster poster or
 split image).
 Pure but for the reads of the pictures, which go through the Reader."""
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -24,9 +25,11 @@ from src.powerpoint.drawings import (
     story,
     words,
 )
+from src.powerpoint.from_page import draw_reading
 from src.powerpoint.look import Look, look_of
 from src.powerpoint.paint import Painter
-from src.powerpoint.picture_format import is_picture
+from src.powerpoint.picture_format import Raster, is_picture
+from src.powerpoint.reading_items import PageReading, Problem
 from src.styles.tokens import ResolvedTokens
 
 Drawing = Callable[[Any, Painter], None]
@@ -75,13 +78,18 @@ FROM_PAGE = frozenset({"cover"})
 # The fields that name a picture beside the deck file, and the formats a slide can hold.
 PICTURE_FIELDS = ("poster",)
 _RASTER = (".png", ".jpg", ".jpeg", ".gif", ".bmp")
+# How a finding says what the page found wrong with a text.
+_UNFIT: dict[Problem, str] = {
+    "outside its slide": "lies outside its slide",
+    "cut off by its box": "is cut off by its box",
+}
 
 
 @dataclass(frozen=True)
 class Drawn:
     """The file's bytes, or None when the deck cannot be drawn: one line per slide whose
     layout has no drawing, or else per fit finding. ``notices`` name what was drawn in place
-    of a picture the file cannot hold."""
+    of a picture the file cannot hold, or count the closed panels it leaves out."""
 
     data: bytes | None
     findings: list[str]
@@ -95,14 +103,42 @@ class Drawn:
 
 def export(files: Reader, deck_path: Path, deck: Deck, tokens: ResolvedTokens) -> Drawn:
     """The checked ``deck`` drawn in the style of ``tokens``: refused when a layout has no
-    drawing, its pictures read beside ``deck_path``. DeckError when a picture cannot be
-    read."""
+    drawing, its pictures read beside ``deck_path``. DeckError when a poster or image is not a
+    picture."""
     missing = undrawn(deck)
     if missing:
         return Drawn(None, missing)
     pictures, notices = read_pictures(files, deck_path, deck)
     drawn = draw_deck(deck, look_of(tokens), pictures)
     return Drawn(drawn.data, drawn.findings, notices)
+
+
+def export_page(
+    deck: Deck, reading: PageReading, pictures: Sequence[Mapping[str, Raster]]
+) -> Drawn:
+    """The checked ``deck`` drawn from the ``reading`` of its page with each slide's
+    ``pictures`` (pictures.py): refused when the page does not show a text whole, one finding
+    each; one notice per slide with closed panels."""
+    slides = [
+        (f"slide {n} ({slide.pattern})", read)
+        for n, (slide, read) in enumerate(
+            zip(deck.slides, reading.slides, strict=True), 1
+        )
+    ]
+    findings = [
+        f'{where}: "{unfit.text}" {_UNFIT[unfit.problem]}'
+        for where, read in slides
+        for unfit in read.unfit_texts
+    ]
+    if findings:
+        return Drawn(None, findings)
+    notices = [
+        f"{where}: {closed} closed panel{'s are' if closed != 1 else ' is'} not in the file"
+        for where, read in slides
+        if (closed := read.closed_panels)
+    ]
+    data = draw_reading(reading, [slide.notes for slide in deck.slides], pictures)
+    return Drawn(data, [], notices)
 
 
 def reads_page(deck: Deck) -> bool:
@@ -127,8 +163,8 @@ def read_pictures(
 ) -> tuple[dict[str, bytes], list[str]]:
     """The raster pictures the deck's slides name, by the path as written, read beside the
     deck file; and one notice per picture a slide cannot hold (an SVG), drawn as a frame in
-    its place. A picture that cannot be read, or is not a picture, raises DeckError naming the
-    slide and field."""
+    its place. A file that is not a picture raises DeckError naming the slide and field; one
+    that cannot be read was refused before (``Handed.check_media`` of the command)."""
     pictures: dict[str, bytes] = {}
     notices: list[str] = []
     for n, slide in enumerate(deck.slides, 1):
@@ -139,12 +175,7 @@ def read_pictures(
                     f"{where}: '{key}' {name} is not a raster picture; drawn as a frame"
                 )
                 continue
-            try:
-                data = files.read_bytes(deck_path.parent / name)
-            except OSError as err:
-                raise DeckError(
-                    f"{deck_path.name}: {where}: '{key}' cannot be read ({err.strerror})"
-                ) from err
+            data = files.read_bytes(deck_path.parent / name)
             if not is_picture(data):
                 raise DeckError(
                     f"{deck_path.name}: {where}: '{key}' {name} is not a picture"

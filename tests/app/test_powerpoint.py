@@ -1,8 +1,10 @@
 """``pitch pptx`` (src/powerpoint/command.py, ADR-003) through the command line over files in
 memory: a deck is written as one editable PowerPoint file, at ``-o`` or else at
-``build/deck.pptx`` beside the deck, and its summary line printed; a text that does not fit, a
-picture or brand mark that is not one, a page that cannot be read, an existing file (at ``-o`` or the default path, also one saved during
-the export or by a first run), an unknown style or start_style and a layout without a drawing each write nothing and
+``build/deck.pptx`` beside the deck, and its summary line printed, with one line per slide that
+has closed panels; a text that does not fit, a picture or brand mark that is not one, a picture
+or clip that cannot be read, a page that cannot be read, an existing file (at ``-o`` or the
+default path, also one saved during the export or by a first run), an unknown style or
+start_style and a layout without a drawing each write nothing and
 exit 1; and without ``--style`` the export follows meta.style, then the start_style setting,
 then the registry's default, a brand pack's style included. What a drawing decides is in
 ``test_powerpoint_unit.py``; a cover-only deck takes a fake page reader here, and the real one
@@ -35,6 +37,7 @@ from src.powerpoint.reading_items import (
     PageReading,
     PictureItem,
     Place,
+    UnfitText,
 )
 from src.styles.contract import TEXT_ROLES
 from src.styles.registry import load_styles
@@ -75,23 +78,80 @@ slides:
 """
 
 
-# The -o given, and the path the deck is written to.
-WRITTEN = {"at -o": (["-o", str(OUT)], OUT), "without -o": ([], DEFAULT_OUT)}
+TABS = """meta: {title: Tracer}
+slides:
+  - pattern: tabs
+    title: The title
+    tabs: [{label: A, title: One}, {label: B, title: Two}, {label: C, title: Three}]
+    notes: Say this first.
+  - pattern: tabs
+    title: The second title
+    tabs: [{label: A, title: One}, {label: B, title: Two}]
+"""
 
 
-@pytest.mark.parametrize(("flags", "path"), WRITTEN.values(), ids=WRITTEN)
+def read_as(**fields: tuple[Any, ...]) -> PageReader:
+    """The fake page reader with ``fields`` of its slides set, one value per slide."""
+
+    def read(deck: Deck, style: str) -> PageReading:
+        slides = list(fake_page_reader(deck, style).slides)
+        for key, values in fields.items():
+            slides = [
+                replace(slide, **{key: value})
+                for slide, value in zip(slides, values, strict=True)
+            ]
+        return PageReading(tuple(slides))
+
+    return read
+
+
+@dataclass(frozen=True)
+class Written:
+    """An export that succeeds: the -o given, the path the deck is written to, the deck, what
+    the page reads as, and the notices after the summary."""
+
+    flags: list[str]
+    path: Path
+    deck: str = COVER
+    slides: str = "1 slide"
+    reader: PageReader = fake_page_reader
+    notices: list[str] = field(default_factory=list)
+
+
+WRITTEN = {
+    "at -o": Written(["-o", str(OUT)], OUT),
+    "without -o": Written([], DEFAULT_OUT),
+    "closed panels": Written(
+        [],
+        DEFAULT_OUT,
+        TABS,
+        "2 slides",
+        read_as(closed_panels=(2, 1)),
+        [
+            "slide 1 (tabs): 2 closed panels are not in the file",
+            "slide 2 (tabs): 1 closed panel is not in the file",
+        ],
+    ),
+}
+
+
+@pytest.mark.parametrize("case", WRITTEN.values(), ids=WRITTEN)
 def test_a_deck_is_written_as_one_pptx_and_its_summary_printed(
-    flags: list[str], path: Path, capsys: pytest.CaptureFixture[str]
+    case: Written, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    files = FakeFiles({DECK: COVER})
-    args = ["pptx", str(DECK), "--style", "neutral-light", *flags]
+    # Until every layout is drawn from the page, no layout with panels is.
+    monkeypatch.setattr("src.powerpoint.export.FROM_PAGE", FROM_PAGE | {"tabs"})
+    files = FakeFiles({DECK: case.deck})
+    args = ["pptx", str(DECK), "--style", "neutral-light", *case.flags]
 
-    assert main(args, files, page_reader=fake_page_reader) == 0
+    assert main(args, files, page_reader=case.reader) == 0
 
-    out = capsys.readouterr().out.strip()
-    assert out.startswith(f"wrote {path} (1 slide, ") and out.endswith(" KB)")
-    assert list(files.binary) == [path]
-    (slide,) = Presentation(io.BytesIO(files.binary[path])).slides
+    summary, *notices = capsys.readouterr().out.splitlines()
+    assert summary.startswith(f"wrote {case.path} ({case.slides}, ")
+    assert summary.endswith(" KB)")
+    assert notices == case.notices
+    assert list(files.binary) == [case.path]
+    slide = Presentation(io.BytesIO(files.binary[case.path])).slides[0]
     assert slide.shapes.title is not None
     assert slide.shapes.title.text_frame.text == "The title"
     assert notes_of(slide) == "Say this first."
@@ -112,6 +172,8 @@ OVERFLOW = COVER + "  - pattern: cards\n    title: Fine\n    cards:\n"
 OVERFLOW += f"      - {{title: One}}\n      - {{title: Two, body: {LONG}}}\n"
 POSTER = "meta: {title: Demo}\nslides:\n  - pattern: demo\n    title: Watch\n"
 POSTER += "    poster: frame.png\n"
+TWO_COVERS = COVER + COVER.partition("slides:\n")[2]
+NO_FILE = "cannot be read (No such file or directory)"
 KNOWN = ", ".join(STYLES.names())
 DRAWN = ", ".join(sorted(set(DRAWINGS) - {"statement"}))
 
@@ -121,9 +183,9 @@ class Refusal:
     """A refused export: the deck, --style, the start_style setting, the -o path (None: no
     -o), whether a first identical run writes the file, the files beside the deck, the file
     fake, a layout whose drawing is taken away, the page reader, the brand packs, the layouts drawn
-    from the page, and the one line on stderr."""
+    from the page, and the lines on stderr."""
 
-    line: str
+    lines: str | list[str]
     deck: str = COVER
     style: str = "neutral-light"
     setting: str | None = None
@@ -168,6 +230,40 @@ SPOT = Place(100, 200, 300, 200)
 UNDECODED = PictureItem("Poster", SPOT, "poster", Crop(), 1, None, decoded=False)
 PACK = PACKS / "fernhollow"
 REFUSALS = {
+    "a text outside its slide": Refusal(
+        'deck.yaml: slide 1 (cover): "The title" lies outside its slide',
+        reader=read_as(unfit_texts=((UnfitText("The title", "outside its slide"),),)),
+    ),
+    "texts cut off by their boxes, on two slides": Refusal(
+        [
+            'deck.yaml: slide 1 (cover): "The title" is cut off by its box',
+            'deck.yaml: slide 1 (cover): "The kicker" lies outside its slide',
+            'deck.yaml: slide 2 (cover): "The kicker" is cut off by its box',
+        ],
+        deck=TWO_COVERS,
+        reader=read_as(
+            unfit_texts=(
+                (
+                    UnfitText("The title", "cut off by its box"),
+                    UnfitText("The kicker", "outside its slide"),
+                ),
+                (UnfitText("The kicker", "cut off by its box"),),
+            )
+        ),
+    ),
+    "an unreadable clip": Refusal(
+        f"deck.yaml: slide 1 (demo): 'clip' {NO_FILE}",
+        deck=f"{POSTER}    clip: demo.mp4\n",
+        beside={"frame.png": b"any bytes"},
+        reader=_unread,
+    ),
+    "an unreadable poster and clip": Refusal(
+        [
+            f"deck.yaml: slide 1 (demo): 'poster' {NO_FILE}",
+            f"deck.yaml: slide 1 (demo): 'clip' {NO_FILE}",
+        ],
+        deck=f"{POSTER.replace('.png', '.svg')}    clip: demo.mp4\n",
+    ),
     "a text that fits nowhere": Refusal(
         "deck.yaml: slide 2 (cards): field 'cards[2].body' does not fit its box at "
         f"{TEXT_ROLES['body'].min:g}pt",
@@ -182,6 +278,7 @@ REFUSALS = {
     "a poster the browser cannot decode": Refusal(
         "deck.yaml: slide 1 (demo): 'poster' frame.svg is not a picture",
         deck=POSTER.replace("frame.png", "frame.svg"),
+        beside={"frame.svg": b"not a picture"},
         reader=_showing(UNDECODED),
         from_page=frozenset({"demo"}),
     ),
@@ -234,7 +331,7 @@ REFUSALS = {
 
 
 @pytest.mark.parametrize("case", REFUSALS.values(), ids=REFUSALS)
-def test_a_refused_export_writes_nothing_and_says_why_on_one_line(
+def test_a_refused_export_writes_nothing_and_says_why(
     case: Refusal,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
@@ -254,7 +351,10 @@ def test_a_refused_export_writes_nothing_and_says_why_on_one_line(
 
     assert main(args, files, config, case.reader) == 1
     assert files.binary == before
-    assert capsys.readouterr().err.splitlines() == [case.line]
+    lines = [case.lines] if isinstance(case.lines, str) else case.lines
+    printed = capsys.readouterr()
+    assert printed.out == ""
+    assert printed.err.splitlines() == lines
 
 
 def accent_of(data: bytes) -> str:

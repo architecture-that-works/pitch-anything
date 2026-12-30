@@ -270,7 +270,10 @@ The command refuses, as [When it fails](interface.md#when-it-fails) describes, w
 exists, the style is unknown, the deck has findings, a layout has no PowerPoint drawing, or a text does not
 fit its box at its smallest size (`slide 3 (cards): field 'cards[2].body' does not fit its box
 at 11pt`). Shorten that text; it is never shrunk further or cut off. The sizes are set in
-`TEXT_ROLES` in `src/styles/contract.py`. A deck of covers only is also refused when:
+`TEXT_ROLES` in `src/styles/contract.py`. A picture or clip that cannot be read is refused too, one
+line each, in the same words as `pitch build`.
+
+A deck of covers only is also refused when:
 
 - the page cannot be served on your machine, as in a sandbox that allows no local connection: let
   the command listen on `127.0.0.1` and run it again;
@@ -281,9 +284,21 @@ at 11pt`). Shorten that text; it is never shrunk further or cut off. The sizes a
 - the installed browser does not start, closes before it answers, or does not answer within 30
   seconds: check that it opens and run it again, or update or repair that browser. The default
   browser is not tried then;
-- a text lies outside its slide on the page: shorten that text;
 - the browser cannot decode a mark (`fernhollow-studio: marks.primary is not a picture`): replace
-  that file.
+  that file;
+- the page does not show a text whole, in the style you export: shorten that text.
+
+Every text the page does not show whole gets a line, and nothing is written:
+
+```text
+deck.yaml: slide 1 (cover): "A title that is far too long" lies outside its slide
+deck.yaml: slide 2 (cover): "A long signature line" is cut off by its box
+```
+
+**Closed panels.** A file made from the page holds what the page shows, so of a slide that shows
+one panel at a time it holds only the open one. The command then prints one line for that slide
+after its summary, such as `slide 4 (tabs): 2 closed panels are not in the file`. No layout with
+panels is made from the page yet: `tabs` and `cycle` are still drawn with every panel.
 
 ## Check a PowerPoint file before it is sent
 

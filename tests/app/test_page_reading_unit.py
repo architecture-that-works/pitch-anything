@@ -1,9 +1,8 @@
 """The page reading and the general drawing in memory (src/powerpoint/reading.py, from_page.py):
 each malformed reading is refused naming what is wrong, and a reading is written as native items,
-read back with python-pptx, or is one finding per text outside its slide."""
+read back with python-pptx. The refusal of an unfit text is in ``test_powerpoint.py``."""
 
 import base64
-import copy
 import io
 import json
 from typing import Any
@@ -81,8 +80,13 @@ def path(*steps: tuple[str, *tuple[float, ...]], **keys: Any) -> dict[str, Any]:
     return {**held, "steps": read, "fill": None, "stroke": line(), **keys}
 
 
+# What the page says beside the items: a slide that shows everything.
+WHOLE: dict[str, Any] = {"unfit_texts": [], "closed_panels": 0}
+
+
 def slide(*items: dict[str, Any]) -> dict[str, Any]:
     return {
+        **WHOLE,
         "background": {"angle": 180, "stops": ["#ffffff"]},
         "backdrop": None,
         "items": list(items),
@@ -111,6 +115,8 @@ PICTURE = {"kind": "picture", "name": "Poster", **AT, "field": "poster"}
 PICTURE |= {"crop": EDGES, "decoded": True}
 READING = page(
     {
+        "unfit_texts": [{"text": "A guide", "problem": "outside its slide"}],
+        "closed_panels": 2,
         "background": {"angle": 90, "stops": ["#ffffff", "#c0c0c0", "#000000"]},
         "items": [
             block("Kicker", 100, KICKER, align="center"),
@@ -179,6 +185,15 @@ MALFORMED: dict[str, tuple[str, Any, str]] = {
     ),
     "a command short of a point": (f"{PATH}steps.1.points", [], "the number of points a line"),
     "a path that starts nowhere": (f"{PATH}steps.0.command", "line", "start with a move"),
+    "a slide without its fit": ("slides.0.unfit_texts", None, "slide 1 has missing or unk"),
+    "an unknown problem": (
+        "slides.0.unfit_texts.0.problem", "small",
+        "slide 1 unfit text 1 problem is not outside its slide, cut off by its box",
+    ),
+    "an unfit text of no words": ("slides.0.unfit_texts.0.text", "", "text 1 text is not"),
+    "half a closed panel": ("slides.0.closed_panels", 0.5, "is not a whole number"),
+    "fewer than no panels": ("slides.0.closed_panels", -1, "is not a whole number"),
+    "panels that are a bool": ("slides.0.closed_panels", True, "is not a whole number"),
     "a background without a stop": ("slides.0.background.stops", [], "stops is empty"),
     "an image that is no base64": ("images.0", "*", "image 1 is not base64"),
     "an image of another format": ("images.0", GIF, "image 1 is not a PNG or a JPEG"),
@@ -257,9 +272,8 @@ RASTERS = {
 
 def written(reading: dict[str, Any], *notes: str | None) -> Any:
     raw = json.dumps(reading).encode()
-    drawn = draw_reading(parse_reading(raw, len(notes)), notes, [RASTERS] * len(notes))
-    assert drawn.findings == [] and drawn.data is not None
-    return Presentation(io.BytesIO(drawn.data))
+    data = draw_reading(parse_reading(raw, len(notes)), notes, [RASTERS] * len(notes))
+    return Presentation(io.BytesIO(data))
 
 
 @pytest.fixture(scope="module")
@@ -590,34 +604,3 @@ def test_names_are_unique_and_the_same_for_two_styles() -> None:
     assert light == [
         "Card", "Card top 2", "Card left", "Card top", "Title", "Card text",
     ]  # fmt: skip
-
-
-# A place of the 1000×120 text, and whether it is outside the slide of 1600×900.
-PLACES = {
-    "at the edges": ({"x": 600, "y": 780}, False),
-    "a pixel of rounding": ({"x": -1, "y": 781}, False),
-    "past the left": ({"x": -2}, True),
-    "past the top": ({"y": -2}, True),
-    "past the right": ({"x": 602}, True),
-    "past the bottom": ({"y": 782}, True),
-    "turned upright within it": ({"x": 100, "y": 390, "rotation": 90, "w": 800}, False),
-    "turned past the bottom": ({"x": 100, "y": 390, "rotation": 90}, True),
-}
-
-
-@pytest.mark.parametrize(("at", "outside"), PLACES.values(), ids=PLACES)
-def test_a_text_outside_its_slide_is_one_finding_quoting_it(
-    at: dict[str, float], outside: bool
-) -> None:
-    reading = copy.deepcopy(READING)
-    reading["slides"][1]["items"][0]["place"].update(at)
-    raw = json.dumps(reading).encode()
-
-    drawn = draw_reading(parse_reading(raw, 2), [None, None], [RASTERS] * 2)
-
-    line = (
-        'slide 2: the text "No title here" lies outside its slide; '
-        "shorten the slide's text"
-    )
-    assert drawn.findings == ([line] if outside else [])
-    assert (drawn.data is None) == outside
