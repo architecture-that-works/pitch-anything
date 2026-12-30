@@ -6,8 +6,9 @@ service are fakes: no browser opens and no socket is used."""
 import argparse
 import json
 import threading
+import time
 import webbrowser
-from collections.abc import Collection
+from collections.abc import Callable, Collection
 from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass, field
 from functools import partial
@@ -90,7 +91,6 @@ class FakeService:
     def __init__(self) -> None:
         self.posted: bytes | None = None
         self.stopped = False
-        self._done = threading.Event()
 
     def __enter__(self) -> Self:
         return self
@@ -98,22 +98,22 @@ class FakeService:
     def __exit__(self, *_: object) -> None:
         self.stopped = True
 
-    def result(self, limit: float) -> bytes | None:
-        self._done.wait(limit)
+    def result(self, limit: float, ended: Callable[[], bool]) -> bytes | None:
+        end = time.monotonic() + limit
+        while self.posted is None and not ended() and time.monotonic() < end:
+            time.sleep(0.001)
         return self.posted
-
-    def finish(self) -> None:
-        self._done.set()
 
 
 @dataclass
 class Desk:
-    """A person's machine: the browser installed, whether it starts, what the default browser
+    """A person's machine: the browser installed, whether it starts and closes at once, what the default browser
     does with an address (``answers``, ``refuses``, ``silent`` or ``blocks``), and whether the
     machine lets a page be served."""
 
     installed: Path | None = None
     starts: bool = True
+    closes: bool = False
     default: str = "silent"
     serves: bool = True
     service: FakeService = field(default_factory=FakeService)
@@ -126,17 +126,18 @@ class Desk:
             raise PermissionError(13, "Permission denied")
         return self.service
 
-    def start(self, browser: Path, address: str) -> AbstractContextManager[None]:
+    def start(
+        self, browser: Path, address: str
+    ) -> AbstractContextManager[Callable[[], bool]]:
         self.started.append((browser, address))
         if not self.starts:
             raise OSError(8, "Exec format error")
-        return nullcontext()
+        return nullcontext(lambda: self.closes)
 
     def open_default(self, address: str) -> bool:
         self.opened.append(address)
         if self.default == "answers":
             self.service.posted = ANSWER
-            self.service.finish()
         if self.default == "blocks":
             self.released.wait(LATE)
         return self.default != "refuses"
@@ -187,6 +188,9 @@ UNREAD: dict[str, tuple[Desk, float, Collection[str]]] = {
     ),
     "a silent installed browser": (
         Desk(CHROME), SOON, (str(CHROME), "0.01 seconds", "update or repair"),
+    ),
+    "an installed browser that closes": (
+        Desk(CHROME, closes=True), LATE, (str(CHROME), "closed before it answered"),
     ),
     "an installed browser that does not start": (
         Desk(CHROME, starts=False), LATE, (str(CHROME), "Exec format", "update or repair"),
