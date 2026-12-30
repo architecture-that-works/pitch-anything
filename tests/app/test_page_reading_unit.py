@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 from building import changed
 from pptx import Presentation
+from pptx.dml.color import RGBColor
 from pptx.enum.dml import MSO_LINE_DASH_STYLE
 from pptx.enum.shapes import MSO_SHAPE, MSO_SHAPE_TYPE
 from pptx.util import Pt
@@ -32,6 +33,7 @@ def place(
 def run(text: str, **keys: Any) -> dict[str, Any]:
     held = {"text": text, "font": "Arial", "size": 100, "bold": True, "italic": False}
     held |= {"colour": "#102030", "opacity": 1, "spacing": 0, "caps": False}
+    held |= {"gap": 0}
     return {**held, "link": None, **keys}
 
 
@@ -135,6 +137,8 @@ MALFORMED: dict[str, tuple[str, Any, str]] = {
     "a run without text": (f"{RUN}text", "", "run 1 text is not a text"),
     "a translucent colour": (f"{RUN}colour", "rgba(0, 0, 0, 0.5)", "is not a colour"),
     "a link that runs a script": (f"{RUN}link", "javascript:x()", "link is not a link"),
+    "a run without its gap": (f"{RUN}gap", None, "slide 1 item 1 run 1 has missing or unknown"),
+    "a gap past the slide": (f"{RUN}gap", 1_001, "run 1 gap is not between"),
     "an opacity past 1": (f"{RUN}opacity", 1.5, "run 1 opacity is not between"),
     "a short fill": (f"{SHAPE}fill.stops.0.colour", "#abc", "stop 1 colour is not a colour"),
     "a fill without a stop": (f"{SHAPE}fill.stops", [], "item 2 fill stops is empty"),
@@ -274,6 +278,64 @@ def test_a_block_of_mixed_runs_keeps_each_run_s_own_formatting() -> None:
     assert text.element.xpath(".//*[local-name()='hlinkClr']/@val") == ["tx"]
 
 
+# The first run, then the text and ``spc`` (hundredths of a point) of its native runs; a page
+# pixel is 0.6 points.
+GAPS = {
+    "alone": (run("For", gap=10), [("Fo", None), ("r", "600")]),
+    "with letter spacing": (
+        run("For", gap=10, spacing=2), [("Fo", "120"), ("r", "720")],
+    ),
+    "negative": (run("For", gap=-5), [("Fo", None), ("r", "-300")]),
+    "after one character": (run("F", gap=10), [("F", "600")]),
+    "after a break": (run("a\nFor", gap=10), [("a", None), ("Fo", None), ("r", "600")]),
+    "after a letter with its accent": (
+        run("Cafe\u0301", gap=10), [("Caf", None), ("e\u0301", "600")],
+    ),
+    "after a joined emoji": (
+        run("Hi \U0001F469\U0001F3FD\u200D\U0001F4BB", gap=10),
+        [("Hi ", None), ("\U0001F469\U0001F3FD\u200D\U0001F4BB", "600")],
+    ),
+    "after an emoji joined to an arrow": (
+        run("Hi \U0001F642\u200D\u2194\uFE0F", gap=10),
+        [("Hi ", None), ("\U0001F642\u200D\u2194\uFE0F", "600")],
+    ),
+    "after a letter behind a joiner": (
+        run("a\u200Db", gap=10), [("a\u200D", None), ("b", "600")],
+    ),
+    "after two flags": (
+        run("\U0001F1E9\U0001F1EA\U0001F1EB\U0001F1F7", gap=10),
+        [("\U0001F1E9\U0001F1EA", None), ("\U0001F1EB\U0001F1F7", "600")],
+    ),
+}  # fmt: skip
+
+
+@pytest.mark.parametrize(("first", "native"), GAPS.values(), ids=GAPS)
+def test_a_gap_is_room_after_the_last_character_only(
+    first: dict[str, Any], native: list[tuple[str, str | None]]
+) -> None:
+    (text,) = drawn(block("Lead", 100, first, run(" reads")))
+
+    (paragraph,) = text.text_frame.paragraphs
+    assert paragraph.text == f"{first['text']} reads".replace("\n", "\v")
+    assert [(r.text, r._r.rPr.get("spc")) for r in paragraph.runs] == [
+        *native, (" reads", None),
+    ]  # fmt: skip
+
+
+def test_the_character_before_a_gap_keeps_the_run_s_formatting() -> None:
+    link = "https://example.org/"
+    look = {"font": "Courier New", "colour": "#0000ff", "italic": True, "caps": True}
+    (text,) = drawn(block("Lead", 100, run("For", gap=10, link=link, **look), run("x")))
+
+    (head, last, _) = text.text_frame.paragraphs[0].runs
+    for native in (head, last):
+        assert (native.font.name, native.font.size) == ("Courier New", Pt(60))
+        assert (native.font.bold, native.font.italic) == (True, True)
+        assert str(native.font.color.rgb) == "0000FF"
+        assert native._r.rPr.get("cap") == "all"
+        assert native.hyperlink.address == link
+
+
 def test_only_a_break_in_the_text_is_a_line_break() -> None:
     (text,) = drawn(block("Code", 100, run("one\n  two\n"), run("three")))
 
@@ -325,6 +387,12 @@ def test_a_one_sided_border_is_one_native_line_over_the_fill() -> None:
     assert side.shape_type == MSO_SHAPE_TYPE.LINE
     assert (side.begin_x, side.begin_y) == (102 * PX, 200 * PX)
     assert (side.end_x, side.end_y) == (102 * PX, 300 * PX)
+    assert (side.line.color.rgb, side.line.width) == (RGBColor(255, 0, 0), 4 * PX)
+    # No theme shadow on the line or the fill. PowerPoint takes the empty effect list;
+    # LibreOffice needs the style to reference no effect.
+    for element in (card.element, side.element):
+        assert element.xpath("./p:spPr/a:effectLst[not(*)]")
+        assert element.xpath("./p:style/a:effectRef[@idx='0']")
 
 
 def test_the_sides_of_a_turned_shape_without_a_fill_turn_with_it() -> None:

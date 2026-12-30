@@ -255,8 +255,9 @@ exists, the style is unknown, the deck has findings, a layout has no PowerPoint 
 fit its box at its smallest size (`slide 3 (cards): field 'cards[2].body' does not fit its box
 at 11pt`). Shorten that text; it is never shrunk further or cut off. The sizes are set in
 `TEXT_ROLES` in `src/styles/contract.py`. A deck of covers only is also refused when no browser is
-installed (install Chrome, Edge or Chromium and run it again), when the browser does not answer
-within 30 seconds, and when a text lies outside its slide on the page; shorten that text.
+installed (install Chrome, Edge or Chromium and run it again), when the browser closes before it
+answers or does not answer within 30 seconds, and when a text lies outside its slide on the page;
+shorten that text.
 
 ## Check a PowerPoint file before it is sent
 
@@ -660,6 +661,8 @@ Copy a small one to start from, such as `src/layouts/statement/`.
    meter: the page script fills it and writes `<done> of <total>` as the slide's steps enter,
    and fills every meter before the page prints. Build it full, as the `checklist` layout does,
    so a page without the script, under reduced motion or in print shows it whole.
+   `data-panel`, without a value, marks each panel of a layout that shows one at a time, as
+   `tabs` and `cycle` do; it does not say which one is open, which the checked radio decides.
 
 **`example.yaml`** is a deck like any other, with one slide of the layout: invented content
 only (ADR-009), and in `meta` whatever the slide needs. A file the slide names, such as a

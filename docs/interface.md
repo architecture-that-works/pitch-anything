@@ -92,9 +92,9 @@ reports, and splits them over two streams:
   imported, a page that `pptx` cannot read in a browser, and wrong usage.
 
 `pptx` reads a deck of covers only from its rendered page, in an installed Chrome, Edge or
-Chromium. With none of them installed, or no answer from it within 30 seconds, it writes nothing,
-prints one line on stderr saying what to do and exits `1`. Every other deck, and every other
-verb, needs no browser.
+Chromium. With none of them installed, a browser that closes before it answers, or no answer from
+it within 30 seconds, it writes nothing, prints one line on stderr saying what to do and exits `1`.
+Every other deck, and every other verb, needs no browser.
 
 The exit code says how it ended:
 

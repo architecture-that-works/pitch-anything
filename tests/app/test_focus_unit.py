@@ -16,18 +16,21 @@ pytestmark = pytest.mark.unit
 
 
 def test_the_cycle_ring_is_the_track_with_the_focus_arc_lit_in_the_accent() -> None:
-    assert re.search(r"\.cycle-ring::before \{ border: 2px solid var\(--track\)", CYCLE)
-    arc = re.search(
-        r"\.cycle-ring::after \{ background: conic-gradient\(([^;]*)\);", CYCLE
+    assert '<circle class="cycle-track"' in CYCLE and '<path class="cycle-arc"' in CYCLE
+    assert re.search(
+        r"\.cycle-track \{ stroke: var\(--track\); stroke-width: 2px; \}", CYCLE
     )
-    assert arc and arc.group(1).startswith("var(--accent) 0deg calc(1turn / var(--n))")
+    assert re.search(
+        r"\.cycle-arc \{ stroke: var\(--accent\); stroke-width: 4px; ", CYCLE
+    )
+    assert "gradient" not in CYCLE
 
 
 @pytest.mark.parametrize("step", range(2, 7))
 def test_checking_a_step_turns_the_lit_arc_to_it_without_a_script(step: int) -> None:
     rule = (
         rf"\.cycle-radio:nth-of-type\({step}\):checked ~ \.cycle-stage "
-        rf"\.cycle-ring::after \{{ transform: rotate\(calc\({step - 1}turn / var\(--n\)\)\); \}}"
+        rf"\.cycle-arc \{{ transform: rotate\(calc\({step - 1}turn / var\(--n\)\)\); \}}"
     )
 
     assert re.search(rule, CYCLE)

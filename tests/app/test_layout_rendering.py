@@ -15,7 +15,9 @@ HTML text (ADR-012):
   parts, four cards two by two, compare rows as two boxes and one arrow with the right side
   lit, and the tabs as pills with the chosen one filled above a full-width panel;
 - the plain elements a script can measure (#179): one marked title per titled slide, and the
-  bullets, dashes, agenda numbers, agenda bar and checklist strokes, none drawn by CSS alone.
+  bullets, dashes, agenda numbers, agenda bar and checklist strokes, none drawn by CSS alone;
+- the native parts (#180): every line, arrow, dot and mark a layout draws is a plain element or
+  inline SVG hidden from a screen reader, never generated content.
 
 The same layouts' PowerPoint drawings are in test_powerpoint*.py, their contract rules in
 test_layout_rules.py, and the cases that build into a temporary folder in
@@ -24,6 +26,7 @@ test_layout_rendering_system.py."""
 import functools
 import html
 import re
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -35,6 +38,7 @@ from building import (
     OUT,
     build_at,
     build_text,
+    changed,
     example,
     example_text,
     sections,
@@ -384,15 +388,31 @@ def test_an_arrow_builds_as_a_line_in_the_muted_token_pointing_right_by_default(
 
     assert 'class="canvas-el canvas-arrow canvas-arrow--right"' in section
     assert "z-index: 1; color: var(--muted)" in section
+    assert f'points="{HEADS["right"]}"' in section
 
 
-@pytest.mark.parametrize("to", ["right", "left", "down", "up"])
-def test_an_arrow_points_the_way_its_to_key_says_in_its_stroke_token(to: str) -> None:
+# The head's three corners in its 8 by 8 box, the tip on the side it points to.
+HEADS = {
+    "right": "0 0 8 4 0 8",
+    "left": "8 0 0 4 8 8",
+    "down": "0 0 8 0 4 8",
+    "up": "0 8 8 8 4 0",
+}
+
+
+@pytest.mark.parametrize("to", HEADS)
+def test_an_arrow_is_a_line_and_a_head_pointing_its_way_in_its_stroke_token(
+    to: str,
+) -> None:
     section = _canvas({**CANVAS_ARROW, "to": to, "stroke": "accent"})
 
-    assert f"canvas-arrow--{to}" in section
-    assert "color: var(--accent)" in section
-    assert re.search(rf"\.canvas-arrow--{to}::after \{{", CANVAS)
+    (arrow,) = re.findall(r'<div class="canvas-el canvas-arrow .*?</div>', section)
+    assert f"canvas-arrow--{to}" in arrow and "color: var(--accent)" in arrow
+    assert arrow.count('class="canvas-line"') == 1
+    assert arrow.count('class="canvas-head"') == 1
+    assert arrow.count(f'<polygon points="{HEADS[to]}"/>') == 1
+    assert re.search(r"\n\.canvas-line \{[^}]*background: currentColor;", CANVAS)
+    assert re.search(r"\n\.canvas-head \{[^}]*fill: currentColor;", CANVAS)
 
 
 @pytest.mark.parametrize("stroke", [None, "accent", "kind-2"])
@@ -463,6 +483,9 @@ def finish_rule(css: str, selector: str) -> str:
     return found[-1]
 
 
+AGENDA_BAR = '<span class="agenda-bar" aria-hidden="true">'
+
+
 def test_the_agenda_has_a_rail_and_lights_the_current_part_dimming_those_before_it() -> (
     None
 ):
@@ -480,6 +503,8 @@ def test_the_agenda_has_a_rail_and_lights_the_current_part_dimming_those_before_
         css, ".agenda-list li.now .agenda-number"
     )
     assert "color: var(--muted);" in finish_rule(css, ".agenda-list .agenda-number")
+    assert page.count(AGENDA_BAR) == 1
+    assert AGENDA_BAR in page.split("<li ")[2]
     assert "background: var(--accent);" in finish_rule(css, ".agenda-bar")
 
 
@@ -488,7 +513,7 @@ def test_an_agenda_without_current_lights_and_dims_nothing() -> None:
 
     assert "aria-current" not in page_of(deck)
     assert 'class="done"' not in page_of(deck)
-    assert '<span class="agenda-bar"' not in page_of(deck)
+    assert AGENDA_BAR not in page_of(deck)
 
 
 def test_four_cards_stand_two_by_two_on_the_page() -> None:
@@ -524,6 +549,62 @@ def test_the_tabs_are_pills_the_chosen_filled_and_the_panel_full_width() -> None
     chosen = finish_rule(css, ".tabs-label:nth-child(5)")
     assert "background: var(--accent);" in chosen and "color: var(--bg);" in chosen
     assert "max-width" not in finish_rule(css, ".tabs-panel")
+
+
+# The native parts (#180): what a layout draws beside its text stands in the page.
+
+
+def _journey(picture: str) -> str:
+    return _built(changed(example("journey"), "meta.journey.picture", picture))
+
+
+@pytest.mark.parametrize(
+    ("slide", "part", "count"),
+    [
+        (lambda: _example_slide("issuetree"), "issuetree-link", 5),
+        (lambda: _example_slide("scr"), "scr-chevron", 2),
+        (lambda: _journey("line"), "journey-rail", 1),
+        (lambda: _journey("line"), "journey-dot", 3),
+        (lambda: _journey("nested"), "journey-rail", 0),
+        (lambda: _journey("nested"), "journey-dot", 0),
+        (lambda: _example_slide("pipeline").split("<ol")[0], "pipeline-rail", 1),
+        (lambda: _example_slide("timeline").split("<ol")[0], "timeline-rail", 1),
+        (lambda: _example_slide("layers"), "layers-axis-line", 1),
+        (
+            lambda: _built(changed(example("layers"), "slides.0.axis.along", "rows")),
+            "layers-axis-line",
+            1,
+        ),
+        (lambda: _example_slide("checklist"), "checklist-check", 4),
+    ],
+    ids=[
+        "issuetree: a connector from the root and to each branch",
+        "scr: a chevron after every panel but the last",
+        "journey, line: the rail",
+        "journey, line: a dot per station",
+        "journey, nested: no rail",
+        "journey, nested: no dots",
+        "pipeline: the rail before the list, outside the build steps",
+        "timeline: the rail before the list, outside the build steps",
+        "layers: the axis along the columns",
+        "layers: the axis along the rows",
+        "checklist: a check mark per check",
+    ],
+)
+def test_a_layout_holds_each_line_and_mark_it_draws(
+    slide: Callable[[], str], part: str, count: int
+) -> None:
+    drawn = re.findall(rf'<(?:span|svg) class="{part}"[^>]*>', slide())
+
+    assert len(drawn) == count
+    assert all('aria-hidden="true"' in mark for mark in drawn)
+
+
+def test_no_layout_draws_with_generated_content_or_a_mask() -> None:
+    css = {p.name: p.read_text(encoding="utf-8") for p in LAYOUTS_DIR.rglob("*.html")}
+
+    assert [n for n, text in css.items() if re.search(r"[ {]content:", text)] == []
+    assert [n for n, text in css.items() if re.search(r"mask(-image)?:", text)] == []
 
 
 # Motion marks (#34, #92, ADR-005): what a slide carries for the page to move — numbers that
@@ -814,7 +895,7 @@ def _example_fields(name: str) -> dict[str, Any]:
         (
             "checklist",
             (
-                r'<span class="checklist-tick" aria-hidden="true"><span class="checklist-check"></span></span>'
+                r'<span class="checklist-tick" aria-hidden="true"><svg class="checklist-check"[^>]*><path [^>]*/></svg></span>'
                 r'<div><p class="checklist-text">([^<]*)</p>'
             ),
             lambda s: [check["text"] for check in s["checks"]],
