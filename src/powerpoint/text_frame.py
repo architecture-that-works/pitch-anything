@@ -2,6 +2,7 @@
 a text block read from the page is (``Block``). Both share one frame: no inset, wrapped at the
 box, anchored at its top and never auto-fitted, so PowerPoint never shrinks a text."""
 
+import unicodedata
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from typing import Any, Literal
@@ -18,6 +19,11 @@ _ALIGN = {"left": PP_ALIGN.LEFT, "center": PP_ALIGN.CENTER, "right": PP_ALIGN.RI
 # The Office extension that lets a link keep its run's colour instead of the theme's.
 _LINK_COLOUR_URI = "{A12FA001-AC4F-418D-AE19-62706E023703}"
 _LINK_COLOUR_NS = "http://schemas.microsoft.com/office/drawing/2018/hyperlinkcolor"
+# What makes several code points one visible character, besides the combining marks.
+_JOINER = "\u200d"
+_SKIN_TONES = range(0x1F3FB, 0x1F400)
+_EMOJI_TAGS = range(0xE0020, 0xE0080)
+_REGIONAL_INDICATORS = range(0x1F1E6, 0x1F200)  # two of them make a flag
 
 
 @dataclass(frozen=True)
@@ -38,7 +44,7 @@ class InkRun:
     """One run of a block: its text and how it is set, size and letter spacing in points.
     ``caps`` shows it in capitals and keeps the text as written; a line feed in the text is a
     line break; ``link`` makes it a hyperlink in the run's own colour; ``gap`` is the points
-    of room after its last character, on top of the letter spacing."""
+    of room after its last visible character, on top of the letter spacing."""
 
     text: str
     font: str
@@ -99,8 +105,8 @@ def set_text(shape: object, spans: Sequence[Span], ink: Ink, link: str | None) -
 
 
 def set_block(shape: object, block: Block) -> None:
-    """The block's paragraph, one native run per run, and one more for the last character
-    before a gap."""
+    """The block's paragraph, one native run per run, and one more for the last visible
+    character before a gap."""
     paragraph = _emptied_frame(shape).paragraphs[0]
     paragraph.alignment = _ALIGN[block.align]
     paragraph.line_spacing = Pt(block.line_height)
@@ -110,9 +116,10 @@ def set_block(shape: object, block: Block) -> None:
             _add_part(paragraph, replace(run, text=part))
             paragraph.add_line_break()
         if run.gap:
-            _add_part(paragraph, replace(run, text=last[:-1]))
+            start = _last_character(last)
+            _add_part(paragraph, replace(run, text=last[:start]))
             spacing = run.spacing + run.gap
-            _add_part(paragraph, replace(run, text=last[-1:], spacing=spacing))
+            _add_part(paragraph, replace(run, text=last[start:], spacing=spacing))
         else:
             _add_part(paragraph, replace(run, text=last))
 
@@ -123,6 +130,52 @@ def _add_part(paragraph: Any, run: InkRun) -> None:
         native = _add_run(paragraph, run)
         if run.link is not None:
             _link(native, run.link)
+
+
+def _last_character(text: str) -> int:
+    """Where the last whole visible character of a text starts: a base with what modifies
+    it, emoji linked by joiners, or a flag. 0 for an empty text."""
+    start = _base(text, len(text))
+    while start > 0 and text[start - 1] == _JOINER and _is_emoji_symbol(text[start]):
+        previous = _base(text, start)
+        if not _is_emoji_symbol(text[previous]):
+            break
+        start = previous
+    return start - _is_second_of_flag(text, start)
+
+
+def _base(text: str, end: int) -> int:
+    """Where the character before ``end`` starts, its modifiers included."""
+    start = max(end - 1, 0)
+    while start > 0 and _is_modifier(text[start]):
+        start -= 1
+    return start
+
+
+def _is_modifier(point: str) -> bool:
+    # The mark categories cover accents, variation selectors and the keycap.
+    return (
+        unicodedata.category(point) in ("Mn", "Mc", "Me")
+        or point == _JOINER
+        or ord(point) in _SKIN_TONES
+        or ord(point) in _EMOJI_TAGS
+    )
+
+
+def _is_emoji_symbol(point: str) -> bool:
+    symbol = unicodedata.category(point) in ("So", "Sm")
+    return symbol and ord(point) not in _REGIONAL_INDICATORS
+
+
+def _is_second_of_flag(text: str, start: int) -> bool:
+    """Whether a regional indicator at ``start`` closes a pair, counted from the first of
+    its sequence."""
+    count = 0
+    for point in reversed(text[: start + 1]):
+        if ord(point) not in _REGIONAL_INDICATORS:
+            break
+        count += 1
+    return count > 0 and count % 2 == 0
 
 
 def _emptied_frame(shape: Any) -> Any:

@@ -287,6 +287,24 @@ GAPS = {
     "negative": (run("For", gap=-5), [("Fo", None), ("r", "-300")]),
     "after one character": (run("F", gap=10), [("F", "600")]),
     "after a break": (run("a\nFor", gap=10), [("a", None), ("Fo", None), ("r", "600")]),
+    "after a letter with its accent": (
+        run("Cafe\u0301", gap=10), [("Caf", None), ("e\u0301", "600")],
+    ),
+    "after a joined emoji": (
+        run("Hi \U0001F469\U0001F3FD\u200D\U0001F4BB", gap=10),
+        [("Hi ", None), ("\U0001F469\U0001F3FD\u200D\U0001F4BB", "600")],
+    ),
+    "after an emoji joined to an arrow": (
+        run("Hi \U0001F642\u200D\u2194\uFE0F", gap=10),
+        [("Hi ", None), ("\U0001F642\u200D\u2194\uFE0F", "600")],
+    ),
+    "after a letter behind a joiner": (
+        run("a\u200Db", gap=10), [("a\u200D", None), ("b", "600")],
+    ),
+    "after two flags": (
+        run("\U0001F1E9\U0001F1EA\U0001F1EB\U0001F1F7", gap=10),
+        [("\U0001F1E9\U0001F1EA", None), ("\U0001F1EB\U0001F1F7", "600")],
+    ),
 }  # fmt: skip
 
 
