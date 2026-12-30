@@ -1,6 +1,6 @@
 """What the page's reading script (src/html/page_reading.js) posts from an installed browser: one
 slide with an invented element per rule (``fixtures/reading_kinds.html``) beside layouts whose
-marks are borders, generated content, turned text and SVG. What is written from a reading needs no
+marks are borders, generated content, turned text, SVG and margins between inline texts. What is written from a reading needs no
 browser and is in ``test_page_reading_unit.py``."""
 
 import math
@@ -37,8 +37,10 @@ def read(folder: Path, style: str) -> PageReading:
     layers = changed(example("layers"), "slides.0.axis", AXIS)
     slides = [
         deck["slides"][0]
-        for deck in (example("statement"), layers, example("checklist"))
-    ]
+        for deck in (
+            example("statement"), layers, example("checklist"), example("bricks"),
+        )
+    ]  # fmt: skip
     meta = {"title": "Kinds", "style": style}
     code, page = build_deck(folder, {"meta": meta, "slides": slides})
     assert code == 0
@@ -104,6 +106,38 @@ def test_each_run_has_what_the_page_computes_for_it(
     assert [(r.bold, r.italic) for r in folded.runs] == [(False, False), (True, False)]
     assert (tag.runs[0].caps, folded.runs[0].caps) == (True, False)
     assert linked.runs[0].link == "https://example.org/"
+
+
+# The element's name and the gap after each of its runs.
+GAPS = {
+    "an end margin, then nested start margins": ("Apart", [6, 5, 0]),
+    "an empty element's, and none of a hidden one": ("Parted", [7, 0]),
+    "of generated content": ("Numbered", [5, 0]),
+    "none beside the author's break": ("Broken", [0, 0, 0]),
+    "none without a margin": ("Folded", [0, 0]),
+}
+
+
+@pytest.mark.parametrize(("name", "gaps"), GAPS.values(), ids=GAPS)
+def test_a_margin_between_two_inline_texts_is_the_gap_after_the_first(
+    kinds: Mapping[str, object], name: str, gaps: list[float]
+) -> None:
+    item = kinds[name]
+    assert isinstance(item, TextBlock)
+    assert [run.gap for run in item.runs] == gaps
+
+
+@pytest.mark.parametrize("label", ["For", "Limit"])
+def test_the_labels_of_bricks_keep_the_margin_after_them(
+    readings: Mapping[str, PageReading], label: str
+) -> None:
+    items = readings[STYLES[0]].slides[-1].items
+    lines = [i.runs for i in items if isinstance(i, TextBlock) and words(i)[0] == label]
+
+    assert len(lines) == 5  # one for each brick of the example
+    for first, following in lines:
+        assert first.gap == pytest.approx(0.3 * first.size, abs=0.01)
+        assert following.text.startswith(" ")
 
 
 def test_generated_and_one_sided_borders_are_shapes(

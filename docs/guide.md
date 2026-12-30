@@ -255,8 +255,9 @@ exists, the style is unknown, the deck has findings, a layout has no PowerPoint 
 fit its box at its smallest size (`slide 3 (cards): field 'cards[2].body' does not fit its box
 at 11pt`). Shorten that text; it is never shrunk further or cut off. The sizes are set in
 `TEXT_ROLES` in `src/styles/contract.py`. A deck of covers only is also refused when no browser is
-installed (install Chrome, Edge or Chromium and run it again), when the browser does not answer
-within 30 seconds, and when a text lies outside its slide on the page; shorten that text.
+installed (install Chrome, Edge or Chromium and run it again), when the browser closes before it
+answers or does not answer within 30 seconds, and when a text lies outside its slide on the page;
+shorten that text.
 
 ## Check a PowerPoint file before it is sent
 

@@ -175,6 +175,7 @@ def _native_run(run: Run) -> InkRun:
         run.italic,
         run.opacity,
         run.link,
+        run.gap * _POINTS,
     )
 
 

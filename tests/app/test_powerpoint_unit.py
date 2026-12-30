@@ -457,6 +457,7 @@ def test_a_trend_draws_each_series_as_a_native_line_through_its_points() -> None
     shapes = named(drawn(TREND))
 
     assert shapes["Series 1"].shape_type == MSO_SHAPE_TYPE.FREEFORM
+    assert shapes["Series 1"].element.xpath("./p:style/a:effectRef[@idx='0']")
     assert {"Axis", "Target", "Target label", "X 1", "X 3"} <= shapes.keys()
 
 
@@ -620,6 +621,8 @@ def test_an_arrow_exports_as_a_native_connector_with_a_triangle_head() -> None:
     assert findings == []
     assert line.shape_type == MSO_SHAPE_TYPE.LINE
     assert 'tailEnd type="triangle"' in line._element.xml
+    assert line._element.xpath("./p:spPr/a:effectLst[not(*)]")
+    assert line._element.xpath("./p:style/a:effectRef[@idx='0']")
     assert (line.begin_x < line.end_x, line.begin_y == line.end_y) == (True, True)
 
 

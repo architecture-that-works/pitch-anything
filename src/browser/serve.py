@@ -1,14 +1,18 @@
 """One page served to one browser on this machine: on 127.0.0.1 only, on a free port and behind
-a random path, until the page posts one result back or the time is up."""
+a random path, until the page posts one result back, the time is up or the browser has
+ended."""
 
 import secrets
 import threading
+import time
+from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Self
 
 LIMIT = 30.0  # seconds a result is waited for
 _LARGEST = 16 * 1024 * 1024  # bytes a result may have
 _IDLE = 10.0  # seconds a connection may say nothing
+_POLL = 0.05  # seconds between two questions whether the browser has ended
 
 
 class PageService:
@@ -33,10 +37,17 @@ class PageService:
     def __exit__(self, *_: object) -> None:
         self._stop()
 
-    def result(self, limit: float = LIMIT) -> bytes | None:
-        """The one result posted, or None after ``limit`` seconds without one; the service has
-        stopped either way."""
-        self._answered.wait(limit)
+    def result(
+        self, limit: float = LIMIT, ended: Callable[[], bool] = lambda: False
+    ) -> bytes | None:
+        """The one result posted, or None when there is none after ``limit`` seconds or once
+        ``ended`` says no more can come; the service has stopped either way. A result
+        accepted by then is returned."""
+        deadline = time.monotonic() + limit
+        while not ended():
+            remaining = deadline - time.monotonic()
+            if remaining <= 0 or self._answered.wait(min(remaining, _POLL)):
+                break
         self._stop()
         with self._lock:
             return self._result

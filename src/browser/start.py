@@ -6,7 +6,7 @@ import signal
 import subprocess
 import sys
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import AbstractContextManager, contextmanager, suppress
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -25,15 +25,17 @@ _STOP_SECONDS = 5.0
 
 class StartBrowser(Protocol):
     """``browser`` open on ``address`` for as long as the context lasts; OSError when it
-    cannot be started."""
+    cannot be started. The context gives a question to ask: has the browser ended?"""
 
-    def __call__(self, browser: Path, address: str) -> AbstractContextManager[None]: ...
+    def __call__(
+        self, browser: Path, address: str
+    ) -> AbstractContextManager[Callable[[], bool]]: ...
 
 
 @contextmanager
-def open_browser(browser: Path, address: str) -> Iterator[None]:
+def open_browser(browser: Path, address: str) -> Iterator[Callable[[], bool]]:
     """The real start. On every way out the browser and its children are stopped before the
-    profile is deleted."""
+    profile is deleted. It has ended once its process has, with any exit code."""
     with TemporaryDirectory(
         prefix="pitch-browser-", ignore_cleanup_errors=True
     ) as profile:
@@ -45,7 +47,7 @@ def open_browser(browser: Path, address: str) -> Iterator[None]:
             start_new_session=True,
         )
         try:
-            yield
+            yield lambda: process.poll() is not None
         finally:
             _stop(process)
 

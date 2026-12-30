@@ -448,14 +448,37 @@
     return spaced ? text.replace(/^ /, '') : text;
   }
 
+  // The room that margins add between two nodes of one flow: the end margin of each inline
+  // element closed between them and the start margin of each one opened.
+  function gapBetween(from, to) {
+    const range = document.createRange();
+    range.setStartAfter(from);
+    range.setEndBefore(to);
+    const around = range.commonAncestorContainer;
+    const startsAfter = (el) => from.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING;
+    const startsBefore = (el) => to.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_PRECEDING;
+    return Array.from(around.querySelectorAll('*')).reduce((gap, el) => {
+      const opened = startsAfter(el) && startsBefore(el);
+      const closed = (el.contains(from) || startsAfter(el)) && startsBefore(el) && !el.contains(to);
+      if (!opened && !closed) return gap;
+      const css = getComputedStyle(el);
+      // Inside something hidden or out of the flow an element takes no room; "contents" has no box.
+      const chain = upTo(el);
+      const flows = chain.slice(0, chain.indexOf(around)).every((a) => isInline(getComputedStyle(a)));
+      if (!flows || css.display === 'contents') return gap;
+      return gap + (opened ? parseFloat(css.marginInlineStart) || 0 : 0) +
+        (closed ? parseFloat(css.marginInlineEnd) || 0 : 0);
+    }, 0);
+  }
+
   function runsOf(nodes) {
     let spaced = true;
-    const runs = nodes.filter((node) => painted(node.parentElement)).map((node) => {
+    const shown = nodes.filter((node) => painted(node.parentElement)).map((node) => {
       const text = shownText(node, spaced);
       if (text) spaced = /[ \n]$/.test(text);
       const el = node.parentElement;
       const css = getComputedStyle(el);
-      return {
+      const run = {
         text,
         font: css.fontFamily.split(',')[0].trim().replace(/^["']|["']$/g, ''),
         size: parseFloat(css.fontSize),
@@ -466,10 +489,15 @@
         caps: css.textTransform === 'uppercase',
         link: el.closest('a[href]')?.getAttribute('href') ?? null,
       };
-    }).filter((run) => run.text);
-    const last = runs.at(-1);
+      return { node, run };
+    }).filter(({ run }) => run.text);
+    const last = shown.at(-1)?.run;
     if (last) last.text = last.text.replace(/[ \n]$/, ''); // it takes no room at the end
-    const kept = runs.filter((run) => run.text);
+    const kept = shown.filter(({ run }) => run.text).map(({ node, run }, i, all) => {
+      const next = all[i + 1];
+      const apart = !next || run.text.endsWith('\n') || next.run.text.startsWith('\n');
+      return { ...run, gap: apart ? 0 : gapBetween(node, next.node) };
+    });
     return kept.some((run) => run.opacity && run.text.trim()) ? kept : [];
   }
 
