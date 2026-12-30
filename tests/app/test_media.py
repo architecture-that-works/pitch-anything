@@ -57,6 +57,9 @@ def test_a_demo_without_a_clip_shows_the_inlined_poster_and_where_the_clip_lives
     # The play sign is drawn, not the character office programs show as an emoji (#180).
     assert '<span class="demo-play" role="img" aria-label="Play"><svg ' in shown
     assert "▶" not in shown and ">1:42<" in shown
+    # The circle's grid centres the sign; an offset of its own would move it off (#180).
+    sign = re.search(r"\.demo-play svg \{([^}]*)\}", page)
+    assert sign and not re.search(r"position|top|margin|transform", sign[1])
     assert '<figcaption class="demo-note">Team drive</figcaption>' in shown
     for point in POINTS:
         assert point["label"] in page and point["line"] in page
