@@ -139,6 +139,7 @@ def _run(data: Any, at: str) -> Run:
         read.flag(run["italic"], f"{at} italic"),
         read.number(run["opacity"], f"{at} opacity", _SHARE),
         None if run["link"] is None else read.link(run["link"], f"{at} link"),
+        read.number(run["gap"], f"{at} gap", _SPACING),
     )
 
 

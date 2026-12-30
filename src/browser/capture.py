@@ -21,6 +21,10 @@ class BrowserStartError(CaptureError):
     """The browser found does not start."""
 
 
+class BrowserClosedError(CaptureError):
+    """The browser ended before the page posted anything."""
+
+
 class NoAnswerError(CaptureError):
     """The page posted nothing in time."""
 
@@ -32,8 +36,8 @@ def capture(
     limit: float = LIMIT,
 ) -> bytes:
     """What the script of ``page`` (HTML) posts to its own address, as posted. CaptureError
-    when no browser is installed, it does not start or nothing comes within ``limit``
-    seconds."""
+    when no browser is installed, it does not start, it closes before anything comes or
+    nothing comes within ``limit`` seconds."""
     browser = find()
     if browser is None:
         *others, last = (b.name for b in BROWSERS)
@@ -42,13 +46,19 @@ def capture(
             f"or {last} and run this again"
         )
     try:
-        with PageService(page) as service, start(browser, service.address):
-            result = service.result(limit)
+        with PageService(page) as service, start(browser, service.address) as ended:
+            result = service.result(limit, ended)
+            # Asked here: leaving the context ends the browser.
+            closed = result is None and ended()
     except OSError as err:
         raise BrowserStartError(
             f"{browser} could not be started ({err.strerror or err}); repair or reinstall "
             "it and run this again"
         ) from err
+    if closed:
+        raise BrowserClosedError(
+            f"{browser} closed before it answered; check that it opens, then run this again"
+        )
     if result is None:
         raise NoAnswerError(
             f"{browser} did not answer within {limit:g} seconds; check that it opens, then "
