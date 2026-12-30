@@ -28,7 +28,7 @@ Nothing in CI opened the page, so a script error, a dead arrow key or text cut o
 
 Chosen option: no browser install at this stage — no Playwright, no CDP client, no workflow or Dev Container change. Browser tests skip where no browser is found and run locally. The built page is opened headless, with `--dump-dom`, by the Chrome or Chromium a machine already has, the GitHub-hosted runner included (#166).
 
-`pitch pptx` uses a browser too, for a deck drawn from its rendered page (ADR-003, #175): the first installed of Chrome, Edge and Chromium (`src/browser/find.py`, the one list, which the tests use as well). The page's own script posts what it reads to a service on 127.0.0.1, so there is still no browser install, no Playwright, no CDP client and no new dependency. The sandbox stays on, except as root on Linux, where Chrome refuses to start with it. `pitch build` and `pitch check` start no browser.
+`pitch pptx` uses a browser too, for a deck drawn from its rendered page (ADR-003, #175): the first installed of Chrome, Edge and Chromium (`src/browser/find.py`, the one list, which the tests use as well), or the default browser when none of them is installed (#176); no test opens a default browser. The page's own script posts what it reads to a service on 127.0.0.1, so there is still no browser install, no Playwright, no CDP client and no new dependency. The sandbox stays on, except as root on Linux, where Chrome refuses to start with it. `pitch build` and `pitch check` start no browser.
 
 ### Confirmation
 

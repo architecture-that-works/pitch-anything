@@ -234,6 +234,18 @@ def test_svg_is_read_as_lines_and_cubic_curves_on_the_slide(
     assert [s[0] for s in steps(kinds["Round"])] == ["move", *["cubic"] * 4, "close"]
 
 
+def test_path_data_with_relative_commands_is_read_as_the_same_path(
+    kinds: Mapping[str, object],
+) -> None:
+    """One path twice: made absolute by Chrome, and as written, which is what Firefox gives."""
+    read = steps(kinds["Written"])
+
+    assert read == steps(kinds["Computed"])
+    assert read[-3:] == [
+        ("line", [1030, 180]), ("move", [1040, 190]), ("line", [1050, 200]),
+    ]  # fmt: skip
+
+
 def test_text_that_runs_up_the_slide_is_turned_with_its_own_box(
     readings: Mapping[str, PageReading],
 ) -> None:
