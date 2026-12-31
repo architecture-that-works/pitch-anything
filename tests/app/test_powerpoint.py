@@ -50,10 +50,6 @@ def text_of(shape: Any) -> str:
     return shape.text_frame.text if shape.has_text_frame else ""
 
 
-def texts(slide: Any) -> str:
-    return "\n".join(text_of(shape) for shape in slide.shapes)
-
-
 def notes_of(slide: Any) -> str:
     return slide.notes_slide.notes_text_frame.text
 
@@ -138,7 +134,12 @@ def test_a_deck_is_written_as_one_pptx_and_its_summary_printed(
     assert summary.endswith(" KB)")
     assert notices == case.notices
     assert list(files.binary) == [case.path]
-    slide = Presentation(io.BytesIO(files.binary[case.path])).slides[0]
+    presentation = Presentation(io.BytesIO(files.binary[case.path]))
+    # 16:9, in EMU.
+    assert (presentation.slide_width, presentation.slide_height) == (
+        12_192_000, 6_858_000,
+    )  # fmt: skip
+    slide = presentation.slides[0]
     assert slide.shapes.title is not None
     assert slide.shapes.title.text_frame.text == "The title"
     assert notes_of(slide) == "Say this first."

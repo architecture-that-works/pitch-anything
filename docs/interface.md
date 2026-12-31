@@ -170,7 +170,7 @@ A layout, a style or a default slide added to this repository adds to the surfac
 minor change. A brand pack stays outside the repository and changes no release.
 
 - **A layout** is one folder in `src/layouts/`, found by the build and never listed. It needs no
-  PowerPoint drawing of its own, because that file is made from the page:
+  PowerPoint code, because that file is made from the page:
   [Add a layout](guide.md#add-a-layout).
 - **A style** is a light and a dark style added to `src/styles/styles.yaml`:
   [Add a style](guide.md#add-a-style).

@@ -14,7 +14,7 @@ from pptx import Presentation
 from pptx.enum.dml import MSO_FILL
 from pptx.enum.shapes import MSO_SHAPE_TYPE
 from pptx.oxml.ns import qn
-from test_powerpoint_unit import png
+from pptx_factory import png
 
 from src.deck.layouts import load_layouts, models
 from src.deck.loader import to_deck

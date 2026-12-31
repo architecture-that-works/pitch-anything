@@ -728,7 +728,7 @@ deck `src/library/deck.yaml` uses it. `tests/app/test_library.py` fails, naming 
 while no default slide shows it, and `test_examples.py` builds the default deck in every
 built-in style with the same slide markup.
 
-**PowerPoint needs nothing.** A new layout has no PowerPoint drawing of its own: the file is made
+**PowerPoint needs nothing.** A new layout has no PowerPoint code: the file is made
 from the page ([Export to PowerPoint](#export-to-powerpoint)), and the catalog export finds the
 layout by its folder. When that test names a text of your layout, or a line or mark is missing in
 the file, the page draws it in a way the reading (`src/html/page_reading.js`) does not follow. Use a

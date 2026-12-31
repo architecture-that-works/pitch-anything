@@ -19,9 +19,8 @@ HTML text (ADR-012):
 - the native parts (#180): every line, arrow, dot and mark a layout draws is a plain element or
   inline SVG hidden from a screen reader, never generated content.
 
-The same layouts' PowerPoint drawings are in test_powerpoint*.py, their contract rules in
-test_layout_rules.py, and the cases that build into a temporary folder in
-test_layout_rendering_system.py."""
+The same layouts' contract rules are in test_layout_rules.py, and the cases that build into a
+temporary folder in test_layout_rendering_system.py."""
 
 import functools
 import html

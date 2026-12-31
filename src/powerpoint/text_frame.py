@@ -1,9 +1,8 @@
-"""The words inside a shape, through python-pptx: how a drawing's text is set (``Ink``) and how
-a text block read from the page is (``Block``). Both share one frame: no inset, wrapped at the
-box, anchored at its top and never auto-fitted, so PowerPoint never shrinks a text."""
+"""The words inside a shape, through python-pptx: how a text block read from the
+page (``Block``) is set. Its frame has no inset, is wrapped at the box, anchored at its top and
+never auto-fitted, so PowerPoint never shrinks a text."""
 
 import unicodedata
-from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from typing import Any, Literal
 
@@ -11,8 +10,6 @@ from pptx.dml.color import RGBColor
 from pptx.enum.text import MSO_ANCHOR, MSO_AUTO_SIZE, PP_ALIGN
 from pptx.oxml.ns import qn
 from pptx.util import Emu, Pt
-
-from src.deck.emphasis import Span
 
 Align = Literal["left", "center", "right"]
 _ALIGN = {"left": PP_ALIGN.LEFT, "center": PP_ALIGN.CENTER, "right": PP_ALIGN.RIGHT}
@@ -24,19 +21,6 @@ _JOINER = "\u200d"
 _SKIN_TONES = range(0x1F3FB, 0x1F400)
 _EMOJI_TAGS = range(0xE0020, 0xE0080)
 _REGIONAL_INDICATORS = range(0x1F1E6, 0x1F200)  # two of them make a flag
-
-
-@dataclass(frozen=True)
-class Ink:
-    """How a text is set: its font, size in points, weight, colour and alignment, and the
-    colour of an accent span."""
-
-    font: str
-    size: float
-    bold: bool
-    colour: str
-    align: Align = "left"
-    accent: str | None = None
 
 
 @dataclass(frozen=True)
@@ -84,24 +68,6 @@ def set_colour(native: Any, colour: str, opacity: float) -> None:
     native.rgb = rgb(colour)
     if opacity < 1:
         add_child(native._color._xClr, "a:alpha", val=str(round(opacity * 100_000)))
-
-
-def set_text(shape: object, spans: Sequence[Span], ink: Ink, link: str | None) -> None:
-    """Every paragraph of the spans (one per line) in ``ink``; one run per span, an accent one
-    in the ink's accent colour, a strong one bold."""
-    frame = _emptied_frame(shape)
-    for n, line in enumerate(_lines(spans)):
-        paragraph = frame.paragraphs[0] if n == 0 else frame.add_paragraph()
-        paragraph.alignment = _ALIGN[ink.align]
-        paragraph.line_spacing = 1.0
-        for span in line or [Span("", "plain")]:
-            colour = ink.accent if span.kind == "accent" and ink.accent else ink.colour
-            bold = ink.bold or span.kind == "strong"
-            run = _add_run(
-                paragraph, InkRun(span.text, ink.font, ink.size, bold, colour)
-            )
-            if link is not None:
-                run.hyperlink.address = link
 
 
 def set_block(shape: object, block: Block) -> None:
@@ -216,15 +182,3 @@ def _link(run: Any, address: str) -> None:
     tag = f"{{{_LINK_COLOUR_NS}}}hlinkClr"
     names = {"ahyp": _LINK_COLOUR_NS}
     extension.append(extension.makeelement(tag, {"val": "tx"}, names))
-
-
-def _lines(spans: Sequence[Span]) -> list[list[Span]]:
-    """The spans of each line: a span with a line break is split at it."""
-    lines: list[list[Span]] = [[]]
-    for span in spans:
-        for n, part in enumerate(span.text.split("\n")):
-            if n:
-                lines.append([])
-            if part:
-                lines[-1].append(Span(part, span.kind))
-    return lines

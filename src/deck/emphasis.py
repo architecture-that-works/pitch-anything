@@ -1,6 +1,6 @@
 """The inline emphasis a title, a statement or a quote may hold, defined once: ``*word*`` is an
-accent and ``**word**`` is strong. The page marks the spans up, the PowerPoint drawings write
-one run per span and the plain-text uses of a title join them. Pure."""
+accent and ``**word**`` is strong. The page marks the spans up and the plain-text uses of a
+title join them. Pure."""
 
 import re
 from typing import Literal, NamedTuple

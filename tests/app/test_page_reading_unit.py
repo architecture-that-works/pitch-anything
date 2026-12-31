@@ -14,9 +14,10 @@ from pptx import Presentation
 from pptx.dml.color import RGBColor
 from pptx.enum.dml import MSO_LINE_DASH_STYLE
 from pptx.enum.shapes import MSO_SHAPE, MSO_SHAPE_TYPE
+from pptx.enum.text import MSO_AUTO_SIZE
 from pptx.util import Pt
+from pptx_factory import png
 from test_powerpoint import notes_of
-from test_powerpoint_unit import fill_of, named, png
 
 from src.powerpoint.from_page import draw_reading
 from src.powerpoint.picture_format import Crop, Raster
@@ -309,6 +310,7 @@ def test_each_run_is_native_at_the_page_s_size_and_place(slides: list[Any]) -> N
         ("Arial", 60, True)
     ] * 2
     assert paragraph.line_spacing == Pt(66)
+    assert title.text_frame.auto_size == MSO_AUTO_SIZE.NONE
     # 1600 page pixels are the slide's 12,192,000 EMU.
     assert (title.left, title.top, title.width, title.height) == (
         762_000, 1_524_000, 7_620_000, 914_400,
@@ -339,6 +341,14 @@ def drawn(*items: dict[str, Any]) -> list[Any]:
     """The shapes of a slide of ``items``, written and read back."""
     (only,) = written(page(slide(*items)), None).slides
     return list(only.shapes)
+
+
+def named(slide: Any) -> dict[str, Any]:
+    return {shape.name: shape for shape in slide.shapes}
+
+
+def fill_of(shape: Any) -> str | None:
+    return str(shape.fill.fore_color.rgb) if shape.fill.type == 1 else None
 
 
 def alphas(shape: Any) -> list[str]:
