@@ -140,6 +140,19 @@ CASES = [
 ]
 
 
+def test_a_fallback_font_office_lacks_is_refused() -> None:
+    data = shipped()
+    data["styles"]["neutral-light"]["--font-body-fallback"] = "Inter"
+
+    with pytest.raises(StyleError) as caught:
+        load(data)
+
+    assert str(caught.value) == (
+        "neutral-light: token --font-body-fallback must be one of Arial, Courier New, "
+        "got 'Inter'"
+    )
+
+
 @pytest.mark.parametrize(
     ("break_it", "parts"), CASES, ids=[c[0].__name__.strip("_") for c in CASES]
 )

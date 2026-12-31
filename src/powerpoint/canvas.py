@@ -1,35 +1,31 @@
 """The PowerPoint file a deck is drawn into, through python-pptx: a 16:9 presentation, one slide
 per deck slide, and native text boxes, shapes and pictures placed in EMU. Every value it writes
 (colour, font, size) is handed to it; it names none of its own. It never turns on autofit, so
-PowerPoint never shrinks a text; a text is placed only once it is measured to fit."""
+PowerPoint never shrinks a text."""
 
 import io
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Any, Literal, cast
+from typing import Any, Literal
 
 from pptx import Presentation
-from pptx.enum.dml import MSO_LINE_DASH_STYLE
 from pptx.enum.shapes import MSO_CONNECTOR, MSO_SHAPE
-from pptx.oxml.ns import qn
 from pptx.shapes.autoshape import Shape
 from pptx.shapes.connector import Connector
 from pptx.slide import Slide
-from pptx.util import Emu, Pt
+from pptx.util import Emu
 
-from src.deck.emphasis import Span
 from src.powerpoint.picture_format import Raster, set_background_picture, set_raster
 from src.powerpoint.shape_format import (
     Fill,
     Line,
     Step,
-    Stop,
     evenly_spaced,
     set_fill,
     set_line,
     set_path,
 )
-from src.powerpoint.text_frame import Block, Ink, rgb, set_block, set_text
+from src.powerpoint.text_frame import Block, set_block
 from src.styles.contract import Gradient
 
 # 16:9 at 13.333 by 7.5 inches, PowerPoint's own widescreen size.
@@ -40,12 +36,8 @@ _SHAPES = {
     "rect": MSO_SHAPE.RECTANGLE,
     "rounded": MSO_SHAPE.ROUNDED_RECTANGLE,
     "oval": MSO_SHAPE.OVAL,
-    "up": MSO_SHAPE.UP_ARROW,
-    "down": MSO_SHAPE.DOWN_ARROW,
-    "right": MSO_SHAPE.RIGHT_ARROW,
 }
-Kind = Literal["rect", "rounded", "oval", "up", "down", "right"]
-Head = Literal["forward", "back"]
+Kind = Literal["rect", "rounded", "oval"]
 
 
 @dataclass(frozen=True)
@@ -57,14 +49,6 @@ class Box:
     w: int
     h: int
     rotation: float = 0
-
-    @property
-    def bottom(self) -> int:
-        return self.y + self.h
-
-    @property
-    def right(self) -> int:
-        return self.x + self.w
 
 
 @dataclass(frozen=True)
@@ -92,32 +76,12 @@ class Canvas:
         no shape on it."""
         set_background_picture(self._slide, data)
 
-    def title(self, spans: Sequence[Span], box: Box, ink: Ink) -> None:
-        """The slide's title placeholder, named ``Title``, holding ``spans``."""
-        placeholder = self._slide.shapes.title
-        if placeholder is None:
-            return
-        placeholder.name = "Title"
-        _place(placeholder, box)
-        set_text(placeholder, spans, ink, None)
-
     def no_title(self) -> None:
         """The title placeholder removed, for a slide without a title: no empty prompt."""
         placeholder = self._slide.shapes.title
         if placeholder is not None:
             element = placeholder.element
             element.getparent().remove(element)
-
-    def text(
-        self, name: str, spans: Sequence[Span], box: Box, ink: Ink, link: str | None
-    ) -> None:
-        """A text box named ``name`` holding ``spans``; with ``link`` the text is a hyperlink
-        to it."""
-        shape = self._slide.shapes.add_textbox(
-            Emu(box.x), Emu(box.y), Emu(box.w), Emu(box.h)
-        )
-        shape.name = name
-        set_text(shape, spans, ink, link)
 
     def block(self, name: str | None, block: Block, box: Box) -> None:
         """A text block read from the page, in a text box named ``name``; None is the slide's
@@ -135,18 +99,6 @@ class Canvas:
         shape.rotation = box.rotation
         shape.name = name or "Title"
         set_block(shape, block)
-
-    def shape(
-        self, name: str, box: Box, kind: Kind, fill: str | None, line: str | None
-    ) -> Shape:
-        """A native shape named ``name``, filled with ``fill`` and outlined in ``line``; either
-        left out (None) is not painted."""
-        form = Form(
-            kind,
-            None if fill is None else Fill((Stop(fill, 0),)),
-            None if line is None else Line(1, line),
-        )
-        return self.form(name, box, form)
 
     def form(self, name: str, box: Box, form: Form) -> Shape:
         """A native shape named ``name``, drawn as ``form``."""
@@ -167,32 +119,6 @@ class Canvas:
         ``box``: curves are native curve segments, editable point by point."""
         set_path(self.form(name, box, form), steps)
 
-    def dashed(self, name: str, box: Box, line: str) -> None:
-        """An unfilled shape named ``name``, outlined in a dashed ``line``: a zone."""
-        outline = self.shape(name, box, "rounded", None, line)
-        outline.line.dash_style = MSO_LINE_DASH_STYLE.DASH
-        outline.line.width = Pt(1.5)
-
-    def rule(
-        self,
-        name: str,
-        box: Box,
-        colour: str,
-        arrow: Head | None = None,
-        dash: bool = False,
-    ) -> None:
-        """A straight line named ``name`` from the box's top left to its bottom right, ending
-        in an arrowhead there with ``arrow`` ``forward``; ``back`` runs it the other way, so
-        the head is at the top left. Dashed with ``dash``."""
-        x1, y1, x2, y2 = box.x, box.y, box.right, box.bottom
-        if arrow == "back":
-            x1, y1, x2, y2 = x2, y2, x1, y1
-        look = Line(2 if arrow else 1.5, colour, style="dashed" if dash else "solid")
-        line = self.segment(name, (x1, y1), (x2, y2), look)
-        if arrow:
-            ln = line.line._get_or_add_ln()  # pyright: ignore[reportPrivateUsage]
-            ln.append(ln.makeelement(qn("a:tailEnd"), {"type": "triangle"}))
-
     def segment(
         self, name: str, start: tuple[int, int], end: tuple[int, int], line: Line
     ) -> Connector:
@@ -205,35 +131,6 @@ class Canvas:
         _no_shadow(connector)
         set_line(connector, line)
         return connector
-
-    def polyline(
-        self, name: str, points: Sequence[tuple[int, int]], colour: str, width: float
-    ) -> None:
-        """An open freeform line named ``name`` through ``points`` (EMU), ``width`` points
-        wide and unfilled: a chart's line, still editable point by point."""
-        builder = self._slide.shapes.build_freeform(*points[0], scale=1.0)
-        builder.add_line_segments(points[1:], close=False)
-        line = cast(Shape, builder.convert_to_shape())
-        line.name = name
-        _no_shadow(line)
-        line.fill.background()
-        line.line.color.rgb = rgb(colour)
-        line.line.width = Pt(width)
-
-    def picture(self, name: str, data: bytes, box: Box) -> None:
-        """The raster picture ``data`` named ``name``, as large as fits the box unstretched,
-        centred in it."""
-        picture = self._slide.shapes.add_picture(
-            io.BytesIO(data), Emu(box.x), Emu(box.y), width=Emu(box.w)
-        )
-        picture.name = name
-        scale = min(1.0, box.h / picture.height)
-        picture.width, picture.height = (
-            Emu(round(picture.width * scale)),
-            Emu(round(picture.height * scale)),
-        )
-        picture.left = Emu(box.x + (box.w - picture.width) // 2)
-        picture.top = Emu(box.y + (box.h - picture.height) // 2)
 
     def placed_picture(self, raster: Raster, box: Box) -> None:
         """A picture with its alternative text; what its crop leaves fills ``box`` exactly."""

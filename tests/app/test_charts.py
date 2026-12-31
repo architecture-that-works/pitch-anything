@@ -11,7 +11,6 @@ import pytest
 
 from src.deck.numbers import (
     END_NAME_MAX,
-    end_label,
     figure,
     names_fit,
     shown_number,
@@ -138,8 +137,7 @@ def test_a_sparkline_has_no_value_axis() -> None:
     assert (drawn.ticks, drawn.ends, drawn.ends_fit) == ((), (), False)
 
 
-# The text a number shows and a line's end label (src/deck/numbers.py), one definition for
-# the deck check, the page and the PowerPoint drawing.
+# The text a number shows (src/deck/numbers.py), one definition for the deck check and the page.
 
 
 @pytest.mark.parametrize(
@@ -153,12 +151,9 @@ def test_a_sparkline_has_no_value_axis() -> None:
         (shown_number(2.5, 1, None, " weeks"), "2.5 weeks"),
         (shown_number(40, None, "€", "k"), "€40k"),
         (shown_number(3), "3"),
-        (end_label("Sales", "72.5%"), "Sales · 72.5%"),
     ],
 )
-def test_a_number_shows_its_prefix_figure_and_suffix_and_ends_its_line_s_label(
-    shown: str, text: str
-) -> None:
+def test_a_number_shows_its_prefix_figure_and_suffix(shown: str, text: str) -> None:
     assert shown == text
 
 
@@ -178,8 +173,7 @@ def test_end_labels_fit_while_every_name_is_at_most_the_limit(
     assert names_fit(names) is fit
 
 
-# One spacing rule for the page and the PowerPoint drawing: both call ``spread``, so they
-# judge "the end labels fit" the same way.
+# The spacing rule of a trend's end labels (``spread``).
 SPREAD = {
     "apart labels stay where they are, in series order": (
         [300, 100], 10, 0, 400, [300, 100],

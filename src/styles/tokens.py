@@ -40,9 +40,6 @@ class ResolvedTokens:
     def colour(self, token: str) -> str:
         return cast(str, self.values[token])
 
-    def font(self, token: str) -> str:
-        return cast(str, self.values[token])
-
     def opacity(self, token: str) -> float:
         return cast(float, self.values[token])
 
