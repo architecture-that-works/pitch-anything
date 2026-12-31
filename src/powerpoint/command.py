@@ -1,20 +1,19 @@
 """``pitch pptx <deck.yaml> [--style <name>] [-o <out.pptx>]``: checks the deck as the build does
-and draws it as an editable 16:9 PowerPoint file (src/powerpoint/export.py) in the named style,
-or without ``--style`` in the style the build starts in (src/deck/loader.py, start_style); a
-style of a ``brand_packs`` pack may be named (src/styles/packs.py, load_registry). It prints one
-line with the path, the slide count and the file size, and exits 0. The command line hands in the
-output path: ``-o``, else ``build/deck.pptx`` beside the deck (src/cli.py, build_output); its
-folder is created if missing. An existing output file, an unknown style or ``start_style``
-setting, a deck that cannot be read or has findings, a picture or clip that cannot be read (in
-the build's words), a layout without a PowerPoint drawing or a text that does not fit prints one
-line each to stderr, writes nothing and exits 1.
+and writes it as an editable 16:9 PowerPoint file made from its rendered page (ADR-003), whatever
+layouts it uses, in the named style, or without ``--style`` in the style the build starts in
+(src/deck/loader.py, start_style); a style of a ``brand_packs`` pack may be named
+(src/styles/packs.py, load_registry). It prints one line with the path, the slide count and the
+file size, then one line per slide counting the closed panels that are not in the file, and
+exits 0. The command line hands in the output path: ``-o``, else ``build/deck.pptx`` beside the
+deck (src/cli.py, build_output); its folder is created if missing.
 
-A deck whose layouts are all drawn from the page (src/powerpoint/export.py, FROM_PAGE) goes
-through the page reader the command line hands in, after every refusal above that needs no
-drawing; a page that cannot be read (no browser can be opened, the one used does not start or
-answer in time, a malformed reading) is one more such line, and so is a picture or brand mark
-the browser cannot decode (src/powerpoint/pictures.py). After the summary, one line per slide
-counts the closed panels that are not in the file."""
+What stops it prints one line each to stderr, writes nothing and exits 1. Before a browser opens:
+an existing output file, an unknown style or ``start_style`` setting, a deck that cannot be read
+or has findings, a picture or clip that cannot be read (in the build's words). After it: a page
+that cannot be read by the page reader the command line hands in (no browser can be opened, the
+one used does not start or answer in time, a malformed reading), a text the page does not show
+whole (src/powerpoint/export.py, export_page), and a picture or brand mark the browser cannot
+decode (src/powerpoint/pictures.py)."""
 
 import argparse
 import sys
@@ -28,13 +27,12 @@ from src.deck.loader import check_setting, read_deck, start_style, to_deck
 from src.deck.structure import Deck, DeckError, SlideBase
 from src.deck.uses import resolve_and_check
 from src.files import Files
-from src.powerpoint.export import Drawn, export, export_page, reads_page
+from src.powerpoint.export import Drawn, export_page
 from src.powerpoint.pictures import read_stored, slide_pictures
 from src.powerpoint.reading_fields import PageReadError
 from src.powerpoint.reading_items import PageReader
 from src.styles.contract import StyleError, StyleRegistry
 from src.styles.packs import load_registry
-from src.styles.tokens import resolve_tokens
 
 if TYPE_CHECKING:
     from src.config import Settings
@@ -59,7 +57,8 @@ class Handed:
 def add_parser(sub: Any) -> None:
     """The ``pptx`` verb on the command line's subparsers."""
     pptx = sub.add_parser(
-        "pptx", help="draw a deck.yaml as an editable PowerPoint file in one style"
+        "pptx",
+        help="write a deck.yaml as an editable PowerPoint file, read from its page in a browser",
     )
     pptx.add_argument("deck", type=Path, help="the deck's YAML file")
     pptx.add_argument(
@@ -114,14 +113,12 @@ def run(args: argparse.Namespace, handed: Handed) -> int:
 def _draw(
     handed: Handed, path: Path, deck: Deck, styles: StyleRegistry, style: str
 ) -> Drawn:
-    """The checked deck drawn in ``style``, from its page or by each layout's drawing."""
-    if reads_page(deck):
-        reading = handed.page_reader(deck, style)
-        family, _ = styles.family_of(style)
-        stored = read_stored(handed.files, path, deck, reading)
-        pictures = slide_pictures(path.name, deck, reading, stored, family.source)
-        return export_page(deck, reading, pictures)
-    return export(handed.files, path, deck, resolve_tokens(styles.get(style)))
+    """The checked deck drawn in ``style`` from its rendered page."""
+    reading = handed.page_reader(deck, style)
+    family, _ = styles.family_of(style)
+    stored = read_stored(handed.files, path, deck, reading)
+    pictures = slide_pictures(path.name, deck, reading, stored, family.source)
+    return export_page(deck, reading, pictures)
 
 
 def _fail(lines: list[str]) -> int:

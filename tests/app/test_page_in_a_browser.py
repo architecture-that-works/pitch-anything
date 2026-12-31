@@ -9,7 +9,6 @@ reading for the PowerPoint export is the same in any window, with reduced motion
 import html
 import json
 import re
-import shutil
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -17,10 +16,10 @@ from typing import Any
 import pytest
 
 from src.browser.serve import PageService
-from src.deck.layouts import LAYOUTS_DIR, load_layouts
+from src.deck.layouts import load_layouts
 from src.files import FileSystem
 from src.html.reading_copy import load_fit_script, load_reading_script, reading_copy
-from tests.app.building import build_deck, example, installed_browser
+from tests.app.building import catalog, example, installed_browser
 
 pytestmark = pytest.mark.system
 
@@ -29,23 +28,6 @@ OPENED = 2  # neither the first slide nor the last: the page reads its address o
 PROBE = Path(__file__).parent / "fixtures" / "page_probe.js"
 # The probe's JSON in the dumped page, its markup escaped.
 RESULT = re.compile(r'<pre id="page-probe">([^<]*)</pre>')
-
-
-def catalog(folder: Path, *ahead: dict[str, Any]) -> str:
-    """The catalog built in ``folder``: one slide per layout from its example, in layout-name
-    order, after the slides ``ahead``, with the journey example's stations and the demo's poster
-    beside the deck."""
-    slides = [
-        slide
-        for name in sorted(load_layouts(FileSystem()))
-        for slide in example(name)["slides"]
-    ]
-    shutil.copy(LAYOUTS_DIR / "demo" / "poster.svg", folder / "poster.svg")
-    code, page = build_deck(
-        folder, {"meta": example("journey")["meta"], "slides": [*ahead, *slides]}
-    )
-    assert code == 0
-    return page
 
 
 def probed(folder: Path, page: str) -> Path:

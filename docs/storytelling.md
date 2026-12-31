@@ -176,14 +176,16 @@ open the page and confirm.
 its words.
 
 **PowerPoint.** The file is made only when the person asks for it, with `pitch pptx`
-([Export to PowerPoint](guide.md#export-to-powerpoint)), and `pitch preflight` runs on it
+([Export to PowerPoint](guide.md#export-to-powerpoint)), which reads the page in a browser on the
+machine and stops when it can open none. Of a `tabs` or `cycle` slide only the open panel is in the
+file; the command names each such slide, and the session tells the person. `pitch preflight` runs on the file
 before it is handed over ([Check a PowerPoint file before it is sent](guide.md#check-a-powerpoint-file-before-it-is-sent)).
 An error finding is fixed in `deck.yaml`, and the file is exported again to a new path, since
 `pitch pptx` never overwrites one; then, as for feedback, `pitch check` and `pitch build` run
 again, and `pitch preflight` runs on the new file.
 
 Only `pitch preflight` applies the purpose word budget (briefing, 70 words, by default), and
-it applies it to the exported file. That file's count also includes text the drawing adds,
+it applies it to the exported file. That file's count also includes text the layouts add,
 such as labels and signal words, so a slide that passed `pitch check` can still go over the
 budget there. A session therefore expects possible `words-over-budget` findings from the
 preflight and fixes them in `deck.yaml`, like any other error finding.

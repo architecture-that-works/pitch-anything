@@ -13,7 +13,7 @@ usage exiting 2 with its usage on stderr.
 
 Every case reaches the command line through ``src.cli.main(argv, files, config)``, on the real
 file system; every deck and .pptx is invented (ADR-009) and a page is read as text, never
-rendered (ADR-012). Budget: 1 second per case, 3 seconds for the one case that starts a process
+rendered (ADR-012): pptx takes the fake page reader. Budget: 1 second per case, 3 seconds for the one case that starts a process
 of its own; no case asserts its time, and how CI measures the run is in tests/README.md § Time."""
 
 import json
@@ -28,7 +28,7 @@ from typing import Any, NamedTuple, cast
 
 import pytest
 import yaml
-from building import build_deck, write_pack
+from building import build_deck, fake_page_reader, write_pack
 from pptx import Presentation
 from test_check import FIXTURES, LAYOUTS, LIBRARY, ROOT
 from test_pptx_preflight import CLEAN, LONG_TITLE, slide, words
@@ -426,7 +426,8 @@ def test_pptx_writes_a_powerpoint_file_that_opens(tmp_path: Path) -> None:
     build = tmp_path / "build"
     assert not build.exists()
 
-    assert main(["pptx", str(written(tmp_path, TWO_STATEMENTS))]) == 0
+    argv = ["pptx", str(written(tmp_path, TWO_STATEMENTS))]
+    assert main(argv, page_reader=fake_page_reader) == 0
     assert len(Presentation(str(build / "deck.pptx")).slides) == 2
 
 
@@ -461,7 +462,8 @@ def test_the_default_deck_builds_and_exports_with_no_finding(
 
     assert main(["build", str(DEFAULT_DECK), "-o", str(page)]) == 0
     assert capsys.readouterr().err == ""
-    assert main(["pptx", str(DEFAULT_DECK), "-o", str(pptx)]) == 0
+    argv = ["pptx", str(DEFAULT_DECK), "-o", str(pptx)]
+    assert main(argv, page_reader=fake_page_reader) == 0
     assert capsys.readouterr().err == ""
     assert names(tmp_path) == ["default.html", "default.pptx"]
 
